@@ -32,7 +32,11 @@ logger = get_logger("main")
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
-    settings.storage_dir.mkdir(parents=True, exist_ok=True)
+    storage = settings.storage
+    storage.ensure()
+    leftovers = storage.clear_staging()
+    if leftovers:
+        logger.info("removed interrupted uploads", extra={"count": leftovers})
 
     # The catalog is migrated before the app accepts any request.
     db_path = settings.storage_dir / METADATA_FILENAME

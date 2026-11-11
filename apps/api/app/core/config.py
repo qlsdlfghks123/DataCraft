@@ -9,6 +9,8 @@ from fastapi import Depends, Request
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.core.storage import StorageLayout
+
 MIB = 1024 * 1024
 
 
@@ -27,6 +29,11 @@ class Settings(BaseSettings):
 
     max_upload_bytes: int = Field(default=50 * MIB, gt=0)
     max_parquet_upload_bytes: int = Field(default=100 * MIB, gt=0)
+    # XLSX files are ZIP containers; these bound what a small upload may expand to.
+    max_xlsx_uncompressed_bytes: int = Field(default=400 * MIB, gt=0)
+    max_xlsx_entries: int = Field(default=2000, gt=0)
+    # Uploads are refused when free disk space would drop below this reserve.
+    min_free_disk_bytes: int = Field(default=256 * MIB, ge=0)
 
     preview_max_rows: int = Field(default=100, gt=0)
     default_page_size: int = Field(default=50, gt=0)
@@ -44,6 +51,16 @@ class Settings(BaseSettings):
     @property
     def internal_host_list(self) -> list[str]:
         return _split_hosts(self.internal_hosts)
+
+    @property
+    def storage(self) -> StorageLayout:
+        return StorageLayout(self.storage_dir)
+
+    def upload_limit_bytes(self, file_format: str) -> int:
+        """Maximum accepted size for one uploaded file of the given format."""
+        if file_format == "parquet":
+            return self.max_parquet_upload_bytes
+        return self.max_upload_bytes
 
 
 def _split_hosts(value: str) -> list[str]:

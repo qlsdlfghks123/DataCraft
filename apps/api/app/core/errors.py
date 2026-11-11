@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import ClientDisconnect
 
 from app.core.logging import get_logger
 from app.core.request_context import REQUEST_ID_HEADER, get_request_id
@@ -28,7 +29,10 @@ class ErrorCode(StrEnum):
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     FORBIDDEN_ORIGIN = "FORBIDDEN_ORIGIN"
     CONFLICT = "CONFLICT"
+    INVALID_REQUEST = "INVALID_REQUEST"
+    INVALID_FILENAME = "INVALID_FILENAME"
     INVALID_FORMAT = "INVALID_FORMAT"
+    EMPTY_FILE = "EMPTY_FILE"
     RESOURCE_LIMIT = "RESOURCE_LIMIT"
     QUERY_DENIED = "QUERY_DENIED"
     PIPELINE_INVALID = "PIPELINE_INVALID"
@@ -123,6 +127,18 @@ async def _handle_http_exception(request: Request, exc: Exception) -> JSONRespon
     return error_response(request, status_code=exc.status_code, code=code, message=message)
 
 
+async def _handle_client_disconnect(request: Request, exc: Exception) -> JSONResponse:
+    # The client went away mid-request (for example a cancelled upload). Nobody
+    # reads this response; handling it keeps a stack trace out of the logs.
+    logger.info("client disconnected before the request completed")
+    return error_response(
+        request,
+        status_code=400,
+        code=ErrorCode.INVALID_REQUEST,
+        message="요청이 중간에 끊겼습니다. 다시 시도해 주세요.",
+    )
+
+
 async def _handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     # Log the exception type and code locations only. The exception message is
     # dropped because it may embed user data or filesystem paths.
@@ -143,4 +159,5 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
+    app.add_exception_handler(ClientDisconnect, _handle_client_disconnect)
     app.add_exception_handler(Exception, _handle_unexpected_error)

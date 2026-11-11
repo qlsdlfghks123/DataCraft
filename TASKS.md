@@ -38,7 +38,7 @@
   - 수용 기준: 첫 부팅 자동 마이그레이션, 재시작 후 데이터 지속, 유일성/외래 키 제약.
   - 테스트: migration up/down in disposable test DB, DB unit tests.
 
-- [ ] **T05 — 안전한 파일 업로드**
+- [x] **T05 — 안전한 파일 업로드**
   - 업로드 엔드포인트, 실제 크기 제한, 확장자·콘텐츠 검사, UUID 저장 경로, SHA-256.
   - 수용 기준: 허용 포맷 저장, 경로 순회/초과 크기/빈 파일/잘못된 파일 거부.
   - 테스트: FastAPI upload integration + malicious fixtures.

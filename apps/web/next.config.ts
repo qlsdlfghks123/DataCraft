@@ -50,6 +50,11 @@ const nextConfig: NextConfig = {
   experimental: {
     // Uploads and imports can take longer than the 30 s proxy default.
     proxyTimeout: 300_000,
+    // The rewrite proxy buffers request bodies and silently truncates them at
+    // 10 MB by default, which stalls larger uploads. This must stay above the
+    // largest upload the API accepts (100 MiB Parquet plus multipart framing);
+    // the API still enforces the real per-format limits.
+    proxyClientMaxBodySize: "128mb",
   },
   async rewrites() {
     return [

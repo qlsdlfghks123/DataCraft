@@ -24,6 +24,11 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   models and migrations drift apart.
 - Published dataset versions are immutable: a database trigger rejects any
   update to a `ready` row in `dataset_version`.
+- Uploads (`POST /api/v1/datasets/import`, one `file` part) are streamed to
+  `<storage>/uploads/.staging/` while the size limit and SHA-256 are applied
+  to the bytes actually received, then content-checked and moved to
+  `<storage>/uploads/<uuid>/original.<ext>`. The client file name is display
+  metadata only. A rejected or interrupted upload leaves no file and no row.
 - Configuration comes from `DATACRAFT_*` environment variables (see the root
   `.env.example`). No API keys or cloud credentials exist.
 - `/docs` and `/redoc` are disabled because they load assets from public CDNs.
