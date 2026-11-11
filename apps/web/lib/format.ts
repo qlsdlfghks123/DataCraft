@@ -1,0 +1,85 @@
+import type { Cell, ColumnType } from "@/lib/types/api";
+
+const numberFormat = new Intl.NumberFormat("ko-KR");
+const dateTimeFormat = new Intl.DateTimeFormat("ko-KR", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+export function formatNumber(value: number): string {
+  return numberFormat.format(value);
+}
+
+/** Binary units, matching how the server states its limits (MiB). */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${formatNumber(bytes)} B`;
+  }
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = value >= 100 || Number.isInteger(value) ? 0 : 1;
+  return `${value.toFixed(digits)} ${units[unit]}`;
+}
+
+export function formatDateTime(isoText: string): string {
+  const date = new Date(isoText);
+  return Number.isNaN(date.getTime()) ? isoText : dateTimeFormat.format(date);
+}
+
+export function formatPercent(part: number, total: number): string {
+  if (total <= 0) {
+    return "0%";
+  }
+  const percent = (part / total) * 100;
+  if (percent > 0 && percent < 0.1) {
+    return "0.1% 미만";
+  }
+  return `${percent.toFixed(percent >= 10 || Number.isInteger(percent) ? 0 : 1)}%`;
+}
+
+export const COLUMN_TYPE_LABELS: Record<ColumnType, string> = {
+  integer: "정수",
+  float: "실수",
+  boolean: "참/거짓",
+  string: "문자열",
+  date: "날짜",
+  datetime: "날짜·시간",
+  time: "시간",
+};
+
+export const FORMAT_LABELS: Record<string, string> = {
+  csv: "CSV",
+  xlsx: "XLSX",
+  json: "JSON",
+  jsonl: "JSONL",
+  parquet: "Parquet",
+};
+
+export type CellDisplay = {
+  text: string;
+  /** `empty` marks nulls and empty strings, which are shown as muted labels. */
+  kind: "value" | "empty";
+  numeric: boolean;
+};
+
+/** Text shown for one preview cell. Values are never interpreted as markup. */
+export function describeCell(value: Cell): CellDisplay {
+  if (value === null) {
+    return { text: "null", kind: "empty", numeric: false };
+  }
+  if (typeof value === "boolean") {
+    return { text: value ? "true" : "false", kind: "value", numeric: false };
+  }
+  if (typeof value === "number") {
+    return { text: String(value), kind: "value", numeric: true };
+  }
+  if (value === "") {
+    return { text: "빈 문자열", kind: "empty", numeric: false };
+  }
+  return { text: value, kind: "value", numeric: false };
+}

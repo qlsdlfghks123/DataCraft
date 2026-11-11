@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import SettingsDep
@@ -12,15 +12,24 @@ from app.db.analytics_store import AnalyticsStore
 from app.db.sqlite import SessionDep
 from app.schemas.common import ErrorResponse
 from app.schemas.datasets import (
+    DatasetDetailOut,
+    DatasetListOut,
+    DatasetSummaryOut,
+    DatasetVersionOut,
     ImportResponse,
+    PreviewColumnOut,
+    PreviewOut,
     dataset_out,
     dataset_version_out,
     file_asset_out,
 )
+from app.services.datasets import get_dataset, get_ready_version, list_datasets, preview_rows
 from app.services.imports import ensure_disk_space, run_import
 from app.services.upload_stream import receive_upload
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
+
+UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 
 def get_analytics_store(request: Request) -> AnalyticsStore:
@@ -29,6 +38,91 @@ def get_analytics_store(request: Request) -> AnalyticsStore:
 
 
 AnalyticsStoreDep = Annotated[AnalyticsStore, Depends(get_analytics_store)]
+
+_NOT_FOUND: dict[int | str, dict[str, object]] = {404: {"model": ErrorResponse}}
+UuidPath = Annotated[str, Path(pattern=UUID_PATTERN, min_length=36, max_length=36)]
+
+
+@router.get("", response_model=DatasetListOut)
+def list_all(
+    settings: SettingsDep,
+    session: SessionDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1)] = None,
+) -> DatasetListOut:
+    """Datasets with at least one published version, newest first."""
+    page_size = min(limit or settings.default_page_size, settings.api_max_rows)
+    listings, total = list_datasets(session, offset=offset, limit=page_size)
+    return DatasetListOut(
+        items=[
+            DatasetSummaryOut(
+                id=listing.dataset.id,
+                name=listing.dataset.name,
+                description=listing.dataset.description,
+                created_at=listing.dataset.created_at,
+                version_count=listing.version_count,
+                latest_version=(
+                    dataset_version_out(listing.latest_version) if listing.latest_version else None
+                ),
+            )
+            for listing in listings
+        ],
+        total=total,
+        offset=offset,
+        limit=page_size,
+    )
+
+
+@router.get("/{dataset_id}", response_model=DatasetDetailOut, responses=_NOT_FOUND)
+def get_one(dataset_id: UuidPath, session: SessionDep) -> DatasetDetailOut:
+    dataset, versions = get_dataset(session, dataset_id)
+    return DatasetDetailOut(
+        id=dataset.id,
+        name=dataset.name,
+        description=dataset.description,
+        created_at=dataset.created_at,
+        versions=[dataset_version_out(version) for version in versions],
+    )
+
+
+@router.get(
+    "/{dataset_id}/versions/{version_id}/schema",
+    response_model=DatasetVersionOut,
+    responses=_NOT_FOUND,
+)
+def get_schema(
+    dataset_id: UuidPath, version_id: UuidPath, session: SessionDep
+) -> DatasetVersionOut:
+    """Column names, types, null counts and row count of one published version."""
+    return dataset_version_out(get_ready_version(session, dataset_id, version_id))
+
+
+@router.get(
+    "/{dataset_id}/versions/{version_id}/preview",
+    response_model=PreviewOut,
+    responses=_NOT_FOUND,
+)
+def get_preview(
+    dataset_id: UuidPath,
+    version_id: UuidPath,
+    settings: SettingsDep,
+    session: SessionDep,
+    store: AnalyticsStoreDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1)] = None,
+) -> PreviewOut:
+    """A page of rows in original order. The page size is capped by the server."""
+    version = get_ready_version(session, dataset_id, version_id)
+    page_size = min(limit or settings.default_page_size, settings.preview_max_rows)
+    columns = (version.schema_json or {}).get("columns", [])
+    return PreviewOut(
+        columns=[PreviewColumnOut(name=c["name"], type=c["type"]) for c in columns],
+        rows=preview_rows(store, version, offset=offset, limit=page_size),
+        offset=offset,
+        limit=page_size,
+        total_rows=version.row_count,
+    )
+
 
 _UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
     400: {"model": ErrorResponse},

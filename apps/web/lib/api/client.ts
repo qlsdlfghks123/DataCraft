@@ -6,11 +6,20 @@
 export const API_BASE_PATH = "/backend";
 
 /** Sent with every request; the API rejects mutations without it (CSRF control). */
-const CSRF_HEADER = "X-Requested-With";
-const CSRF_HEADER_VALUE = "datacraft-web";
+export const CSRF_HEADER = "X-Requested-With";
+export const CSRF_HEADER_VALUE = "datacraft-web";
 
-const FALLBACK_MESSAGE = "서버에 연결할 수 없습니다. 앱이 실행 중인지 확인해 주세요.";
+export const NETWORK_ERROR_MESSAGE =
+  "서버에 연결할 수 없습니다. 앱이 실행 중인지 확인해 주세요.";
 const UNEXPECTED_MESSAGE = "서버 응답을 처리할 수 없습니다.";
+
+/** Normalizes anything thrown by a request into an ApiError. */
+export function toApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) {
+    return error;
+  }
+  return new ApiError({ status: 0, code: "UNKNOWN", message: UNEXPECTED_MESSAGE });
+}
 
 export type ApiErrorDetail = { field: string | null; message: string };
 
@@ -82,7 +91,11 @@ export async function apiFetch<T>(
     if (cause instanceof DOMException && cause.name === "AbortError") {
       throw cause;
     }
-    throw new ApiError({ status: 0, code: "NETWORK", message: FALLBACK_MESSAGE });
+    throw new ApiError({
+      status: 0,
+      code: "NETWORK",
+      message: NETWORK_ERROR_MESSAGE,
+    });
   }
 
   if (response.status === 204) {

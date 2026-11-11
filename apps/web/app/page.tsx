@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Database, LayoutDashboard, Workflow } from "lucide-react";
 
 import { PageHeader } from "@/components/page-header";
+import { RecentDatasets } from "@/components/recent-datasets";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -11,14 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-const SECTIONS = [
-  {
-    title: "최근 데이터셋",
-    empty: "아직 불러온 데이터셋이 없습니다.",
-    href: "/datasets",
-    action: "데이터셋으로 이동",
-    icon: Database,
-  },
+const UPCOMING_SECTIONS = [
   {
     title: "최근 실행",
     empty: "아직 실행한 파이프라인이 없습니다.",
@@ -43,7 +37,28 @@ export default function HomePage() {
         description="데이터를 불러오고, 정리하고, 분석한 결과를 이 PC 안에서 관리합니다."
       />
       <div className="grid grid-cols-3 gap-4">
-        {SECTIONS.map((section) => {
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Database aria-hidden="true" className="size-4" />
+              <h2>최근 데이터셋</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <RecentDatasets />
+            <Link
+              href="/datasets"
+              className={buttonVariants({
+                variant: "outline",
+                size: "sm",
+                className: "w-fit",
+              })}
+            >
+              데이터셋으로 이동
+            </Link>
+          </CardContent>
+        </Card>
+        {UPCOMING_SECTIONS.map((section) => {
           const Icon = section.icon;
           return (
             <Card key={section.href}>

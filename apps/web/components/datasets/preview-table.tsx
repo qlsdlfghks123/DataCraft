@@ -1,0 +1,83 @@
+import { TypeBadge } from "@/components/datasets/type-badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { describeCell } from "@/lib/format";
+import type { Cell, Preview } from "@/lib/types/api";
+import { cn } from "@/lib/utils";
+
+type PreviewTableProps = {
+  columns: Preview["columns"];
+  rows: Cell[][];
+  /** Zero-based index of the first row, used for the row number column. */
+  offset: number;
+  caption: string;
+};
+
+/**
+ * Renders rows as plain text. Cell values are always inserted as React text
+ * nodes, so markup or formulas inside the data are shown literally and never
+ * interpreted.
+ */
+export function PreviewTable({
+  columns,
+  rows,
+  offset,
+  caption,
+}: PreviewTableProps) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border">
+      <Table>
+        <caption className="sr-only">{caption}</caption>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col" className="w-16 text-right">
+              <span className="sr-only">행 번호</span>
+              <span aria-hidden="true">#</span>
+            </TableHead>
+            {columns.map((column) => (
+              <TableHead key={column.name} scope="col" className="align-bottom">
+                <span className="block font-medium text-foreground">
+                  {column.name}
+                </span>
+                <span className="mt-1 block pb-1">
+                  <TypeBadge type={column.type} />
+                </span>
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row, rowIndex) => (
+            <TableRow key={offset + rowIndex}>
+              <TableCell className="text-right text-muted-foreground tabular-nums">
+                {offset + rowIndex + 1}
+              </TableCell>
+              {columns.map((column, columnIndex) => {
+                const cell = describeCell(row[columnIndex] ?? null);
+                return (
+                  <TableCell
+                    key={column.name}
+                    title={cell.kind === "value" ? cell.text : undefined}
+                    className={cn(
+                      "max-w-80 truncate",
+                      cell.numeric && "text-right tabular-nums",
+                      cell.kind === "empty" && "text-muted-foreground italic",
+                    )}
+                  >
+                    {cell.text}
+                  </TableCell>
+                );
+              })}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}

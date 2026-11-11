@@ -73,6 +73,49 @@ class ImportResponse(ApiModel):
     job_id: str
 
 
+class DatasetSummaryOut(ApiModel):
+    """One row of the dataset list."""
+
+    id: str
+    name: str
+    description: str
+    created_at: datetime
+    version_count: int
+    latest_version: DatasetVersionOut | None
+
+
+class DatasetListOut(ApiModel):
+    items: list[DatasetSummaryOut]
+    total: int
+    offset: int
+    limit: int
+
+
+class DatasetDetailOut(ApiModel):
+    """A dataset with its published versions, newest first."""
+
+    id: str
+    name: str
+    description: str
+    created_at: datetime
+    versions: list[DatasetVersionOut]
+
+
+class PreviewColumnOut(ApiModel):
+    name: str
+    type: ColumnType
+
+
+class PreviewOut(ApiModel):
+    """A page of rows. Cells are JSON scalars in column order."""
+
+    columns: list[PreviewColumnOut]
+    rows: list[list[Any]]
+    offset: int
+    limit: int
+    total_rows: int
+
+
 def file_asset_out(asset: FileAsset) -> FileAssetOut:
     return FileAssetOut.model_validate(asset)
 

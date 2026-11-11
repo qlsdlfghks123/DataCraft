@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { LimitsList } from "@/components/limits-list";
 import { PageHeader } from "@/components/page-header";
 import { ServerStatus } from "@/components/server-status";
 import {
@@ -11,16 +12,6 @@ import {
 } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "설정" };
-
-/** Product defaults from PRD.md section 5. Live values arrive with the API. */
-const DEFAULT_LIMITS = [
-  { label: "CSV · JSON · JSONL · XLSX 최대 파일 크기", value: "50 MiB" },
-  { label: "Parquet 최대 파일 크기", value: "100 MiB" },
-  { label: "미리보기 최대 행 수", value: "100행" },
-  { label: "SQL 결과 행 수", value: "기본 200행, 최대 1,000행" },
-  { label: "SQL 최대 실행 시간", value: "15초" },
-  { label: "SQL 메모리 한도", value: "512 MiB" },
-] as const;
 
 export default function SettingsPage() {
   return (
@@ -45,22 +36,15 @@ export default function SettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2>기본 사용 제한</h2>
+            <h2>사용 제한</h2>
           </CardTitle>
           <CardDescription>
-            PC 자원을 보호하기 위한 기본값입니다. 환경 설정 파일에서 바꿀 수
-            있습니다.
+            PC 자원을 보호하기 위해 서버가 실제로 적용하고 있는 값입니다. 환경
+            설정 파일(.env)에서 바꿀 수 있습니다.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-8 gap-y-2 text-sm">
-            {DEFAULT_LIMITS.map((limit) => (
-              <div key={limit.label} className="contents">
-                <dt className="text-muted-foreground">{limit.label}</dt>
-                <dd className="font-medium tabular-nums">{limit.value}</dd>
-              </div>
-            ))}
-          </dl>
+          <LimitsList />
         </CardContent>
       </Card>
       <Card>
