@@ -1,0 +1,14 @@
+# Normalize text files to LF in the repository so Docker (Linux) builds and
+# `git diff --check` behave the same on Windows checkouts.
+* text=auto eol=lf
+
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.parquet binary
+*.xlsx binary

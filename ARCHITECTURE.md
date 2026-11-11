@@ -1,0 +1,252 @@
+# ARCHITECTURE.md — DataCraft Studio 기술 설계
+
+## 1. 핵심 설계 결정(ADR)
+
+- **ADR-001 / Local-only:** Windows Docker Compose 기반. 외부 공개 포트는 `127.0.0.1:3000` 하나뿐이다. 모바일/원격 클라이언트와 클라우드 서비스는 범위 밖.
+- **ADR-002 / No runtime LLM:** 분석과 진단은 SQL, Polars, DuckDB, 검증 규칙 및 통계 알고리즘으로 구현한다. 모델 SDK·API 키·모델 서버를 런타임에 넣지 않는다.
+- **ADR-003 / Split storage:** SQLite는 메타데이터와 작업 상태, DuckDB는 실제 데이터셋 행을 보관하며 원본과 내보내기는 볼륨 파일로 보관한다.
+- **ADR-004 / Single DuckDB owner:** 단일 API 프로세스가 내장 DuckDB 파일을 관리한다. 파일을 복수 프로세스에서 동시 read/write하지 않는다. 모든 연결과 쓰기 트랜잭션은 AnalyticsStore를 통해 관리하고 쓰기는 직렬화한다. Uvicorn worker=1. 자동 재시작/별도 CLI가 DB 파일을 동시에 열지 않도록 개발 스크립트에서 명시한다.
+- **ADR-005 / Transform engine:** 타입이 정의된 DAG → 검증 → 위상 정렬 → Polars LazyFrame 연산 → 결과 물리화 → DuckDB 등록 → 메타데이터 커밋 순서로 처리한다.
+- **ADR-006 / Safe SQL:** 읽기 전용 쿼리만 허용. SQL AST·함수·테이블 allowlist와 DuckDB 외부 접근 비활성화를 조합한다. 검사 실패 시 거부한다.
+- **ADR-007 / No operational Redis dependency:** MVP는 SQLite 기반 작업 이력과 로컬 단일 프로세스 실행기를 사용한다. 작업이 장시간 이어질 때 안전한 취소·재시작 정책을 구현하고 재시작 시 `running` 작업을 `interrupted`로 처리한다.
+
+## 2. 시스템 구조
+
+```mermaid
+flowchart LR
+  U[Windows Browser] -->|http://localhost:3000| W[Next.js Web]
+  W -->|same-origin /backend/* rewrite| A[FastAPI /api/v1]
+  A --> M[SQLite metadata]
+  A --> S[Local originals & exports]
+  A --> E[Validation / Query / Pipeline Services]
+  E --> D[AnalyticsStore: DuckDB]
+  E --> P[Polars LazyFrame]
+  P --> D
+```
+
+`docker-compose.yml`은 `web`, `api` 2개 서비스를 둔다. `api`는 호스트에 공개하지 않고 Compose 내부 네트워크로만 접근시킨다. Next.js는 `/backend/:path*` 요청을 `http://api:8000/api/v1/:path*`로 rewrite한다. CORS는 필요하지 않으며 다른 출처를 허용하지 않는다.
+
+### 권장 저장 위치
+
+```text
+/app/storage/
+  metadata.sqlite
+  analytics.duckdb
+  uploads/<server_uuid>/<original_file_safe_display_only>
+  exports/<server_uuid>.<csv|parquet>
+  backups/
+```
+
+실제 디스크에 생성하는 원본 파일명은 서버 UUID를 기준으로 하고, 사용자 파일명은 표시용 메타데이터로만 저장한다. `/app/storage`는 Docker named volume에 바인딩한다.
+
+## 3. 저장소 구조
+
+```text
+datacraft-studio/
+  AGENTS.md
+  PRD.md
+  ARCHITECTURE.md
+  TASKS.md
+  GIT_COMMIT_PLAN.md
+  README.md
+  compose.yaml
+  .gitignore
+  .env.example
+  apps/
+    web/
+      app/
+        (dashboard)/
+        datasets/
+        pipelines/
+        sql/
+        dashboards/
+        settings/
+      components/
+      lib/api/
+      lib/types/
+      package.json
+      next.config.ts
+    api/
+      app/
+        main.py
+        api/v1/
+        core/config.py
+        core/security.py
+        db/sqlite.py
+        db/models.py
+        db/analytics_store.py
+        schemas/
+        services/imports.py
+        services/datasets.py
+        services/transformations.py
+        services/sql_guard.py
+        services/query_executor.py
+        services/charts.py
+        services/quality.py
+        domain/pipeline.py
+        workers/jobs.py
+      alembic/
+      tests/
+      pyproject.toml
+      Dockerfile
+  tests/
+    e2e/
+    fixtures/
+  scripts/
+    backup.ps1
+    restore.ps1
+    smoke-test.ps1
+  docs/
+    decisions/
+    benchmarks/
+```
+
+구체적인 디렉터리는 구현 상황에 따라 합리적으로 정리할 수 있지만, 프론트/백/테스트/문서 경계는 유지한다.
+
+## 4. 데이터 모델(SQLite)
+
+마이그레이션은 SQLAlchemy + Alembic으로 관리한다. 모든 timestamp는 UTC ISO 8601 기준. 모든 ID는 UUID 문자열. 삭제는 참조 중인 파이프라인·차트를 확인한 후 수행한다.
+
+| 테이블 | 핵심 필드 | 역할 |
+|---|---|---|
+| `file_asset` | `id`, `display_name`, `stored_path`, `sha256`, `size_bytes`, `format`, `created_at` | 원본 파일 기록 |
+| `dataset` | `id`, `name`, `description`, `created_at`, `archived_at` | 논리 데이터셋 |
+| `dataset_version` | `id`, `dataset_id`, `version_number`, `physical_table`, `source_file_id`, `parent_version_id`, `row_count`, `schema_json`, `content_sha256`, `created_at` | 불변 버전 |
+| `pipeline` | `id`, `name`, `current_revision_id`, `created_at` | 분석 파이프라인 |
+| `pipeline_revision` | `id`, `pipeline_id`, `revision_number`, `graph_json`, `created_at` | 그래프 스냅샷 |
+| `pipeline_run` | `id`, `revision_id`, `status`, `inputs_json`, `output_version_id`, `error_code`, `started_at`, `ended_at` | 실행 이력 |
+| `job` | `id`, `kind`, `status`, `progress`, `error_code`, `created_at`, `updated_at` | 비동기 상태 |
+| `saved_query` | `id`, `name`, `sql_text`, `dataset_version_ids_json`, `created_at` | 저장 SQL |
+| `query_history` | `id`, `query_hash`, `duration_ms`, `row_count`, `status`, `created_at` | 민감 값 제외 실행 이력 |
+| `chart` | `id`, `name`, `dataset_version_id`, `chart_type`, `config_json`, `created_at` | 차트 설정 |
+| `dashboard` | `id`, `name`, `layout_json`, `created_at`, `updated_at` | 대시보드 |
+| `quality_report` | `id`, `dataset_version_id`, `rules_json`, `results_json`, `created_at` | 품질 결과 |
+| `audit_event` | `id`, `event_type`, `target_id`, `metadata_json`, `created_at` | 변경 흔적, 원본 행 제외 |
+
+`physical_table`은 애플리케이션이 생성한 `ds_<uuidhex>`만 저장하며, 정규식 검증 및 실제 카탈로그 검증을 모두 수행한다. 외래 키·인덱스·유일성(예: `(dataset_id, version_number)`)을 마이그레이션에서 구현한다.
+
+### 두 저장소의 일관성
+
+SQLite와 DuckDB는 분산 트랜잭션이 아니므로 다음 보상 처리 패턴을 쓴다.
+
+1. SQLite에 `job=running`과 임시 pending 레코드 생성.
+2. DuckDB 내부 트랜잭션에서 고유 테이블 생성/데이터 적재.
+3. DuckDB commit 성공 후 SQLite에서 불변 버전을 `ready`로 게시.
+4. 실패 시 미게시 테이블을 안전하게 제거하거나 cleanup queue에 넣는다.
+5. 시작 시 `pending`/`running` 상태를 정리·재조정한다. 사용자가 불완전 버전을 조회하지 못하도록 한다.
+
+파일/테이블/SQLite 단계 사이의 장애를 주입하는 통합 테스트가 필수다.
+
+## 5. API 계약(초안)
+
+JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버에서 적용한다. 기본 prefix는 `/api/v1`이며 Web에서 `/backend`로 접근한다.
+
+| Method | Endpoint | 설명 |
+|---|---|---|
+| `GET` | `/health` | 앱·스토리지 기본 상태(민감 정보 비노출) |
+| `POST` | `/datasets/import` | 멀티파트 업로드·입력 검사·적재 작업 생성 |
+| `GET` | `/datasets` | 목록·페이지네이션 |
+| `GET` | `/datasets/{id}` | 논리 데이터셋 및 버전 |
+| `GET` | `/datasets/{id}/versions/{version_id}/preview` | 제한된 행 미리보기 |
+| `GET` | `/datasets/{id}/versions/{version_id}/schema` | 자료형·행 수·컬럼 통계 |
+| `POST` | `/pipelines` | 신규 그래프 생성 |
+| `PUT` | `/pipelines/{id}` | 리비전 생성 및 갱신 |
+| `POST` | `/pipelines/{id}/validate` | 정적 그래프·타입 검증 |
+| `POST` | `/pipelines/{id}/run` | 특정 리비전/입력 버전 실행 |
+| `GET` | `/pipeline-runs/{id}` | 상태/출력/오류 |
+| `POST` | `/sql/validate` | AST/테이블/function 검사 |
+| `POST` | `/sql/query` | 제한된 결과 실행 |
+| `POST` | `/charts` / `GET /charts/{id}` | 차트 저장/조회 |
+| `POST` | `/dashboards` / `GET /dashboards/{id}` | 대시보드 저장/조회 |
+| `POST` | `/quality-reports` | 규칙 기반 점검 |
+| `GET` | `/exports/{id}` | 준비된 내보내기 다운로드 |
+| `POST` | `/datasets/{id}/versions/{version_id}/export` | CSV/Parquet 내보내기 생성 |
+| `GET` | `/jobs/{id}` | 실행 진행 상황 |
+
+모든 엔드포인트는 Pydantic response model, 일관된 오류 코드(`INVALID_FORMAT`, `QUERY_DENIED`, `PIPELINE_CYCLE`, `RESOURCE_LIMIT`, `INTERNAL_ERROR` 등), 요청 ID, 상태코드를 가져야 한다. 오류 응답에 내부 파일 경로와 traceback을 담지 않는다.
+
+## 6. 파이프라인 그래프 스키마
+
+```json
+{
+  "schema_version": 1,
+  "nodes": [
+    {"id": "n1", "type": "source", "params": {"dataset_version_id": "<uuid>"}},
+    {"id": "n2", "type": "filter", "params": {"column": "amount", "operator": "gte", "value": 0}},
+    {"id": "n3", "type": "output", "params": {"dataset_name": "filtered_sales"}}
+  ],
+  "edges": [
+    {"source": "n1", "target": "n2", "target_handle": "input"},
+    {"source": "n2", "target": "n3", "target_handle": "input"}
+  ],
+  "settings": {"on_null_comparison": "exclude"}
+}
+```
+
+### 노드 타입 / 파라미터
+
+- `source`: 존재하는 정확한 dataset_version_id 필요.
+- `select`: columns: string[]; 빈 선택 금지.
+- `filter`: column, operator(`eq`,`ne`,`gt`,`gte`,`lt`,`lte`,`in`,`is_null`,`not_null`), typed value; 사용자 식 문자열을 실행하지 않음.
+- `fill_null`: column, typed replacement; 스키마 검사.
+- `drop_duplicates`: subset columns[] 또는 전체 열.
+- `group_by`: keys[] 및 aggregations (`sum`,`mean`,`min`,`max`,`count`) 명시.
+- `rename`: 기존 열→새 열 매핑, 중복 방지.
+- `sort`: column + asc/desc, null 위치 정책.
+- `join`: left/right 입력 핸들, join keys, inner/left/right/full; 중복키에 의한 행 급증 경고.
+- `drop_null`: selected columns[].
+- `output`: result dataset name, output destination.
+
+서버는 노드 ID 유일성, 에지 존재, 포트 수, 위상 정렬, 순환, 타입 및 필수 열 존재를 검증한다. 노드별 구현은 별도 registry를 사용하되 임의 Python 코드를 실행하는 플러그인 구조는 허용하지 않는다.
+
+## 7. DuckDB 및 SQL 보안 모델
+
+### 사용자 SQL 검증 순서
+
+1. 본문 크기와 허용된 데이터셋 컨텍스트를 확인한다.
+2. `sqlglot`(DuckDB dialect)로 파싱하고 반드시 **하나의 statement**만 허용한다.
+3. 최상위가 `SELECT`/`WITH ... SELECT` 또는 해당 SELECT들의 안전한 UNION인지 확인한다.
+4. 모든 AST node, function, table reference를 allowlist로 검증한다. SQL 주석·CTE alias·스키마/quoted identifier를 우회 수단으로 사용하지 못하게 처리한다. 미지원 구문은 차단한다.
+5. 쿼리에서 참조하는 원본 테이블은 앱에 등록된 `ds_<uuidhex>`만 허용하며, CTE의 스코프는 별도 검사한다.
+6. 파일/URL 읽기 함수, extension, pragma, attach, copy, 변경문 및 임의 사용자 정의 함수는 모두 거부한다.
+7. DuckDB 연결은 `enable_external_access=false`, `autoload_known_extensions=false`, `autoinstall_known_extensions=false` 등 지원되는 보안 설정으로 초기화하고, 설정 성공을 확인한다. 연결 구성과 DuckDB 버전의 실제 동작을 테스트한다.
+8. 결과 반환 상한 및 메모리 제한을 적용하고, 실행 시간 제한 시 쿼리 interrupt/cancel을 요청한다. 인터럽트 불가 시 해당 작업을 실패 처리하고 서비스 가용성을 보존한다.
+9. 실행 결과는 페이지네이션/행 상한과 JSON 안전 직렬화를 거쳐 반환한다. 임의 쿼리 텍스트를 외부에 송신하지 않는다.
+
+`LIMIT`만 뒤에 추가하는 방식이나 문자열/정규식 필터링만으로 보안을 보장하지 않는다. DuckDB에 대한 임의 함수 호출을 막으려면 SQL AST의 **허용 목록**과 연결 권한을 함께 검증해야 한다. 보안 검증이 불충분하다면 SQL Studio 기능을 잠그고 완료로 간주하지 않는다.
+
+### 위험 사례 회귀 테스트
+
+`DROP TABLE`, `UPDATE`, `CREATE`, `INSERT`, `DELETE`, 다중 statement, `read_csv_auto('/etc/passwd')`, `read_parquet('http://...')`, `ATTACH`, `COPY`, `PRAGMA`, `INSTALL`, `LOAD`, 스키마 외 참조, 우회 CTE 및 quoted identifier 변형, 과도한 cross join, 깊은 중첩을 거부하거나 제한해야 한다.
+
+## 8. 데이터 적재 및 분석
+
+- 업로드는 스풀 스트리밍으로 크기를 제한하고 SHA-256을 계산한다. 콘텐츠 기반 형식 검증 후 UUID 경로에 저장한다.
+- Polars로 파일을 파싱하고 명시된 문자셋/타입 정책에 따라 오류·유실 정보를 기록한다.
+- 정규화된 데이터를 AnalyticsStore를 통해 DuckDB의 새 고유 테이블로 적재한다. 같은 디스크 파일에 다른 프로세스가 동시 연결하지 않도록 한다.
+- 미리보기는 서버 생성 SELECT + 안정된 행 순서를 사용한다. 일관된 순서가 필요하면 ingest 시 내부 `__row_index`를 생성한다.
+- 대용량 입력은 스트리밍/배치 처리를 우선하고, 메모리 상한을 넘으면 작업을 명확하게 중단한다.
+- 결과 데이터셋은 immutable 저장; `dataset_version`으로 출처·실행 리비전·해시를 추적한다.
+
+## 9. 화면 레이아웃
+
+- 공통 좌측 네비: 홈 / 데이터셋 / 파이프라인 / SQL / 대시보드 / 설정.
+- 파일 업로드: 드래그 앤 드롭, 확장자/크기/유효성 안내, 파싱 경고 및 진행률.
+- 데이터셋 상세: 열 타입 배지, 결측치 표시, 페이지 단위 테이블, 원본/결과 버전 목록.
+- 파이프라인: 중앙 노드 캔버스, 좌측 노드 팔레트, 우측 파라미터 패널, 하단 실행 로그.
+- SQL: 왼쪽 사용 가능 테이블과 열, 중앙 편집기, 하단 그리드, 오류 이유 표시.
+- 차트/대시보드: 사용자 선택 축·집계·표현식 제한, 저장된 위젯과 요약 표.
+- 오류/빈 화면/로딩 상태가 모두 존재해야 하며 반응형은 최소 1280px 데스크톱 우선.
+
+## 10. 테스트 전략
+
+- **단위:** 파서, 타입 변환, 그래프 검증, SQL AST 정책, 통계 규칙, 경로 생성.
+- **통합:** SQLite ↔ DuckDB 일관성, 업로드 실패 복구, 버전 불변성, 작업 취소/재시작.
+- **보안:** 위험 SQL, 경로 순회, 대형 입력, 임의 웹 Origin, XSS 표시 문자열, CSV 수식 삽입 대응.
+- **E2E:** 파일 업로드 → 변환 → SQL → 차트 → 내보내기 → 재시작 후 재조회.
+- **오프라인:** 의존성을 준비한 뒤 외부 네트워크 없이 핵심 사용 흐름 실행.
+- **성능:** 100,000행 × 20열 샘플로 업로드/조회/집계의 메모리·시간을 기록하고 실제 기기·환경을 문서화한다.
+
+## 11. 구현 우선순위
+
+`TASKS.md`의 T00~T23을 순서대로 수행한다. T00~T11은 MVP, T12~T23은 v1 확장이다. 한 작업의 수용 조건이 충족되기 전 다음 단계로 넘어가지 않는다. 발견된 중요한 아키텍처 변경은 `docs/decisions/ADR-xxx.md`에 근거와 테스트 계획을 남긴다.
