@@ -29,6 +29,21 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   to the bytes actually received, then content-checked and moved to
   `<storage>/uploads/<uuid>/original.<ext>`. The client file name is display
   metadata only. A rejected or interrupted upload leaves no file and no row.
+- Parsing (`app/services/parsing.py`) reduces every format to one schema with
+  fixed, documented rules — no statistical guessing:
+  - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
+    Nested or binary columns are rejected, never flattened.
+  - CSV values are typed only when every non-null value matches a rule;
+    leading-zero numbers (`007`) and integers beyond 64 bits stay text; only
+    empty fields are null. JSON/JSONL string columns get the date rules only.
+  - XLSX: first sheet only, cached values (formulas are never evaluated). A
+    column where the reader would drop cells (text such as `N/A` among
+    numbers) is kept as text; whole-number floats become `integer` and
+    all-midnight date-times become `date`.
+  - Column names: non-word characters become `_`, blanks become
+    `column_<n>`, leading digits get `col_`, case-insensitive duplicates get
+    `_2`, `_3`, ...; the original names are kept in the schema.
+  - CSV encoding is UTF-8 unless CP949 is chosen explicitly.
 - Configuration comes from `DATACRAFT_*` environment variables (see the root
   `.env.example`). No API keys or cloud credentials exist.
 - `/docs` and `/redoc` are disabled because they load assets from public CDNs.

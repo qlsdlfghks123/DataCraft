@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # XLSX files are ZIP containers; these bound what a small upload may expand to.
     max_xlsx_uncompressed_bytes: int = Field(default=400 * MIB, gt=0)
     max_xlsx_entries: int = Field(default=2000, gt=0)
+    # Shape limits for one imported table.
+    max_import_rows: int = Field(default=5_000_000, gt=0)
+    max_import_columns: int = Field(default=1000, gt=0)
     # Uploads are refused when free disk space would drop below this reserve.
     min_free_disk_bytes: int = Field(default=256 * MIB, ge=0)
 

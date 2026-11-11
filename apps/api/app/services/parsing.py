@@ -1,0 +1,574 @@
+"""Deterministic file parsing and schema normalization (Polars).
+
+Every supported format is reduced to the same internal schema:
+
+* Column names are normalized by fixed rules (see ``normalize_column_names``);
+  the original names are kept alongside.
+* Column types are one of ``integer`` (Int64), ``float`` (Float64),
+  ``boolean``, ``string``, ``date``, ``datetime`` (microseconds, no time zone)
+  and ``time``. Nested or binary columns are rejected, never flattened.
+* Typed formats (XLSX, Parquet, JSON numbers/booleans) keep their types.
+  Text values are typed by explicit rules (see ``infer_text_column``):
+  CSV columns by all rules, JSON/JSONL string columns by the date rules only.
+
+These are fixed rules, not statistical guesses: the same bytes and options
+always produce the same table. No file content is executed or evaluated.
+"""
+
+from __future__ import annotations
+
+import datetime
+import io
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+import fastexcel
+import polars as pl
+
+from app.core.errors import AppError, ErrorCode
+from app.db.models import FileFormat
+
+CsvEncoding = Literal["utf-8", "cp949"]
+LogicalType = Literal["integer", "float", "boolean", "string", "date", "datetime", "time"]
+
+SUPPORTED_ENCODINGS: tuple[CsvEncoding, ...] = ("utf-8", "cp949")
+MAX_COLUMN_NAME_LENGTH = 128
+RESERVED_PREFIX = "__"  # reserved for internal columns such as __row_index
+CSV_DELIMITERS = (",", ";", "\t", "|")
+_UTF8_BOM = b"\xef\xbb\xbf"
+
+# --- text typing rules (anchored, applied to every non-null value) ----------
+_INTEGER_RE = r"^[+-]?[0-9]+$"
+_FLOAT_RE = r"^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+# "007" or "-01.5": identifiers such as postal codes must stay text.
+_LEADING_ZERO_RE = r"^[+-]?0[0-9]"
+_BOOLEAN_RE = r"^(?i:true|false)$"
+_DATE_RE = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+_DATETIME_RE = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?$"
+_DATETIME_WITHOUT_SECONDS_RE = r"^([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2})$"
+
+_INTEGER_DTYPES = (pl.Int8, pl.Int16, pl.Int32, pl.Int64, pl.UInt8, pl.UInt16, pl.UInt32)
+_WIDE_INTEGER_DTYPES = (pl.UInt64, pl.Int128, pl.UInt128)
+
+
+@dataclass(frozen=True)
+class ParseWarning:
+    code: str
+    message: str
+
+    def as_dict(self) -> dict[str, str]:
+        return {"code": self.code, "message": self.message}
+
+
+@dataclass(frozen=True)
+class ColumnInfo:
+    name: str
+    original_name: str
+    position: int
+    type: LogicalType
+    null_count: int
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "original_name": self.original_name,
+            "position": self.position,
+            "type": self.type,
+            "null_count": self.null_count,
+        }
+
+
+@dataclass(frozen=True)
+class ParseLimits:
+    max_rows: int
+    max_columns: int
+
+
+@dataclass(frozen=True)
+class ParsedTable:
+    frame: pl.DataFrame
+    columns: list[ColumnInfo]
+    source: dict[str, Any]
+    warnings: list[ParseWarning] = field(default_factory=list)
+
+    @property
+    def row_count(self) -> int:
+        return self.frame.height
+
+    def schema_document(self) -> dict[str, Any]:
+        """JSON document stored with the dataset version."""
+        return {
+            "columns": [column.as_dict() for column in self.columns],
+            "source": self.source,
+            "warnings": [warning.as_dict() for warning in self.warnings],
+        }
+
+
+# --- errors -----------------------------------------------------------------
+
+
+def _invalid(message: str) -> AppError:
+    return AppError(ErrorCode.INVALID_FORMAT, message, status_code=400)
+
+
+def _empty(message: str = "데이터 행이 없는 파일은 불러올 수 없습니다.") -> AppError:
+    return AppError(ErrorCode.EMPTY_FILE, message, status_code=400)
+
+
+def _limit(message: str) -> AppError:
+    return AppError(ErrorCode.RESOURCE_LIMIT, message, status_code=413)
+
+
+def _check_shape(rows: int, columns: int, limits: ParseLimits) -> None:
+    if columns == 0:
+        raise _empty("열이 없는 파일은 불러올 수 없습니다.")
+    if columns > limits.max_columns:
+        raise _limit(
+            f"열이 너무 많습니다. 최대 {limits.max_columns:,}개 열까지 불러올 수 있습니다."
+        )
+    if rows == 0:
+        raise _empty()
+    if rows > limits.max_rows:
+        raise _limit(f"행이 너무 많습니다. 최대 {limits.max_rows:,}개 행까지 불러올 수 있습니다.")
+
+
+# --- column names -----------------------------------------------------------
+
+
+def _clean_name(raw: object, position: int) -> str:
+    text = unicodedata.normalize("NFC", "" if raw is None else str(raw))
+    # Keep letters, digits and underscore (any script); everything else separates words.
+    text = re.sub(r"[^\w]+", "_", text, flags=re.UNICODE).strip("_")
+    if not text:
+        return f"column_{position}"
+    if text[0].isdigit():
+        text = f"col_{text}"
+    return text[:MAX_COLUMN_NAME_LENGTH].rstrip("_") or f"column_{position}"
+
+
+def normalize_column_names(original: list[object]) -> list[str]:
+    """Return SQL-friendly, unique column names for the given header values.
+
+    Rules, applied in order:
+    1. Unicode NFC; any run of characters other than letters, digits and ``_``
+       becomes a single ``_``; leading and trailing ``_`` are removed.
+       (This also removes the reserved internal ``__`` prefix.)
+    2. An empty result becomes ``column_<position>`` (1-based).
+    3. A name starting with a digit gets the prefix ``col_``.
+    4. Names are cut to 128 characters.
+    5. Names that collide ignoring case get ``_2``, ``_3``, ... in column order.
+    """
+    names: list[str] = []
+    used: set[str] = set()
+    for position, raw in enumerate(original, start=1):
+        base = _clean_name(raw, position)
+        candidate = base
+        suffix = 2
+        while candidate.casefold() in used:
+            tail = f"_{suffix}"
+            candidate = f"{base[: MAX_COLUMN_NAME_LENGTH - len(tail)]}{tail}"
+            suffix += 1
+        used.add(candidate.casefold())
+        names.append(candidate)
+    return names
+
+
+# --- text typing ------------------------------------------------------------
+
+
+def _parses_without_loss(original: pl.Series, converted: pl.Series) -> bool:
+    return converted.null_count() == original.null_count()
+
+
+def _to_datetime(values: pl.Series) -> pl.Series:
+    normalized = values.str.replace("T", " ", literal=True).str.replace(
+        _DATETIME_WITHOUT_SECONDS_RE, "${1}:00"
+    )
+    return normalized.str.to_datetime("%Y-%m-%d %H:%M:%S%.f", strict=False, time_unit="us")
+
+
+def infer_text_column(values: pl.Series, *, temporal_only: bool = False) -> pl.Series:
+    """Type a string column by fixed rules; return it unchanged if none applies.
+
+    A rule applies only when *every* non-null value matches it and converts
+    without loss. Order: integer, float, boolean, date, datetime.
+    Integers and floats with a leading zero ("007") and integers outside the
+    64-bit range stay text. ``temporal_only`` restricts typing to the date and
+    datetime rules.
+    """
+    present = values.drop_nulls()
+    if present.len() == 0:
+        return values
+
+    def all_match(pattern: str) -> bool:
+        return bool(present.str.contains(pattern).all())
+
+    if not temporal_only:
+        numeric_like = all_match(_FLOAT_RE)
+        if numeric_like and not bool(present.str.contains(_LEADING_ZERO_RE).any()):
+            if all_match(_INTEGER_RE):
+                as_int = values.cast(pl.Int64, strict=False)
+                # An integer too large for Int64 is an identifier, not a quantity.
+                return as_int if _parses_without_loss(values, as_int) else values
+            as_float = values.cast(pl.Float64, strict=False)
+            if _parses_without_loss(values, as_float) and not bool(as_float.is_infinite().any()):
+                return as_float
+            return values
+        if not numeric_like and all_match(_BOOLEAN_RE):
+            return values.str.to_lowercase() == "true"
+
+    if all_match(_DATE_RE):
+        as_date = values.str.to_date("%Y-%m-%d", strict=False)
+        return as_date if _parses_without_loss(values, as_date) else values
+    if all_match(_DATETIME_RE):
+        as_datetime = _to_datetime(values)
+        return as_datetime if _parses_without_loss(values, as_datetime) else values
+    return values
+
+
+# --- canonical types --------------------------------------------------------
+
+
+def _canonicalize(
+    series: pl.Series, original_name: str, warnings: list[ParseWarning]
+) -> tuple[pl.Series, LogicalType]:
+    dtype = series.dtype
+    if dtype == pl.Null:
+        return series.cast(pl.String), "string"
+    if dtype in _INTEGER_DTYPES:
+        return series.cast(pl.Int64), "integer"
+    if dtype in _WIDE_INTEGER_DTYPES:
+        narrowed = series.cast(pl.Int64, strict=False)
+        if _parses_without_loss(series, narrowed):
+            return narrowed, "integer"
+        warnings.append(
+            ParseWarning(
+                "INTEGER_OUT_OF_RANGE",
+                f"'{original_name}' 열에 64비트 범위를 넘는 정수가 있어 문자열로 저장했습니다.",
+            )
+        )
+        return series.cast(pl.String), "string"
+    if dtype in (pl.Float32, pl.Float64):
+        return series.cast(pl.Float64), "float"
+    if isinstance(dtype, pl.Decimal):
+        warnings.append(
+            ParseWarning(
+                "DECIMAL_CONVERTED",
+                f"'{original_name}' 열의 고정 소수 값을 실수로 변환했습니다. "
+                "아주 큰 값은 정밀도가 달라질 수 있습니다.",
+            )
+        )
+        return series.cast(pl.Float64), "float"
+    if dtype == pl.Boolean:
+        return series, "boolean"
+    if dtype == pl.String:
+        return series, "string"
+    if isinstance(dtype, pl.Categorical | pl.Enum):
+        return series.cast(pl.String), "string"
+    if dtype == pl.Date:
+        return series, "date"
+    if isinstance(dtype, pl.Datetime):
+        if dtype.time_zone is not None:
+            warnings.append(
+                ParseWarning(
+                    "TIMEZONE_CONVERTED",
+                    f"'{original_name}' 열의 시각을 UTC 기준으로 변환해 저장했습니다.",
+                )
+            )
+            series = series.dt.convert_time_zone("UTC").dt.replace_time_zone(None)
+        return series.cast(pl.Datetime("us")), "datetime"
+    if dtype == pl.Time:
+        return series, "time"
+    raise _invalid(
+        f"'{original_name}' 열은 지원하지 않는 자료형입니다. "
+        "목록·객체 같은 중첩 구조나 바이너리 값은 불러올 수 없습니다."
+    )
+
+
+def _finalize(
+    frame: pl.DataFrame,
+    original_names: list[object],
+    *,
+    source: dict[str, Any],
+    warnings: list[ParseWarning],
+    limits: ParseLimits,
+    text_inference: Literal["all", "temporal", "none"],
+) -> ParsedTable:
+    _check_shape(frame.height, frame.width, limits)
+
+    names = normalize_column_names(original_names)
+    display_names = ["" if raw is None else str(raw) for raw in original_names]
+    renamed = [
+        (shown, name) for shown, name in zip(display_names, names, strict=True) if shown != name
+    ]
+    if renamed:
+        warnings.append(
+            ParseWarning(
+                "COLUMNS_RENAMED",
+                f"열 이름 {len(renamed)}개를 규칙에 맞게 바꿨습니다. "
+                "원래 이름은 스키마에서 확인할 수 있습니다.",
+            )
+        )
+
+    columns: list[ColumnInfo] = []
+    series_list: list[pl.Series] = []
+    for position, (series, name, shown) in enumerate(
+        zip(frame.get_columns(), names, display_names, strict=True), start=1
+    ):
+        if series.dtype == pl.String and text_inference != "none":
+            series = infer_text_column(series, temporal_only=text_inference == "temporal")
+        series, logical_type = _canonicalize(series, shown or name, warnings)
+        series_list.append(series.alias(name))
+        columns.append(
+            ColumnInfo(
+                name=name,
+                original_name=shown,
+                position=position,
+                type=logical_type,
+                null_count=series.null_count(),
+            )
+        )
+    return ParsedTable(
+        frame=pl.DataFrame(series_list), columns=columns, source=source, warnings=warnings
+    )
+
+
+# --- CSV --------------------------------------------------------------------
+
+
+def decode_text(data: bytes, encoding: CsvEncoding) -> bytes:
+    """Validate the declared encoding strictly and return UTF-8 bytes without a BOM."""
+    if encoding == "utf-8":
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise _invalid(
+                "UTF-8로 읽을 수 없는 파일입니다. 한글 Windows에서 만든 파일이라면 "
+                "문자 인코딩을 CP949로 선택해 다시 시도해 주세요."
+            ) from exc
+        return data.removeprefix(_UTF8_BOM)
+    try:
+        return data.decode("cp949").encode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise _invalid(
+            "CP949로 읽을 수 없는 파일입니다. 문자 인코딩을 UTF-8로 선택해 다시 시도해 주세요."
+        ) from exc
+
+
+def detect_delimiter(utf8_data: bytes) -> str:
+    """Pick the delimiter that occurs most often outside quotes in the header line.
+
+    Ties are resolved in the fixed order comma, semicolon, tab, pipe.
+    """
+    first_line = utf8_data.split(b"\n", 1)[0].decode("utf-8", errors="replace")
+    counts = dict.fromkeys(CSV_DELIMITERS, 0)
+    in_quotes = False
+    for char in first_line:
+        if char == '"':
+            in_quotes = not in_quotes
+        elif not in_quotes and char in counts:
+            counts[char] += 1
+    return max(CSV_DELIMITERS, key=lambda delimiter: counts[delimiter])
+
+
+def parse_csv(path: Path, *, encoding: CsvEncoding, limits: ParseLimits) -> ParsedTable:
+    utf8_data = decode_text(path.read_bytes(), encoding)
+    if not utf8_data.strip():
+        raise _empty()
+    delimiter = detect_delimiter(utf8_data)
+    try:
+        # Everything is read as text; the header row is taken as data so that
+        # the original names (including duplicates and blanks) are preserved.
+        raw = pl.read_csv(
+            io.BytesIO(utf8_data),
+            has_header=False,
+            separator=delimiter,
+            quote_char='"',
+            infer_schema=False,
+            truncate_ragged_lines=False,
+            encoding="utf8",
+        )
+    except (pl.exceptions.PolarsError, ValueError) as exc:
+        raise _invalid(
+            "CSV 구조를 읽을 수 없습니다. 모든 행의 열 개수와 따옴표 짝을 확인해 주세요."
+        ) from exc
+
+    header = list(raw.row(0)) if raw.height else []
+    return _finalize(
+        raw.slice(1),
+        header,
+        source={"format": "csv", "encoding": encoding, "delimiter": delimiter},
+        warnings=[],
+        limits=limits,
+        text_inference="all",
+    )
+
+
+# --- JSON / JSONL -----------------------------------------------------------
+
+
+def parse_json(path: Path, *, lines: bool, limits: ParseLimits) -> ParsedTable:
+    data = path.read_bytes().removeprefix(_UTF8_BOM)
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise _invalid("JSON 파일은 UTF-8이어야 합니다.") from exc
+    if not data.strip():
+        raise _empty()
+    try:
+        if lines:
+            frame = pl.read_ndjson(io.BytesIO(data), infer_schema_length=None)
+        else:
+            frame = pl.read_json(io.BytesIO(data), infer_schema_length=None)
+    except (pl.exceptions.PolarsError, ValueError) as exc:
+        raise _invalid(
+            "JSON 구조를 읽을 수 없습니다. JSON 파일은 객체 배열, "
+            "JSONL 파일은 한 줄에 객체 하나여야 합니다."
+        ) from exc
+    return _finalize(
+        frame,
+        list(frame.columns),
+        source={"format": "jsonl" if lines else "json", "encoding": "utf-8"},
+        warnings=[],
+        limits=limits,
+        text_inference="temporal",
+    )
+
+
+# --- Parquet ----------------------------------------------------------------
+
+
+def parse_parquet(path: Path, *, limits: ParseLimits) -> ParsedTable:
+    try:
+        # Shape and types are checked from the file footer before any data is read.
+        schema = pl.read_parquet_schema(path)
+        row_count = int(pl.scan_parquet(path).select(pl.len()).collect().item())
+        _check_shape(row_count, len(schema), limits)
+        for name, dtype in schema.items():
+            if dtype.is_nested() or dtype in (pl.Binary, pl.Object, pl.Unknown):
+                raise _invalid(
+                    f"'{name}' 열은 지원하지 않는 자료형입니다. "
+                    "목록·객체 같은 중첩 구조나 바이너리 값은 불러올 수 없습니다."
+                )
+        frame = pl.read_parquet(path)
+    except (pl.exceptions.PolarsError, OSError, ValueError) as exc:
+        raise _invalid(
+            "Parquet 파일을 읽을 수 없습니다. 파일이 손상되었는지 확인해 주세요."
+        ) from exc
+    return _finalize(
+        frame,
+        list(frame.columns),
+        source={"format": "parquet"},
+        warnings=[],
+        limits=limits,
+        text_inference="none",
+    )
+
+
+# --- XLSX -------------------------------------------------------------------
+
+_MAX_EXACT_FLOAT_INTEGER = 2**53
+_MIDNIGHT = datetime.time(0, 0, 0)
+
+
+def _reconcile_xlsx_columns(typed: pl.DataFrame, as_text: pl.DataFrame) -> pl.DataFrame:
+    """Fix up the spreadsheet reader's typed columns without losing any cell.
+
+    The reader types each column from its cells and turns cells that do not
+    fit (for example the text ``N/A`` in a numeric column) into nulls. The
+    same sheet read as text shows every cell, so:
+
+    1. A typed column with more nulls than its text form lost values; the
+       text form is used instead (the column becomes ``string``).
+    2. Excel stores every number as a float. A float column whose values are
+       all whole numbers (within the exactly representable range) becomes
+       ``integer``.
+    3. Excel stores dates as date-times. A datetime column whose values are
+       all at midnight becomes ``date``.
+    """
+    if typed.shape != as_text.shape:
+        return typed
+    columns: list[pl.Series] = []
+    for series, text in zip(typed.get_columns(), as_text.get_columns(), strict=True):
+        present = series.drop_nulls()
+        if series.null_count() > text.null_count():
+            series = text.alias(series.name)
+        elif series.dtype == pl.Float64 and present.len() > 0:
+            whole = bool((present.is_finite() & (present == present.round(0))).all())
+            if whole and bool((present.abs() <= _MAX_EXACT_FLOAT_INTEGER).all()):
+                series = series.cast(pl.Int64)
+        elif (
+            isinstance(series.dtype, pl.Datetime)
+            and present.len() > 0
+            and bool((present.dt.time() == _MIDNIGHT).all())
+        ):
+            series = series.cast(pl.Date)
+        columns.append(series)
+    return pl.DataFrame(columns)
+
+
+def parse_xlsx(path: Path, *, limits: ParseLimits) -> ParsedTable:
+    warnings: list[ParseWarning] = []
+    try:
+        workbook = fastexcel.read_excel(path)
+        sheet_names = list(workbook.sheet_names)
+        if not sheet_names:
+            raise _empty("시트가 없는 엑셀 파일은 불러올 수 없습니다.")
+        # First worksheet only. Cached cell values are read; formulas and
+        # macros are never evaluated.
+        header_sheet = workbook.load_sheet(0, header_row=None, n_rows=1, dtypes="string")
+        header_frame = header_sheet.to_polars()
+        header: list[object] = list(header_frame.row(0)) if header_frame.height else []
+        typed = workbook.load_sheet(0, header_row=0, schema_sample_rows=None).to_polars()
+        as_text = workbook.load_sheet(0, header_row=0, dtypes="string").to_polars()
+    except AppError:
+        raise
+    except Exception as exc:  # fastexcel raises several unrelated error types
+        raise _invalid("엑셀 파일을 읽을 수 없습니다. 파일이 손상되었는지 확인해 주세요.") from exc
+
+    # Kept outside the handler above so a bug here is never reported as a bad file.
+    frame = _reconcile_xlsx_columns(typed, as_text)
+    if len(header) != frame.width:
+        # Fall back to the reader's own names if the two passes disagree.
+        header = list(frame.columns)
+    if len(sheet_names) > 1:
+        warnings.append(
+            ParseWarning(
+                "OTHER_SHEETS_IGNORED",
+                "첫 번째 시트만 불러왔습니다. "
+                f"나머지 시트 {len(sheet_names) - 1}개는 제외했습니다.",
+            )
+        )
+    return _finalize(
+        frame,
+        header,
+        source={"format": "xlsx", "sheet_index": 1},
+        warnings=warnings,
+        limits=limits,
+        text_inference="none",
+    )
+
+
+# --- entry point ------------------------------------------------------------
+
+
+def parse_file(
+    path: Path,
+    file_format: FileFormat,
+    *,
+    limits: ParseLimits,
+    encoding: CsvEncoding = "utf-8",
+) -> ParsedTable:
+    """Parse a stored upload into a normalized table."""
+    if file_format is FileFormat.CSV:
+        return parse_csv(path, encoding=encoding, limits=limits)
+    if file_format is FileFormat.JSON:
+        return parse_json(path, lines=False, limits=limits)
+    if file_format is FileFormat.JSONL:
+        return parse_json(path, lines=True, limits=limits)
+    if file_format is FileFormat.PARQUET:
+        return parse_parquet(path, limits=limits)
+    return parse_xlsx(path, limits=limits)
