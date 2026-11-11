@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.core.errors import AppError, ErrorCode
 from app.schemas.common import ErrorResponse
+from tests.conftest import BROWSER_HEADERS, WEB_ORIGIN
 
 SECRET_PATH = str(Path("C:/Users/someone/private/sales.csv"))
 SENSITIVE_TEXT = "resident-number=900101-1234567"
@@ -35,7 +36,12 @@ def failing_app(app: FastAPI) -> FastAPI:
 
 @pytest.fixture
 def failing_client(failing_app: FastAPI) -> TestClient:
-    return TestClient(failing_app, raise_server_exceptions=False)
+    return TestClient(
+        failing_app,
+        base_url=WEB_ORIGIN,
+        headers=BROWSER_HEADERS,
+        raise_server_exceptions=False,
+    )
 
 
 def assert_error_shape(response_json: dict[str, object], request_id: str) -> ErrorResponse:

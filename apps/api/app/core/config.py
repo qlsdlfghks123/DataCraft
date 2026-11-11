@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     storage_dir: Path = Path("storage")
     # Comma-separated ``host[:port]`` values accepted in Host / Origin headers.
     allowed_hosts: str = "localhost:3000,127.0.0.1:3000"
+    # Addresses used for direct service-to-service calls (web proxy, health checks).
+    # They are accepted as ``Host`` only and never as a browser ``Origin``.
+    internal_hosts: str = "api:8000,127.0.0.1:8000,localhost:8000"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     max_upload_bytes: int = Field(default=50 * MIB, gt=0)
@@ -36,7 +39,15 @@ class Settings(BaseSettings):
 
     @property
     def allowed_host_list(self) -> list[str]:
-        return [h.strip().lower() for h in self.allowed_hosts.split(",") if h.strip()]
+        return _split_hosts(self.allowed_hosts)
+
+    @property
+    def internal_host_list(self) -> list[str]:
+        return _split_hosts(self.internal_hosts)
+
+
+def _split_hosts(value: str) -> list[str]:
+    return [h.strip().lower() for h in value.split(",") if h.strip()]
 
 
 def get_settings(request: Request) -> Settings:

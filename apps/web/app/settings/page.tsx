@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
+import { ServerStatus } from "@/components/server-status";
 import {
   Card,
   CardContent,
@@ -28,6 +29,19 @@ export default function SettingsPage() {
         title="설정"
         description="사용 제한과 저장 위치, 백업 방법을 확인합니다."
       />
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>서비스 상태</h2>
+          </CardTitle>
+          <CardDescription>
+            이 PC에서 실행 중인 분석 서버와 저장 공간의 상태입니다.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ServerStatus />
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>

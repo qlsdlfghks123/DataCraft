@@ -17,6 +17,7 @@ from app.core.config import Settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.request_context import RequestContextMiddleware
+from app.core.security import LocalRequestGuardMiddleware
 
 logger = get_logger("main")
 
@@ -47,6 +48,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
 
     register_exception_handlers(app)
+    # Middleware added last runs first: request context wraps the guard so
+    # rejected requests still get a request ID and an access log line.
+    app.add_middleware(
+        LocalRequestGuardMiddleware,
+        allowed_hosts=settings.allowed_host_list,
+        internal_hosts=settings.internal_host_list,
+    )
     app.add_middleware(RequestContextMiddleware)
     app.include_router(api_router, prefix=API_V1_PREFIX)
     return app

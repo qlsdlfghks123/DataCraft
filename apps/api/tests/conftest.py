@@ -10,6 +10,10 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.main import create_app
 
+WEB_ORIGIN = "http://localhost:3000"
+# Headers the app's own pages send with every API call.
+BROWSER_HEADERS = {"Origin": WEB_ORIGIN, "X-Requested-With": "datacraft-web"}
+
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
@@ -24,5 +28,13 @@ def app(settings: Settings) -> FastAPI:
 
 @pytest.fixture
 def client(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(app) as test_client:
+    """Client that behaves like the app's own same-origin pages."""
+    with TestClient(app, base_url=WEB_ORIGIN, headers=BROWSER_HEADERS) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def bare_client(app: FastAPI) -> Iterator[TestClient]:
+    """Client that sends only what each test specifies (no Origin / CSRF header)."""
+    with TestClient(app, base_url=WEB_ORIGIN) as test_client:
         yield test_client

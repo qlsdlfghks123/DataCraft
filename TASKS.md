@@ -26,7 +26,7 @@
   - 수용 기준: `/api/v1/health` 정상, 오류 메시지에 내부 경로가 없음.
   - 테스트: pytest API 테스트, Python lint.
 
-- [ ] **T03 — Docker Compose 및 로컬 보안**
+- [x] **T03 — Docker Compose 및 로컬 보안**
   - web/api Dockerfile, Compose, 영구 볼륨, Next `/backend` 프록시, 127.0.0.1 바인딩.
   - 수용 기준: `docker compose up --build -d` 후 `localhost:3000`, api 외부 비공개.
   - 테스트: Docker build, curl 스모크, Origin/Host 접근 정책 기본 테스트.

@@ -56,6 +56,16 @@ docker compose logs --tail=100
 
 브라우저에서 `http://localhost:3000`을 연다.
 
+실행 상태 점검(웹/프록시 응답, 127.0.0.1 바인딩, API 비공개, Host/Origin/CSRF 정책):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
+```
+
+- `web`만 `127.0.0.1:3000`에 공개된다. `api`는 호스트 포트가 없고, 인터넷으로 나가는 경로가 없는 내부 네트워크(`backend`)에만 연결된다.
+- 브라우저는 같은 출처의 `/backend/*`만 호출하고, Next.js 서버가 이를 `api`의 `/api/v1/*`로 전달한다.
+- 포트를 바꾸려면 `.env`에 `WEB_PORT`를 지정한다(`.env.example` 참고).
+
 종료(영구 데이터는 보존):
 
 ```powershell
@@ -87,6 +97,7 @@ docker compose down
 ## 8. 흔한 문제(구현 후 README에 명령 구체화 필요)
 
 - **Docker Desktop이 꺼져 있음:** Docker Desktop을 실행하고 엔진 상태를 확인한다.
+- **Docker Desktop이 `...dockerInference` 또는 `...engine.sock: The file cannot be accessed by the system` 오류로 시작되지 않음:** 이전 실행이 남긴 소켓 파일을 Docker가 지우지 못하는 경우다. Docker Desktop을 완전히 종료한 뒤 `%LOCALAPPDATA%\Docker\run` 폴더와 `%LOCALAPPDATA%\docker-secrets-engine` 폴더의 이름을 바꾸고(예: `run.old`) 다시 실행한다. **"Reset to factory defaults"는 이미지와 볼륨(앱 데이터)을 삭제하므로 누르지 않는다.** Docker Desktop을 최신 버전으로 업데이트하는 것을 권장한다.
 - **3000번 포트 사용 중:** 포트 점유 앱을 종료하거나 명시적으로 로컬 호스트 매핑을 수정한다.
 - **볼륨 권한/데이터 잠금:** 앱 프로세스가 한 번에 하나만 DuckDB 파일을 쓰도록 확인한다.
 - **큰 파일 처리 실패:** `PRD.md`의 파일 크기/메모리 제한과 디스크 여유 공간을 확인한다.

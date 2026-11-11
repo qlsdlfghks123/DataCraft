@@ -1,0 +1,69 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { ApiError, apiFetch } from "@/lib/api/client";
+import type { HealthResponse } from "@/lib/types/api";
+
+type Status =
+  | { kind: "loading" }
+  | { kind: "ready"; health: HealthResponse }
+  | { kind: "error"; message: string };
+
+/** Shows whether the local API service and its storage are reachable. */
+export function ServerStatus() {
+  const [status, setStatus] = useState<Status>({ kind: "loading" });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch<HealthResponse>("/health", { signal: controller.signal })
+      .then((health) => setStatus({ kind: "ready", health }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setStatus({
+          kind: "error",
+          message:
+            error instanceof ApiError
+              ? error.message
+              : "서버 상태를 확인할 수 없습니다.",
+        });
+      });
+    return () => controller.abort();
+  }, []);
+
+  return (
+    <dl
+      aria-live="polite"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8 gap-y-2 text-sm"
+    >
+      <dt className="text-muted-foreground">분석 서버</dt>
+      <dd>
+        {status.kind === "loading" ? (
+          <Badge variant="outline">확인 중</Badge>
+        ) : status.kind === "error" ? (
+          <Badge variant="destructive">연결 안 됨</Badge>
+        ) : (
+          <Badge variant="secondary">정상 · v{status.health.version}</Badge>
+        )}
+      </dd>
+      <dt className="text-muted-foreground">로컬 저장 공간</dt>
+      <dd>
+        {status.kind !== "ready" ? (
+          <Badge variant="outline">알 수 없음</Badge>
+        ) : status.health.checks.storage === "ok" ? (
+          <Badge variant="secondary">사용 가능</Badge>
+        ) : (
+          <Badge variant="destructive">사용할 수 없음</Badge>
+        )}
+      </dd>
+      {status.kind === "error" ? (
+        <p role="alert" className="col-span-2 text-sm text-destructive">
+          {status.message}
+        </p>
+      ) : null}
+    </dl>
+  );
+}
