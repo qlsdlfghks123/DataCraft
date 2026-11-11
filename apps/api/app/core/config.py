@@ -1,0 +1,48 @@
+"""Application settings, loaded from ``DATACRAFT_*`` environment variables."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import Depends, Request
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MIB = 1024 * 1024
+
+
+class Settings(BaseSettings):
+    """Runtime configuration. Defaults follow PRD.md section 5."""
+
+    model_config = SettingsConfigDict(env_prefix="DATACRAFT_", extra="ignore")
+
+    storage_dir: Path = Path("storage")
+    # Comma-separated ``host[:port]`` values accepted in Host / Origin headers.
+    allowed_hosts: str = "localhost:3000,127.0.0.1:3000"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    max_upload_bytes: int = Field(default=50 * MIB, gt=0)
+    max_parquet_upload_bytes: int = Field(default=100 * MIB, gt=0)
+
+    preview_max_rows: int = Field(default=100, gt=0)
+    default_page_size: int = Field(default=50, gt=0)
+    api_max_rows: int = Field(default=1000, gt=0)
+
+    sql_default_rows: int = Field(default=200, gt=0)
+    sql_max_rows: int = Field(default=1000, gt=0)
+    sql_timeout_seconds: float = Field(default=15.0, gt=0)
+    sql_memory_limit_mb: int = Field(default=512, gt=0)
+
+    @property
+    def allowed_host_list(self) -> list[str]:
+        return [h.strip().lower() for h in self.allowed_hosts.split(",") if h.strip()]
+
+
+def get_settings(request: Request) -> Settings:
+    """FastAPI dependency returning the settings bound to the running app."""
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]

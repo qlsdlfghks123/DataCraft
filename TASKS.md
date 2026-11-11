@@ -21,7 +21,7 @@
   - 수용 기준: 한국어 홈·데이터셋·파이프라인·SQL·대시보드·설정 페이지 라우트 접근.
   - 테스트: 프론트 빌드, ESLint, typecheck.
 
-- [ ] **T02 — FastAPI 기본 구조**
+- [x] **T02 — FastAPI 기본 구조**
   - FastAPI, Pydantic 설정, 요청 ID, 통일된 에러 모델, 헬스 API, pytest 기반 마련.
   - 수용 기준: `/api/v1/health` 정상, 오류 메시지에 내부 경로가 없음.
   - 테스트: pytest API 테스트, Python lint.
