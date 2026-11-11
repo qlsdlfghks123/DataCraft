@@ -32,6 +32,8 @@ RUN useradd --system --uid 10001 --no-create-home --home-dir /app datacraft \
     && chown datacraft:datacraft /app/storage
 
 COPY --from=build /app/.venv /app/.venv
+COPY alembic.ini ./
+COPY alembic ./alembic
 COPY app ./app
 
 USER datacraft

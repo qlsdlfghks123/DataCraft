@@ -18,6 +18,13 @@ from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.request_context import RequestContextMiddleware
 from app.core.security import LocalRequestGuardMiddleware
+from app.db.sqlite import (
+    BACKUP_DIRNAME,
+    METADATA_FILENAME,
+    create_session_factory,
+    create_sqlite_engine,
+    run_migrations,
+)
 
 logger = get_logger("main")
 
@@ -26,9 +33,20 @@ logger = get_logger("main")
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     settings.storage_dir.mkdir(parents=True, exist_ok=True)
+
+    # The catalog is migrated before the app accepts any request.
+    db_path = settings.storage_dir / METADATA_FILENAME
+    engine = create_sqlite_engine(db_path)
+    run_migrations(engine, db_path=db_path, backup_dir=settings.storage_dir / BACKUP_DIRNAME)
+    app.state.engine = engine
+    app.state.session_factory = create_session_factory(engine)
+
     logger.info("api started", extra={"version": __version__})
-    yield
-    logger.info("api stopped")
+    try:
+        yield
+    finally:
+        engine.dispose()
+        logger.info("api stopped")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

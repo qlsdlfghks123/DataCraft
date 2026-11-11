@@ -4,5 +4,8 @@ export type HealthResponse = {
   status: "ok" | "degraded";
   service: string;
   version: string;
-  checks: { storage: "ok" | "unavailable" };
+  checks: {
+    storage: "ok" | "unavailable";
+    database: "ok" | "unavailable";
+  };
 };

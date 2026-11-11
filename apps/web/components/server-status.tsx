@@ -59,6 +59,16 @@ export function ServerStatus() {
           <Badge variant="destructive">사용할 수 없음</Badge>
         )}
       </dd>
+      <dt className="text-muted-foreground">카탈로그 데이터베이스</dt>
+      <dd>
+        {status.kind !== "ready" ? (
+          <Badge variant="outline">알 수 없음</Badge>
+        ) : status.health.checks.database === "ok" ? (
+          <Badge variant="secondary">사용 가능</Badge>
+        ) : (
+          <Badge variant="destructive">사용할 수 없음</Badge>
+        )}
+      </dd>
       {status.kind === "error" ? (
         <p role="alert" className="col-span-2 text-sm text-destructive">
           {status.message}

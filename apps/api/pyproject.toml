@@ -4,8 +4,10 @@ version = "0.1.0"
 description = "DataCraft Studio local API service (single process, local-only)"
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.14",
     "fastapi>=0.115",
     "pydantic-settings>=2.6",
+    "sqlalchemy>=2.0.36",
     "uvicorn>=0.32",
 ]
 
@@ -32,6 +34,11 @@ target-version = "py313"
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "C4", "PT", "RUF"]
 # Korean UI strings legitimately contain non-ASCII punctuation.
 ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.isort]
+# The local `alembic/` migration directory must not shadow the installed package.
+known-third-party = ["alembic"]
+known-first-party = ["app", "tests"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]

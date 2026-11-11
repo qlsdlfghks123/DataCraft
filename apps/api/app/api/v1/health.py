@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import os
+from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app import __version__
 from app.core.config import SettingsDep
@@ -14,14 +17,32 @@ router = APIRouter(tags=["health"])
 
 SERVICE_NAME = "datacraft-api"
 
+CheckResult = Literal["ok", "unavailable"]
+
+
+def _check_database(request: Request) -> CheckResult:
+    engine: Engine | None = getattr(request.app.state, "engine", None)
+    if engine is None:
+        return "unavailable"
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        return "unavailable"
+    return "ok"
+
 
 @router.get("/health", response_model=HealthResponse)
-def get_health(settings: SettingsDep) -> HealthResponse:
+def get_health(request: Request, settings: SettingsDep) -> HealthResponse:
     storage = settings.storage_dir
-    storage_ok = storage.is_dir() and os.access(storage, os.R_OK | os.W_OK)
+    storage_check: CheckResult = (
+        "ok" if storage.is_dir() and os.access(storage, os.R_OK | os.W_OK) else "unavailable"
+    )
+    database_check = _check_database(request)
+    healthy = storage_check == "ok" and database_check == "ok"
     return HealthResponse(
-        status="ok" if storage_ok else "degraded",
+        status="ok" if healthy else "degraded",
         service=SERVICE_NAME,
         version=__version__,
-        checks=HealthChecks(storage="ok" if storage_ok else "unavailable"),
+        checks=HealthChecks(storage=storage_check, database=database_check),
     )

@@ -33,7 +33,7 @@
 
 ## Phase 1 — 파일과 DB
 
-- [ ] **T04 — SQLite 스키마·마이그레이션**
+- [x] **T04 — SQLite 스키마·마이그레이션**
   - SQLAlchemy + Alembic으로 `file_asset`, `dataset`, `dataset_version`, `job` 등 기본 카탈로그 구현.
   - 수용 기준: 첫 부팅 자동 마이그레이션, 재시작 후 데이터 지속, 유일성/외래 키 제약.
   - 테스트: migration up/down in disposable test DB, DB unit tests.

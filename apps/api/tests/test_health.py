@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import shutil
 import uuid
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app import __version__
@@ -17,7 +17,7 @@ def test_health_reports_ok(client: TestClient) -> None:
         "status": "ok",
         "service": "datacraft-api",
         "version": __version__,
-        "checks": {"storage": "ok"},
+        "checks": {"storage": "ok", "database": "ok"},
     }
 
 
@@ -26,16 +26,18 @@ def test_startup_creates_storage_directory(client: TestClient, settings: Setting
 
 
 def test_health_reports_degraded_without_exposing_paths(
-    client: TestClient, settings: Settings
+    client: TestClient, app: FastAPI, settings: Settings
 ) -> None:
-    shutil.rmtree(settings.storage_dir)
+    # Simulate a lost database connection after startup.
+    app.state.engine.dispose()
+    app.state.engine = None
 
     response = client.get("/api/v1/health")
 
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "degraded"
-    assert body["checks"] == {"storage": "unavailable"}
+    assert body["checks"] == {"storage": "ok", "database": "unavailable"}
     assert str(settings.storage_dir) not in response.text
     assert settings.storage_dir.parent.name not in response.text
 

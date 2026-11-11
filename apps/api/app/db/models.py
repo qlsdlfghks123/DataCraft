@@ -1,0 +1,192 @@
+"""SQLite catalog models (metadata only; dataset rows live in DuckDB).
+
+Schema changes must ship with an Alembic revision. ``tests/db`` verifies that
+these models and the migrations describe the same schema.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from app.db.types import PHYSICAL_TABLE_GLOB, JSONText, UTCDateTime, new_id, utcnow
+
+NAMING_CONVENTION = {
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class FileFormat(StrEnum):
+    CSV = "csv"
+    XLSX = "xlsx"
+    JSON = "json"
+    JSONL = "jsonl"
+    PARQUET = "parquet"
+
+
+class VersionStatus(StrEnum):
+    PENDING = "pending"
+    READY = "ready"
+    FAILED = "failed"
+
+
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+    CANCELLED = "cancelled"
+
+
+def _in_list(column: str, enum: type[StrEnum]) -> str:
+    values = ", ".join(f"'{member.value}'" for member in enum)
+    return f"{column} IN ({values})"
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+class FileAsset(Base):
+    """An uploaded original file. ``stored_path`` is relative to the storage root."""
+
+    __tablename__ = "file_asset"
+    __table_args__ = (
+        CheckConstraint(_in_list("format", FileFormat), name="format_allowed"),
+        CheckConstraint("size_bytes >= 0", name="size_non_negative"),
+        CheckConstraint("length(sha256) = 64", name="sha256_length"),
+        Index("ix_file_asset_sha256", "sha256"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    display_name: Mapped[str] = mapped_column(String(255))
+    stored_path: Mapped[str] = mapped_column(String(255), unique=True)
+    sha256: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    format: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Dataset(Base):
+    """A logical dataset: a name plus one or more immutable versions."""
+
+    __tablename__ = "dataset"
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="name_not_blank"),
+        # Names are unique among datasets that are not archived.
+        Index(
+            "uq_dataset_name_active",
+            "name",
+            unique=True,
+            sqlite_where=text("archived_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+
+    versions: Mapped[list[DatasetVersion]] = relationship(
+        back_populates="dataset", order_by="DatasetVersion.version_number"
+    )
+
+
+class DatasetVersion(Base):
+    """One immutable version of a dataset, backed by a DuckDB table.
+
+    A version starts as ``pending`` while its table is loaded and is published
+    by switching to ``ready``. A database trigger (see the initial migration)
+    rejects any later change to a ready version.
+    """
+
+    __tablename__ = "dataset_version"
+    __table_args__ = (
+        UniqueConstraint("dataset_id", "version_number"),
+        CheckConstraint("version_number >= 1", name="version_number_positive"),
+        CheckConstraint("row_count >= 0", name="row_count_non_negative"),
+        CheckConstraint(_in_list("status", VersionStatus), name="status_allowed"),
+        CheckConstraint(
+            f"physical_table GLOB '{PHYSICAL_TABLE_GLOB}' AND length(physical_table) = 35",
+            name="physical_table_format",
+        ),
+        Index("ix_dataset_version_status", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    dataset_id: Mapped[str] = mapped_column(ForeignKey("dataset.id", ondelete="RESTRICT"))
+    version_number: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), default=VersionStatus.PENDING.value)
+    physical_table: Mapped[str] = mapped_column(String(35), unique=True)
+    source_file_id: Mapped[str | None] = mapped_column(
+        ForeignKey("file_asset.id", ondelete="RESTRICT"), default=None
+    )
+    parent_version_id: Mapped[str | None] = mapped_column(
+        ForeignKey("dataset_version.id", ondelete="RESTRICT"), default=None
+    )
+    row_count: Mapped[int] = mapped_column(Integer, default=0)
+    schema_json: Mapped[Any] = mapped_column(JSONText, default=dict)
+    content_sha256: Mapped[str | None] = mapped_column(String(64), default=None)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    dataset: Mapped[Dataset] = relationship(back_populates="versions")
+    source_file: Mapped[FileAsset | None] = relationship()
+
+
+class Job(Base):
+    """State of a long-running operation (import, pipeline run, export)."""
+
+    __tablename__ = "job"
+    __table_args__ = (
+        CheckConstraint(_in_list("status", JobStatus), name="status_allowed"),
+        CheckConstraint("progress >= 0 AND progress <= 100", name="progress_range"),
+        Index("ix_job_status", "status"),
+        Index("ix_job_created_at", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(16), default=JobStatus.QUEUED.value)
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    # Stable error code plus a user-safe message; never raw exception text.
+    error_code: Mapped[str | None] = mapped_column(String(64), default=None)
+    error_message: Mapped[str | None] = mapped_column(Text, default=None)
+    result_json: Mapped[Any] = mapped_column(JSONText, default=None, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class AuditEvent(Base):
+    """Append-only trail of catalog changes. Never stores dataset rows."""
+
+    __tablename__ = "audit_event"
+    __table_args__ = (
+        Index("ix_audit_event_created_at", "created_at"),
+        Index("ix_audit_event_target_id", "target_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    event_type: Mapped[str] = mapped_column(String(64))
+    target_id: Mapped[str | None] = mapped_column(String(36), default=None)
+    metadata_json: Mapped[Any] = mapped_column(JSONText, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
