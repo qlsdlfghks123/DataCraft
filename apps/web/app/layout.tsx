@@ -1,0 +1,39 @@
+import type { Metadata } from "next";
+
+import { AppSidebar } from "@/components/app-sidebar";
+
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: {
+    default: "DataCraft Studio",
+    template: "%s | DataCraft Studio",
+  },
+  description:
+    "파일 불러오기부터 변환, SQL 분석, 시각화까지 한 곳에서 처리하는 로컬 데이터 분석 도구",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="ko" className="h-full antialiased">
+      <body className="flex h-full min-w-[1024px]">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
+        >
+          본문으로 건너뛰기
+        </a>
+        <AppSidebar />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 overflow-y-auto outline-none"
+        >
+          <div className="mx-auto flex max-w-6xl flex-col gap-6 px-8 py-8">
+            {children}
+          </div>
+        </main>
+      </body>
+    </html>
+  );
+}

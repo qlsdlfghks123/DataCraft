@@ -16,7 +16,7 @@
   - 수용 기준: 문서 링크 정상, Git 상태 검증, 비밀값·실데이터 미추적.
   - 테스트: `git diff --check`, Git ignore 패턴 확인.
 
-- [ ] **T01 — 프론트엔드 기본 구조**
+- [x] **T01 — 프론트엔드 기본 구조**
   - Next.js/TypeScript/Tailwind/shadcn/ui 초기화, 공통 레이아웃·네비·빈 화면 생성.
   - 수용 기준: 한국어 홈·데이터셋·파이프라인·SQL·대시보드·설정 페이지 라우트 접근.
   - 테스트: 프론트 빌드, ESLint, typecheck.
