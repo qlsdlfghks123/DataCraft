@@ -32,6 +32,7 @@ class ErrorResponse(ApiModel):
 class HealthChecks(ApiModel):
     storage: Literal["ok", "unavailable"]
     database: Literal["ok", "unavailable"]
+    analytics: Literal["ok", "unavailable"]
 
 
 class HealthResponse(ApiModel):

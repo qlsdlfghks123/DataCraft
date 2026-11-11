@@ -327,7 +327,7 @@ def test_ready_version_cannot_be_modified(session: Session, column: str, value: 
     # Identity columns are guarded by a second trigger that may fire first.
     with pytest.raises(IntegrityError, match=r"immutable|identity cannot change"):
         session.execute(
-            text(f"UPDATE dataset_version SET {column} = :value WHERE id = :id"),  # noqa: S608
+            text(f"UPDATE dataset_version SET {column} = :value WHERE id = :id"),
             {"value": value, "id": version.id},
         )
     session.rollback()
@@ -352,7 +352,7 @@ def test_pending_version_identity_cannot_change(
 
     with pytest.raises(IntegrityError, match="identity"):
         session.execute(
-            text(f"UPDATE dataset_version SET {column} = :value WHERE id = :id"),  # noqa: S608
+            text(f"UPDATE dataset_version SET {column} = :value WHERE id = :id"),
             {"value": value, "id": version.id},
         )
 

@@ -7,5 +7,6 @@ export type HealthResponse = {
   checks: {
     storage: "ok" | "unavailable";
     database: "ok" | "unavailable";
+    analytics: "ok" | "unavailable";
   };
 };

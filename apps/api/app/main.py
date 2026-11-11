@@ -18,6 +18,7 @@ from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.request_context import RequestContextMiddleware
 from app.core.security import LocalRequestGuardMiddleware
+from app.db.analytics_store import AnalyticsStore
 from app.db.sqlite import (
     BACKUP_DIRNAME,
     METADATA_FILENAME,
@@ -25,6 +26,7 @@ from app.db.sqlite import (
     create_sqlite_engine,
     run_migrations,
 )
+from app.services.recovery import reconcile_unpublished
 
 logger = get_logger("main")
 
@@ -45,10 +47,26 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.engine = engine
     app.state.session_factory = create_session_factory(engine)
 
-    logger.info("api started", extra={"version": __version__})
+    # This process is the only owner of the DuckDB file (ADR-004).
     try:
+        store = AnalyticsStore(
+            storage.analytics_db,
+            memory_limit_mb=settings.sql_memory_limit_mb,
+            temp_dir=storage.analytics_temp,
+        )
+    except BaseException:
+        engine.dispose()
+        raise
+    app.state.analytics_store = store
+
+    try:
+        # Remove anything a previous run left unpublished before serving requests.
+        with app.state.session_factory() as session:
+            reconcile_unpublished(session, store, settings)
+        logger.info("api started", extra={"version": __version__})
         yield
     finally:
+        store.close()
         engine.dispose()
         logger.info("api stopped")
 

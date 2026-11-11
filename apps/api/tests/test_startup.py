@@ -10,6 +10,7 @@ from app.db.models import Dataset
 from app.db.sqlite import METADATA_FILENAME, current_revision, head_revision
 from app.main import create_app
 from tests.conftest import BROWSER_HEADERS, WEB_ORIGIN
+from tests.fixtures import CSV_BYTES
 
 
 def boot(settings: Settings) -> TestClient:
@@ -26,9 +27,11 @@ def test_first_boot_migrates_catalog_automatically(settings: Settings) -> None:
 
 
 def test_catalog_rows_survive_application_restart(settings: Settings) -> None:
-    with boot(settings) as client, client.app.state.session_factory() as session:  # type: ignore[attr-defined]
-        session.add(Dataset(name="sales"))
-        session.commit()
+    with boot(settings) as client:
+        response = client.post(
+            "/api/v1/datasets/import", files={"file": ("sales.csv", CSV_BYTES, "text/csv")}
+        )
+        assert response.status_code == 201
 
     with boot(settings) as client:
         with client.app.state.session_factory() as session:  # type: ignore[attr-defined]

@@ -5,9 +5,11 @@ description = "DataCraft Studio local API service (single process, local-only)"
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.14",
+    "duckdb>=1.1",
     "fastapi>=0.115",
     "fastexcel>=0.12",
     "polars>=1.20",
+    "pyarrow>=18",
     "pydantic-settings>=2.6",
     "python-multipart>=0.0.20",
     "sqlalchemy>=2.0.36",
@@ -45,7 +47,8 @@ known-third-party = ["alembic"]
 known-first-party = ["app", "tests"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# Tests assert freely and build hostile SQL strings on purpose.
+"tests/**" = ["S101", "S608"]
 
 [tool.mypy]
 python_version = "3.13"

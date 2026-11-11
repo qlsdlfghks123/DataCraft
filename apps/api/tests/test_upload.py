@@ -7,6 +7,7 @@ import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
+import polars as pl
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -27,6 +28,8 @@ from tests.fixtures import (
     PARQUET_STUB_BYTES,
     XLSX_MIME,
     encrypted_flag_zip_bytes,
+    parquet_bytes,
+    xlsx_bytes,
     xlsx_container_bytes,
     zip_bytes,
 )
@@ -44,12 +47,8 @@ def upload(
 
 
 def stored_files(settings: Settings) -> list[Path]:
-    """Every file under the storage root except the catalog database."""
-    return sorted(
-        path
-        for path in settings.storage_dir.rglob("*")
-        if path.is_file() and not path.name.startswith("metadata.sqlite")
-    )
+    """Every uploaded or staged file under the storage root."""
+    return sorted(path for path in (settings.storage_dir / "uploads").rglob("*") if path.is_file())
 
 
 def catalog_rows(app: FastAPI) -> list[FileAsset]:
@@ -77,12 +76,12 @@ def assert_rejected(
         ("sales.csv", CSV_BYTES, "text/csv", "csv"),
         ("sales.CSV", CSV_BYTES, "application/vnd.ms-excel", "csv"),
         ("매출 2026.csv", CSV_BYTES, "text/csv", "csv"),
-        ("book.xlsx", xlsx_container_bytes(), XLSX_MIME, "xlsx"),
+        ("book.xlsx", xlsx_bytes(), XLSX_MIME, "xlsx"),
         ("rows.json", JSON_BYTES, "application/json", "json"),
         ("rows.json", b"\xef\xbb\xbf  \n" + JSON_BYTES, "application/json", "json"),
         ("rows.jsonl", JSONL_BYTES, "application/x-ndjson", "jsonl"),
         ("rows.ndjson", JSONL_BYTES, "application/octet-stream", "jsonl"),
-        ("table.parquet", PARQUET_STUB_BYTES, "application/octet-stream", "parquet"),
+        ("table.parquet", parquet_bytes(), "application/octet-stream", "parquet"),
     ],
 )
 def test_supported_files_are_stored(
@@ -127,7 +126,9 @@ def test_upload_writes_audit_event_without_file_names(client: TestClient, app: F
     file_id = upload(client, "비밀 매출.csv", CSV_BYTES, "text/csv").json()["file"]["id"]
 
     with app.state.session_factory() as session:
-        (event,) = session.execute(select(AuditEvent)).scalars()
+        event = session.execute(
+            select(AuditEvent).where(AuditEvent.event_type == "file.uploaded")
+        ).scalar_one()
     assert (event.event_type, event.target_id) == ("file.uploaded", file_id)
     assert event.metadata_json == {"format": "csv", "size_bytes": len(CSV_BYTES)}
 
@@ -371,9 +372,10 @@ def test_file_over_the_limit_is_rejected(limited: tuple[TestClient, FastAPI, Set
 
 def test_limit_is_per_format(limited: tuple[TestClient, FastAPI, Settings]) -> None:
     client, app, settings = limited
-    parquet = b"PAR1" + b"\x00" * 3000 + b"PAR1"
+    # Incompressible values keep the file between the two limits (1 KiB and 4 KiB).
+    parquet = parquet_bytes(pl.DataFrame({"v": [(i * 2654435761) % 1_000_003 for i in range(400)]}))
+    assert 1024 < len(parquet) < 4096
 
-    # 3 KiB exceeds the text limit but fits the Parquet limit.
     assert upload(client, "table.parquet", parquet).status_code == 201
     too_big = b"PAR1" + b"\x00" * 5000 + b"PAR1"
     response = upload(client, "huge.parquet", too_big)

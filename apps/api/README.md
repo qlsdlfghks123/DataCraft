@@ -29,6 +29,16 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   to the bytes actually received, then content-checked and moved to
   `<storage>/uploads/<uuid>/original.<ext>`. The client file name is display
   metadata only. A rejected or interrupted upload leaves no file and no row.
+- DuckDB is reached only through `AnalyticsStore` (`app/db/analytics_store.py`).
+  The database is opened with external access and extension loading disabled
+  and the configuration locked, so no connection can read or write files,
+  attach databases or use the network. Tables are named `ds_<uuidhex>` by the
+  server and carry an internal `__row_index` column that fixes row order.
+- An import publishes a new immutable dataset version in four steps: store the
+  file, reserve a `pending` version, load the DuckDB table in one transaction,
+  then switch the version to `ready`. Any failure removes the table, the
+  pending rows and the file again; startup reconciliation does the same after
+  a crash. Tables it does not recognise are reported, never deleted.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.

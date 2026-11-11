@@ -2,20 +2,38 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import SettingsDep
+from app.db.analytics_store import AnalyticsStore
 from app.db.sqlite import SessionDep
 from app.schemas.common import ErrorResponse
-from app.schemas.datasets import FileAssetOut, ImportResponse
-from app.services.imports import ensure_disk_space, store_upload
+from app.schemas.datasets import (
+    ImportResponse,
+    dataset_out,
+    dataset_version_out,
+    file_asset_out,
+)
+from app.services.imports import ensure_disk_space, run_import
 from app.services.upload_stream import receive_upload
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 
+
+def get_analytics_store(request: Request) -> AnalyticsStore:
+    store: AnalyticsStore = request.app.state.analytics_store
+    return store
+
+
+AnalyticsStoreDep = Annotated[AnalyticsStore, Depends(get_analytics_store)]
+
 _UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
     400: {"model": ErrorResponse},
+    404: {"model": ErrorResponse},
+    409: {"model": ErrorResponse},
     413: {"model": ErrorResponse},
     415: {"model": ErrorResponse},
     507: {"model": ErrorResponse},
@@ -35,7 +53,12 @@ _UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
                     "schema": {
                         "type": "object",
                         "required": ["file"],
-                        "properties": {"file": {"type": "string", "format": "binary"}},
+                        "properties": {
+                            "file": {"type": "string", "format": "binary"},
+                            "name": {"type": "string", "maxLength": 200},
+                            "dataset_id": {"type": "string", "format": "uuid"},
+                            "encoding": {"type": "string", "enum": ["utf-8", "cp949"]},
+                        },
                     }
                 }
             },
@@ -43,9 +66,13 @@ _UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
     },
 )
 async def import_file(
-    request: Request, settings: SettingsDep, session: SessionDep
+    request: Request, settings: SettingsDep, session: SessionDep, store: AnalyticsStoreDep
 ) -> ImportResponse:
-    """Upload one CSV, XLSX, JSON, JSONL or Parquet file."""
+    """Upload one CSV, XLSX, JSON, JSONL or Parquet file as a new dataset version.
+
+    Without ``dataset_id`` a new dataset is created (named ``name`` or after the
+    file). With ``dataset_id`` the file becomes the next version of that dataset.
+    """
     largest_limit = max(settings.max_upload_bytes, settings.max_parquet_upload_bytes)
     ensure_disk_space(settings, largest_limit)
 
@@ -57,6 +84,11 @@ async def import_file(
         limit_for=lambda file_format: settings.upload_limit_bytes(file_format.value),
         max_any_format_bytes=largest_limit,
     )
-    # Content checks and the catalog write are blocking work.
-    asset = await run_in_threadpool(store_upload, session, settings, upload)
-    return ImportResponse(file=FileAssetOut.model_validate(asset))
+    # Parsing, loading and the catalog writes are blocking work.
+    result = await run_in_threadpool(run_import, session, store, settings, upload)
+    return ImportResponse(
+        dataset=dataset_out(result.dataset),
+        version=dataset_version_out(result.version),
+        file=file_asset_out(result.file),
+        job_id=result.job.id,
+    )

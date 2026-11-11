@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app import __version__
 from app.core.config import SettingsDep
+from app.db.analytics_store import AnalyticsStore
 from app.schemas.common import HealthChecks, HealthResponse
 
 router = APIRouter(tags=["health"])
@@ -39,10 +40,14 @@ def get_health(request: Request, settings: SettingsDep) -> HealthResponse:
         "ok" if storage.is_dir() and os.access(storage, os.R_OK | os.W_OK) else "unavailable"
     )
     database_check = _check_database(request)
-    healthy = storage_check == "ok" and database_check == "ok"
+    store: AnalyticsStore | None = getattr(request.app.state, "analytics_store", None)
+    analytics_check: CheckResult = "ok" if store is not None and store.ping() else "unavailable"
+    healthy = storage_check == "ok" and database_check == "ok" and analytics_check == "ok"
     return HealthResponse(
         status="ok" if healthy else "degraded",
         service=SERVICE_NAME,
         version=__version__,
-        checks=HealthChecks(storage=storage_check, database=database_check),
+        checks=HealthChecks(
+            storage=storage_check, database=database_check, analytics=analytics_check
+        ),
     )

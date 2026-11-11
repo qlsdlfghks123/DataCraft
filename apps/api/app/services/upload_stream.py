@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
 
@@ -26,6 +26,9 @@ FILE_FIELD = "file"
 # Multipart framing (boundaries and part headers) on top of the file itself.
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 _MAX_BOUNDARY_LENGTH = 70
+# Optional import settings that may accompany the file.
+TEXT_FIELDS = frozenset({"name", "dataset_id", "encoding"})
+MAX_TEXT_FIELD_BYTES = 1024
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,7 @@ class ReceivedUpload:
     file_format: FileFormat
     size_bytes: int
     sha256: str
+    fields: dict[str, str] = field(default_factory=dict)
 
 
 def _bad_request(message: str = "업로드 요청 형식이 올바르지 않습니다.") -> AppError:
@@ -63,7 +67,10 @@ def parse_boundary(content_type_header: str | None) -> bytes:
 
 
 class _Receiver:
-    """Parser callbacks for a form that must contain exactly one ``file`` part."""
+    """Parser callbacks for a form with exactly one ``file`` part.
+
+    Besides the file, only the short text fields in ``TEXT_FIELDS`` are accepted.
+    """
 
     def __init__(self, staging_path: Path, limit_for: Callable[[FileFormat], int]) -> None:
         self.staging_path = staging_path
@@ -75,6 +82,9 @@ class _Receiver:
         self.size_bytes = 0
         self.limit_bytes = 0
         self.digest = hashlib.sha256()
+        self.fields: dict[str, str] = {}
+        self._text_field: str | None = None
+        self._text_value = bytearray()
         self._handle: BinaryIO | None = None
         self._header_name = bytearray()
         self._header_value = bytearray()
@@ -110,8 +120,16 @@ class _Receiver:
         disposition, options = parse_options_header(raw_disposition)
         field_name = options.get(b"name", b"").decode("utf-8", errors="replace")
         raw_filename = options.get(b"filename")
-        if disposition != b"form-data" or field_name != FILE_FIELD or raw_filename is None:
-            raise _bad_request("'file' 항목 하나만 보낼 수 있습니다.")
+        if disposition != b"form-data":
+            raise _bad_request()
+        if raw_filename is None and field_name in TEXT_FIELDS:
+            if field_name in self.fields:
+                raise _bad_request("같은 항목을 두 번 보낼 수 없습니다.")
+            self._text_field = field_name
+            self._text_value.clear()
+            return
+        if field_name != FILE_FIELD or raw_filename is None:
+            raise _bad_request("허용되지 않은 항목이 포함되어 있습니다.")
         self.file_parts += 1
         if self.file_parts > 1:
             raise _bad_request("한 번에 파일 하나만 불러올 수 있습니다.")
@@ -129,6 +147,11 @@ class _Receiver:
 
     # --- part body ----------------------------------------------------------
     def on_part_data(self, data: bytes, start: int, end: int) -> None:
+        if self._text_field is not None:
+            self._text_value += data[start:end]
+            if len(self._text_value) > MAX_TEXT_FIELD_BYTES:
+                raise _bad_request("입력값이 너무 깁니다.")
+            return
         if self._handle is None:  # pragma: no cover - headers always precede data
             raise _bad_request()
         self.size_bytes += end - start
@@ -139,6 +162,13 @@ class _Receiver:
         self._handle.write(chunk)
 
     def on_part_end(self) -> None:
+        if self._text_field is not None:
+            try:
+                self.fields[self._text_field] = bytes(self._text_value).decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise _bad_request("입력값을 읽을 수 없습니다.") from exc
+            self._text_field = None
+            return
         self.close()
 
     def on_end(self) -> None:
@@ -219,4 +249,5 @@ async def receive_upload(
         file_format=receiver.file_format,
         size_bytes=receiver.size_bytes,
         sha256=receiver.digest.hexdigest(),
+        fields=dict(receiver.fields),
     )

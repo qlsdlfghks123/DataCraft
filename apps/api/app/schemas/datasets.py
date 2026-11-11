@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import ConfigDict
 
+from app.db.models import Dataset, DatasetVersion, FileAsset
 from app.schemas.common import ApiModel
 
 FileFormatName = Literal["csv", "xlsx", "json", "jsonl", "parquet"]
+ColumnType = Literal["integer", "float", "boolean", "string", "date", "datetime", "time"]
 
 
 class FileAssetOut(ApiModel):
@@ -25,5 +27,74 @@ class FileAssetOut(ApiModel):
     created_at: datetime
 
 
+class ColumnOut(ApiModel):
+    name: str
+    original_name: str
+    position: int
+    type: ColumnType
+    null_count: int
+
+
+class ParseWarningOut(ApiModel):
+    code: str
+    message: str
+
+
+class DatasetOut(ApiModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    id: str
+    name: str
+    description: str
+    created_at: datetime
+
+
+class DatasetVersionOut(ApiModel):
+    """A published, immutable dataset version. The physical table name is internal."""
+
+    id: str
+    dataset_id: str
+    version_number: int
+    row_count: int
+    column_count: int
+    columns: list[ColumnOut]
+    warnings: list[ParseWarningOut]
+    source: dict[str, Any]
+    content_sha256: str | None
+    source_file: FileAssetOut | None
+    parent_version_id: str | None
+    created_at: datetime
+
+
 class ImportResponse(ApiModel):
+    dataset: DatasetOut
+    version: DatasetVersionOut
     file: FileAssetOut
+    job_id: str
+
+
+def file_asset_out(asset: FileAsset) -> FileAssetOut:
+    return FileAssetOut.model_validate(asset)
+
+
+def dataset_out(dataset: Dataset) -> DatasetOut:
+    return DatasetOut.model_validate(dataset)
+
+
+def dataset_version_out(version: DatasetVersion) -> DatasetVersionOut:
+    document: dict[str, Any] = version.schema_json or {}
+    columns = [ColumnOut.model_validate(column) for column in document.get("columns", [])]
+    return DatasetVersionOut(
+        id=version.id,
+        dataset_id=version.dataset_id,
+        version_number=version.version_number,
+        row_count=version.row_count,
+        column_count=len(columns),
+        columns=columns,
+        warnings=[ParseWarningOut.model_validate(w) for w in document.get("warnings", [])],
+        source=dict(document.get("source", {})),
+        content_sha256=version.content_sha256,
+        source_file=file_asset_out(version.source_file) if version.source_file else None,
+        parent_version_id=version.parent_version_id,
+        created_at=version.created_at,
+    )

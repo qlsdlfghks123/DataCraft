@@ -1,20 +1,150 @@
-"""File import service: validate a received upload and store it permanently."""
+"""Dataset import: upload -> parse -> DuckDB table -> published immutable version.
+
+SQLite and DuckDB cannot share a transaction, so publication is a sequence
+with compensation (ARCHITECTURE.md section 4):
+
+1. The original file and a ``running`` job are recorded.
+2. A ``pending`` dataset version reserves the table name in SQLite.
+3. The table is created and loaded inside one DuckDB transaction.
+4. Only then does SQLite switch the version to ``ready`` (one commit).
+
+If anything fails, the table, the pending rows and the stored file are
+removed again. A version that is not ``ready`` is never visible to readers,
+and ``recovery.reconcile_unpublished`` cleans up after a crash between steps.
+"""
 
 from __future__ import annotations
 
+import hashlib
+import json
+import unicodedata
+import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
 from app.core.logging import get_logger
-from app.db.models import AuditEvent, FileAsset
-from app.db.types import new_id
+from app.db.analytics_store import AnalyticsStore
+from app.db.models import (
+    AuditEvent,
+    Dataset,
+    DatasetVersion,
+    FileAsset,
+    Job,
+    JobStatus,
+    VersionStatus,
+)
+from app.db.types import new_id, new_physical_table_name
+from app.schemas.common import ErrorDetail
 from app.services.file_validation import validate_content
+from app.services.parsing import (
+    SUPPORTED_ENCODINGS,
+    CsvEncoding,
+    ParsedTable,
+    ParseLimits,
+    parse_file,
+)
 from app.services.upload_stream import ReceivedUpload
 
+MAX_DATASET_NAME_LENGTH = 200
+IMPORT_JOB_KIND = "import"
+_HASH_CHUNK_ROWS = 50_000
+_INTERNAL_FAILURE_MESSAGE = "데이터를 저장하는 중 문제가 발생했습니다. 다시 시도해 주세요."
+
 logger = get_logger("imports")
+
+
+@dataclass(frozen=True)
+class ImportOptions:
+    name: str | None
+    dataset_id: str | None
+    encoding: CsvEncoding
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    file: FileAsset
+    dataset: Dataset
+    version: DatasetVersion
+    job: Job
+
+
+# --- options ----------------------------------------------------------------
+
+
+def _invalid_option(field: str, message: str) -> AppError:
+    return AppError(
+        ErrorCode.VALIDATION_ERROR,
+        "입력값이 올바르지 않습니다.",
+        status_code=422,
+        details=[ErrorDetail(field=field, message=message)],
+    )
+
+
+def clean_dataset_name(raw: str) -> str:
+    """Normalize a dataset name. Names are display text, never SQL identifiers."""
+    name = unicodedata.normalize("NFC", raw).strip()
+    if any(unicodedata.category(ch) in {"Cc", "Cf", "Cs", "Co", "Cn"} for ch in name):
+        raise _invalid_option("name", "데이터셋 이름에 사용할 수 없는 문자가 있습니다.")
+    if not name or len(name) > MAX_DATASET_NAME_LENGTH:
+        raise _invalid_option(
+            "name", f"데이터셋 이름은 1자 이상 {MAX_DATASET_NAME_LENGTH}자 이하여야 합니다."
+        )
+    return name
+
+
+def parse_import_options(fields: dict[str, str]) -> ImportOptions:
+    encoding = fields.get("encoding", "utf-8").strip().lower()
+    if encoding not in SUPPORTED_ENCODINGS:
+        raise _invalid_option("encoding", "문자 인코딩은 utf-8 또는 cp949만 선택할 수 있습니다.")
+
+    dataset_id = fields.get("dataset_id")
+    if dataset_id is not None:
+        try:
+            dataset_id = str(uuid.UUID(dataset_id.strip()))
+        except ValueError as exc:
+            raise _invalid_option("dataset_id", "데이터셋 ID 형식이 올바르지 않습니다.") from exc
+
+    raw_name = fields.get("name")
+    name = clean_dataset_name(raw_name) if raw_name is not None else None
+    if name is not None and dataset_id is not None:
+        raise _invalid_option(
+            "name", "기존 데이터셋에 새 버전을 추가할 때는 이름을 지정할 수 없습니다."
+        )
+    return ImportOptions(name=name, dataset_id=dataset_id, encoding=encoding)
+
+
+def _default_name(display_name: str) -> str:
+    stem = display_name.rpartition(".")[0] or display_name
+    cleaned = unicodedata.normalize("NFC", stem).strip()[:MAX_DATASET_NAME_LENGTH]
+    return cleaned or "dataset"
+
+
+def _name_in_use(session: Session, name: str) -> bool:
+    return (
+        session.execute(
+            select(Dataset.id).where(Dataset.name == name, Dataset.archived_at.is_(None))
+        ).first()
+        is not None
+    )
+
+
+def _available_name(session: Session, base: str) -> str:
+    """``base`` or ``base (2)``, ``base (3)``, ... - the first that is free."""
+    candidate = base
+    counter = 2
+    while _name_in_use(session, candidate):
+        suffix = f" ({counter})"
+        candidate = f"{base[: MAX_DATASET_NAME_LENGTH - len(suffix)]}{suffix}"
+        counter += 1
+    return candidate
+
+
+# --- upload storage ---------------------------------------------------------
 
 
 def ensure_disk_space(settings: Settings, incoming_bytes: int) -> None:
@@ -50,7 +180,7 @@ def store_upload(session: Session, settings: Settings, upload: ReceivedUpload) -
         upload.staging_path.replace(final_path)
     except BaseException:
         upload.staging_path.unlink(missing_ok=True)
-        _remove_stored(final_path)
+        remove_stored_file(final_path)
         raise
 
     asset = FileAsset(
@@ -73,7 +203,7 @@ def store_upload(session: Session, settings: Settings, upload: ReceivedUpload) -
         session.commit()
     except BaseException:
         session.rollback()
-        _remove_stored(final_path)
+        remove_stored_file(final_path)
         raise
 
     logger.info(
@@ -83,7 +213,237 @@ def store_upload(session: Session, settings: Settings, upload: ReceivedUpload) -
     return asset
 
 
-def _remove_stored(final_path: Path) -> None:
+def remove_stored_file(final_path: Path) -> None:
     final_path.unlink(missing_ok=True)
     if final_path.parent.is_dir() and not any(final_path.parent.iterdir()):
         final_path.parent.rmdir()
+
+
+def discard_file_asset(session: Session, settings: Settings, file_id: str) -> None:
+    """Remove an original file that no dataset version refers to."""
+    asset = session.get(FileAsset, file_id)
+    if asset is None:
+        return
+    in_use = session.execute(
+        select(DatasetVersion.id).where(DatasetVersion.source_file_id == file_id)
+    ).first()
+    if in_use is not None:
+        return
+    stored_path = asset.stored_path
+    session.delete(asset)
+    session.commit()
+    remove_stored_file(settings.storage.resolve(stored_path))
+
+
+# --- content hash -----------------------------------------------------------
+
+
+def content_sha256(parsed: ParsedTable) -> str:
+    """Digest of the normalized table: column names, types and every value.
+
+    Two imports produce the same digest exactly when their normalized content
+    is identical, regardless of the original file format.
+    """
+    digest = hashlib.sha256()
+    header = [[column.name, column.type] for column in parsed.columns]
+    digest.update(json.dumps(header, ensure_ascii=False).encode("utf-8"))
+    for chunk in parsed.frame.iter_slices(_HASH_CHUNK_ROWS):
+        # Strings are quoted, so a null (empty, unquoted) differs from "".
+        digest.update(b"\x1e")
+        digest.update(
+            chunk.write_csv(include_header=False, null_value="", quote_style="non_numeric").encode(
+                "utf-8"
+            )
+        )
+    return digest.hexdigest()
+
+
+# --- import -----------------------------------------------------------------
+
+
+def _fail_job(session: Session, job_id: str, code: str, message: str) -> None:
+    session.rollback()
+    job = session.get(Job, job_id)
+    if job is None:
+        return
+    job.status = JobStatus.FAILED.value
+    job.error_code = code
+    job.error_message = message
+    session.add(
+        AuditEvent(event_type="import.failed", target_id=job_id, metadata_json={"error_code": code})
+    )
+    session.commit()
+
+
+def _discard_unpublished(
+    session: Session,
+    store: AnalyticsStore,
+    *,
+    version_id: str,
+    physical_table: str,
+    dataset_id: str,
+    dataset_created: bool,
+) -> None:
+    """Undo a version that was never published: its table and its pending rows."""
+    session.rollback()
+    try:
+        store.drop_table(physical_table)
+    except Exception:
+        # The pending row stays, so startup reconciliation retries the drop.
+        logger.error("could not drop unpublished table", extra={"table": physical_table})
+        return
+    version = session.get(DatasetVersion, version_id)
+    if version is not None and version.status != VersionStatus.READY.value:
+        session.delete(version)
+        session.flush()
+    if dataset_created:
+        remaining = session.execute(
+            select(func.count())
+            .select_from(DatasetVersion)
+            .where(DatasetVersion.dataset_id == dataset_id)
+        ).scalar_one()
+        dataset = session.get(Dataset, dataset_id)
+        if dataset is not None and remaining == 0:
+            session.delete(dataset)
+    session.commit()
+
+
+def _resolve_dataset(
+    session: Session, options: ImportOptions, display_name: str
+) -> tuple[Dataset, bool, int]:
+    """Return ``(dataset, created, next version number)`` without committing."""
+    if options.dataset_id is not None:
+        dataset = session.get(Dataset, options.dataset_id)
+        if dataset is None or dataset.archived_at is not None:
+            raise AppError(ErrorCode.NOT_FOUND, "데이터셋을 찾을 수 없습니다.", status_code=404)
+        latest = session.execute(
+            select(func.max(DatasetVersion.version_number)).where(
+                DatasetVersion.dataset_id == dataset.id
+            )
+        ).scalar_one()
+        return dataset, False, (latest or 0) + 1
+
+    if options.name is not None:
+        if _name_in_use(session, options.name):
+            raise AppError(
+                ErrorCode.CONFLICT,
+                "같은 이름의 데이터셋이 이미 있습니다. 다른 이름을 입력해 주세요.",
+                status_code=409,
+            )
+        name = options.name
+    else:
+        name = _available_name(session, _default_name(display_name))
+    dataset = Dataset(id=new_id(), name=name)
+    session.add(dataset)
+    return dataset, True, 1
+
+
+def run_import(
+    session: Session,
+    store: AnalyticsStore,
+    settings: Settings,
+    upload: ReceivedUpload,
+) -> ImportResult:
+    """Import one received upload and publish it as a new immutable dataset version."""
+    try:
+        options = parse_import_options(upload.fields)
+    except BaseException:
+        upload.staging_path.unlink(missing_ok=True)
+        raise
+
+    asset = store_upload(session, settings, upload)
+    job = Job(id=new_id(), kind=IMPORT_JOB_KIND, status=JobStatus.RUNNING.value)
+    session.add(job)
+    session.commit()
+
+    try:
+        result = _import_stored_file(session, store, settings, asset, job, options)
+    except AppError as exc:
+        _fail_job(session, job.id, exc.code.value, exc.message)
+        discard_file_asset(session, settings, asset.id)
+        raise
+    except BaseException:
+        _fail_job(session, job.id, ErrorCode.INTERNAL_ERROR.value, _INTERNAL_FAILURE_MESSAGE)
+        discard_file_asset(session, settings, asset.id)
+        raise
+    return result
+
+
+def _import_stored_file(
+    session: Session,
+    store: AnalyticsStore,
+    settings: Settings,
+    asset: FileAsset,
+    job: Job,
+    options: ImportOptions,
+) -> ImportResult:
+    from app.db.models import FileFormat  # local import keeps module import order simple
+
+    dataset, dataset_created, version_number = _resolve_dataset(
+        session, options, asset.display_name
+    )
+    parsed = parse_file(
+        settings.storage.resolve(asset.stored_path),
+        FileFormat(asset.format),
+        limits=ParseLimits(
+            max_rows=settings.max_import_rows, max_columns=settings.max_import_columns
+        ),
+        encoding=options.encoding,
+    )
+    digest = content_sha256(parsed)
+
+    # Step 2: reserve the table name with a pending (invisible) version.
+    version = DatasetVersion(
+        id=new_id(),
+        dataset_id=dataset.id,
+        version_number=version_number,
+        status=VersionStatus.PENDING.value,
+        physical_table=new_physical_table_name(),
+        source_file_id=asset.id,
+    )
+    session.add(version)
+    session.commit()
+    dataset_id, version_id, physical_table = dataset.id, version.id, version.physical_table
+
+    try:
+        # Step 3: load the table in one DuckDB transaction.
+        row_count = store.create_table(
+            physical_table, parsed.frame, [(c.name, c.type) for c in parsed.columns]
+        )
+        # Step 4: publish. One SQLite commit makes the version visible.
+        version.status = VersionStatus.READY.value
+        version.row_count = row_count
+        version.schema_json = parsed.schema_document()
+        version.content_sha256 = digest
+        job.status = JobStatus.SUCCEEDED.value
+        job.progress = 100
+        job.result_json = {"dataset_id": dataset_id, "version_id": version_id}
+        session.add(
+            AuditEvent(
+                event_type="dataset.version_published",
+                target_id=version_id,
+                metadata_json={
+                    "dataset_id": dataset_id,
+                    "version_number": version_number,
+                    "row_count": row_count,
+                    "column_count": len(parsed.columns),
+                },
+            )
+        )
+        session.commit()
+    except BaseException:
+        _discard_unpublished(
+            session,
+            store,
+            version_id=version_id,
+            physical_table=physical_table,
+            dataset_id=dataset_id,
+            dataset_created=dataset_created,
+        )
+        raise
+
+    logger.info(
+        "dataset version published",
+        extra={"version_id": version_id, "rows": row_count, "columns": len(parsed.columns)},
+    )
+    return ImportResult(file=asset, dataset=dataset, version=version, job=job)

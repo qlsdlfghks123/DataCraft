@@ -14,6 +14,8 @@ from pathlib import Path, PurePosixPath
 UPLOADS_DIRNAME = "uploads"
 STAGING_DIRNAME = ".staging"
 EXPORTS_DIRNAME = "exports"
+ANALYTICS_FILENAME = "analytics.duckdb"
+ANALYTICS_TEMP_DIRNAME = "duckdb-tmp"
 
 
 class StoragePathError(ValueError):
@@ -35,6 +37,14 @@ class StorageLayout:
     @property
     def exports(self) -> Path:
         return self.root / EXPORTS_DIRNAME
+
+    @property
+    def analytics_db(self) -> Path:
+        return self.root / ANALYTICS_FILENAME
+
+    @property
+    def analytics_temp(self) -> Path:
+        return self.root / ANALYTICS_TEMP_DIRNAME
 
     def ensure(self) -> None:
         for directory in (self.root, self.uploads, self.staging, self.exports):
