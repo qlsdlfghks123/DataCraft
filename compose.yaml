@@ -35,6 +35,10 @@ services:
       - "8000"
     networks:
       - backend
+    # Hard memory ceiling for imports and queries. If it is exceeded the
+    # container is restarted; unfinished work is then cleaned up at startup
+    # and reported as interrupted, and published data is unaffected.
+    mem_limit: ${API_MEMORY_LIMIT:-4g}
     read_only: true
     tmpfs:
       - /tmp

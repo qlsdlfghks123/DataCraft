@@ -36,7 +36,11 @@ def do_import(
     **fields: str,
 ) -> Response:
     return client.post(
-        IMPORT_URL, files={"file": (filename, content, "text/csv")}, data=fields or None
+        # Most tests import the same small file repeatedly; the duplicate policy
+        # has its own tests in test_reliability.py.
+        IMPORT_URL,
+        files={"file": (filename, content, "text/csv")},
+        data={"duplicate": "allow", **fields},
     )
 
 

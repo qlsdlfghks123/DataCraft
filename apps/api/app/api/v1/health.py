@@ -13,6 +13,7 @@ from app import __version__
 from app.core.config import SettingsDep
 from app.db.analytics_store import AnalyticsStore
 from app.schemas.common import HealthChecks, HealthResponse
+from app.services.recovery import ReconcileReport
 
 router = APIRouter(tags=["health"])
 
@@ -42,12 +43,23 @@ def get_health(request: Request, settings: SettingsDep) -> HealthResponse:
     database_check = _check_database(request)
     store: AnalyticsStore | None = getattr(request.app.state, "analytics_store", None)
     analytics_check: CheckResult = "ok" if store is not None and store.ping() else "unavailable"
-    healthy = storage_check == "ok" and database_check == "ok" and analytics_check == "ok"
+    # Set once at startup: do the catalog and the analytics store agree?
+    report: ReconcileReport | None = getattr(request.app.state, "reconcile_report", None)
+    consistency_check: CheckResult = (
+        "ok" if report is not None and report.consistent else "unavailable"
+    )
+    healthy = all(
+        check == "ok"
+        for check in (storage_check, database_check, analytics_check, consistency_check)
+    )
     return HealthResponse(
         status="ok" if healthy else "degraded",
         service=SERVICE_NAME,
         version=__version__,
         checks=HealthChecks(
-            storage=storage_check, database=database_check, analytics=analytics_check
+            storage=storage_check,
+            database=database_check,
+            analytics=analytics_check,
+            consistency=consistency_check,
         ),
     )

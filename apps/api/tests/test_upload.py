@@ -43,7 +43,11 @@ def upload(
     content: bytes,
     content_type: str = "application/octet-stream",
 ) -> Response:
-    return client.post(IMPORT_URL, files={"file": (filename, content, content_type)})
+    return client.post(
+        IMPORT_URL,
+        files={"file": (filename, content, content_type)},
+        data={"duplicate": "allow"},
+    )
 
 
 def stored_files(settings: Settings) -> list[Path]:

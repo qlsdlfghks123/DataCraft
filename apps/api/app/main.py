@@ -62,7 +62,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         # Remove anything a previous run left unpublished before serving requests.
         with app.state.session_factory() as session:
-            reconcile_unpublished(session, store, settings)
+            app.state.reconcile_report = reconcile_unpublished(session, store, settings)
         logger.info("api started", extra={"version": __version__})
         yield
     finally:

@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import Link from "next/link";
-import { CircleCheck, FileUp } from "lucide-react";
+import { CircleCheck, Copy, FileUp } from "lucide-react";
 
 import { ErrorNotice } from "@/components/error-notice";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -23,6 +23,16 @@ type UploadPanelProps = {
   datasetId?: string;
   onImported: (result: ImportResult) => void;
 };
+
+const DUPLICATE_CODE = "DUPLICATE_DATA";
+
+/** The server names the dataset that already holds the same data. */
+function existingDatasetId(error: ApiError): string | null {
+  const detail = error.details.find(
+    (item) => item.field === "existing_dataset_id",
+  );
+  return detail && /^[0-9a-f-]{36}$/.test(detail.message) ? detail.message : null;
+}
 
 type Phase =
   | { kind: "idle" }
@@ -60,7 +70,7 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
     setFileError(problem);
   }
 
-  async function submit() {
+  async function submit(allowDuplicate = false) {
     if (file === null || uploading) {
       return;
     }
@@ -71,6 +81,7 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
         name: datasetId ? undefined : name,
         datasetId,
         encoding: isCsvFile(file.name) ? encoding : undefined,
+        allowDuplicate,
       },
       (fraction) => setPhase({ kind: "uploading", progress: fraction }),
     );
@@ -224,7 +235,33 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
         </div>
       ) : null}
 
-      {phase.kind === "failed" ? (
+      {phase.kind === "failed" && phase.error.code === DUPLICATE_CODE ? (
+        <Alert role="alert">
+          <Copy aria-hidden="true" />
+          <AlertTitle>이미 저장된 데이터입니다</AlertTitle>
+          <AlertDescription>
+            <p>{phase.error.message}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {existingDatasetId(phase.error) ? (
+                <Link
+                  href={`/datasets/${existingDatasetId(phase.error)}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  기존 데이터셋 열기
+                </Link>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void submit(true)}
+              >
+                그래도 불러오기
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      ) : phase.kind === "failed" ? (
         <ErrorNotice title="파일을 불러오지 못했습니다" error={phase.error} />
       ) : null}
 

@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -63,6 +64,9 @@ class ImportOptions:
     name: str | None
     dataset_id: str | None
     encoding: CsvEncoding
+    # By default an upload that repeats existing data is refused, which makes
+    # retrying an import safe. The user can explicitly ask to keep a copy.
+    allow_duplicate: bool = False
 
 
 @dataclass(frozen=True)
@@ -115,7 +119,88 @@ def parse_import_options(fields: dict[str, str]) -> ImportOptions:
         raise _invalid_option(
             "name", "기존 데이터셋에 새 버전을 추가할 때는 이름을 지정할 수 없습니다."
         )
-    return ImportOptions(name=name, dataset_id=dataset_id, encoding=encoding)
+
+    duplicate = fields.get("duplicate", "reject").strip().lower()
+    if duplicate not in {"reject", "allow"}:
+        raise _invalid_option("duplicate", "중복 처리 방식은 reject 또는 allow여야 합니다.")
+    return ImportOptions(
+        name=name,
+        dataset_id=dataset_id,
+        encoding=encoding,
+        allow_duplicate=duplicate == "allow",
+    )
+
+
+# --- duplicates -------------------------------------------------------------
+
+
+def _duplicate(message: str, dataset: Dataset, version: DatasetVersion) -> AppError:
+    return AppError(
+        ErrorCode.DUPLICATE_DATA,
+        message,
+        status_code=409,
+        details=[
+            ErrorDetail(field="existing_dataset_id", message=dataset.id),
+            ErrorDetail(field="existing_version_id", message=version.id),
+        ],
+    )
+
+
+def _latest_ready_version(session: Session, dataset_id: str) -> DatasetVersion | None:
+    return session.execute(
+        select(DatasetVersion)
+        .where(
+            DatasetVersion.dataset_id == dataset_id,
+            DatasetVersion.status == VersionStatus.READY.value,
+        )
+        .order_by(DatasetVersion.version_number.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def reject_duplicate_file(session: Session, options: ImportOptions, file_sha256: str) -> None:
+    """Refuse a file whose exact bytes are already published.
+
+    New dataset: any published version of an active dataset counts.
+    New version: only the dataset's latest version counts, so restoring the
+    content of an older version stays possible.
+    """
+    if options.allow_duplicate:
+        return
+    if options.dataset_id is not None:
+        dataset = session.get(Dataset, options.dataset_id)
+        latest = _latest_ready_version(session, options.dataset_id)
+        if (
+            dataset is not None
+            and latest is not None
+            and latest.source_file is not None
+            and latest.source_file.sha256 == file_sha256
+        ):
+            raise _duplicate(
+                "이 파일은 최신 버전과 같습니다. 새 버전을 만들지 않았습니다.", dataset, latest
+            )
+        return
+
+    match = session.execute(
+        select(Dataset, DatasetVersion)
+        .join(DatasetVersion, DatasetVersion.dataset_id == Dataset.id)
+        .join(FileAsset, FileAsset.id == DatasetVersion.source_file_id)
+        .where(
+            FileAsset.sha256 == file_sha256,
+            DatasetVersion.status == VersionStatus.READY.value,
+            Dataset.archived_at.is_(None),
+        )
+        .order_by(Dataset.created_at, DatasetVersion.version_number)
+        .limit(1)
+    ).first()
+    if match is not None:
+        dataset, version = match
+        raise _duplicate(
+            f"같은 파일이 이미 ‘{dataset.name}’ 데이터셋(버전 {version.version_number})으로 "
+            "저장되어 있습니다.",
+            dataset,
+            version,
+        )
 
 
 def _default_name(display_name: str) -> str:
@@ -347,6 +432,7 @@ def run_import(
     """Import one received upload and publish it as a new immutable dataset version."""
     try:
         options = parse_import_options(upload.fields)
+        reject_duplicate_file(session, options, upload.sha256)
     except BaseException:
         upload.staging_path.unlink(missing_ok=True)
         raise
@@ -392,6 +478,16 @@ def _import_stored_file(
     )
     digest = content_sha256(parsed)
 
+    if not dataset_created and not options.allow_duplicate:
+        # The same data in another file (for example CSV re-saved as XLSX).
+        latest = _latest_ready_version(session, dataset.id)
+        if latest is not None and latest.content_sha256 == digest:
+            raise _duplicate(
+                "불러온 데이터가 최신 버전과 같습니다. 새 버전을 만들지 않았습니다.",
+                dataset,
+                latest,
+            )
+
     # Step 2: reserve the table name with a pending (invisible) version.
     version = DatasetVersion(
         id=new_id(),
@@ -402,7 +498,16 @@ def _import_stored_file(
         source_file_id=asset.id,
     )
     session.add(version)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        # Lost a race with another import (same name or version number).
+        session.rollback()
+        raise AppError(
+            ErrorCode.CONFLICT,
+            "같은 이름의 데이터셋이나 버전이 방금 만들어졌습니다. 다시 시도해 주세요.",
+            status_code=409,
+        ) from exc
     dataset_id, version_id, physical_table = dataset.id, version.id, version.physical_table
 
     try:

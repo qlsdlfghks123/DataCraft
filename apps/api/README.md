@@ -39,6 +39,14 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   then switch the version to `ready`. Any failure removes the table, the
   pending rows and the file again; startup reconciliation does the same after
   a crash. Tables it does not recognise are reported, never deleted.
+- Imports are idempotent by default: a file whose bytes are already published
+  (or, for a new version, whose normalized content equals the latest version)
+  is refused with `DUPLICATE_DATA`. Sending `duplicate=allow` keeps a copy.
+- Every import has a `job` row. At startup any job still `queued` or `running`
+  becomes `interrupted`, so nothing stays running forever. `GET /api/v1/jobs`
+  lists jobs; errors carry a stable code and a user-safe message only.
+- `GET /api/v1/health` reports `consistency`: whether every published version
+  had its DuckDB table at startup. A mismatch is reported, never auto-repaired.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
@@ -60,3 +68,21 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   The OpenAPI document is available at `/api/v1/openapi.json`.
 - Error responses always use `{"error": {code, message, request_id, details}}`
   and never include internal paths or stack traces.
+
+## Error codes
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `VALIDATION_ERROR` | 422 | A parameter or option is invalid (`details` names the field) |
+| `INVALID_REQUEST` | 400 / 415 | The request is not a well-formed upload, or was cut off |
+| `INVALID_FILENAME` | 400 | The file name carries a path or unsafe characters |
+| `INVALID_FORMAT` | 400 / 415 | Unsupported type, or content that does not match / cannot be parsed |
+| `EMPTY_FILE` | 400 | No bytes, no columns or no data rows |
+| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit |
+| `DUPLICATE_DATA` | 409 | The same data is already stored (`details` names the dataset) |
+| `CONFLICT` | 409 | A dataset with that name already exists |
+| `NOT_FOUND` | 404 | Unknown, unpublished or archived item |
+| `METHOD_NOT_ALLOWED` | 405 | Wrong HTTP method |
+| `FORBIDDEN_ORIGIN` | 403 | Rejected by the Host / Origin / CSRF guard |
+| `INTERRUPTED` | — | Job only: the app stopped before the job finished |
+| `INTERNAL_ERROR` | 500 | Unexpected failure; details are in the server log only |

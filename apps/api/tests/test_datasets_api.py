@@ -45,7 +45,9 @@ def import_csv(
     client: TestClient, content: bytes = SALES_CSV, name: str = "sales.csv", **fields: str
 ) -> dict[str, Any]:
     response = client.post(
-        IMPORT_URL, files={"file": (name, content, "text/csv")}, data=fields or None
+        IMPORT_URL,
+        files={"file": (name, content, "text/csv")},
+        data={"duplicate": "allow", **fields},
     )
     assert response.status_code == 201, response.text
     body: dict[str, Any] = response.json()

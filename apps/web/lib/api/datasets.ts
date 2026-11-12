@@ -66,6 +66,8 @@ export type ImportRequest = {
   /** Add the file as the next version of this dataset. */
   datasetId?: string;
   encoding?: CsvEncoding;
+  /** Keep a copy even when the same data is already stored. */
+  allowDuplicate?: boolean;
 };
 
 export type ImportHandle = {
@@ -90,6 +92,9 @@ export function importDataset(
   }
   if (request.encoding) {
     form.append("encoding", request.encoding);
+  }
+  if (request.allowDuplicate) {
+    form.append("duplicate", "allow");
   }
   form.append("file", request.file, request.file.name);
 

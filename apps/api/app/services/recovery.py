@@ -13,16 +13,20 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.errors import ErrorCode
 from app.core.logging import get_logger
 from app.db.analytics_store import AnalyticsStore
-from app.db.models import Dataset, DatasetVersion, FileAsset, VersionStatus
+from app.db.models import Dataset, DatasetVersion, FileAsset, Job, JobStatus, VersionStatus
 from app.services.imports import remove_stored_file
+
+INTERRUPTED_MESSAGE = "앱이 종료되어 작업이 중단되었습니다. 다시 시도해 주세요."
 
 logger = get_logger("recovery")
 
 
 @dataclass(frozen=True)
 class ReconcileReport:
+    jobs_interrupted: int = 0
     unpublished_versions_removed: int = 0
     empty_datasets_removed: int = 0
     unreferenced_files_removed: int = 0
@@ -32,15 +36,33 @@ class ReconcileReport:
     @property
     def changed(self) -> bool:
         return bool(
-            self.unpublished_versions_removed
+            self.jobs_interrupted
+            or self.unpublished_versions_removed
             or self.empty_datasets_removed
             or self.unreferenced_files_removed
         )
+
+    @property
+    def consistent(self) -> bool:
+        """True when every published version has its table and no table is unknown."""
+        return self.unknown_tables == 0 and self.missing_tables == 0
 
 
 def reconcile_unpublished(
     session: Session, store: AnalyticsStore, settings: Settings
 ) -> ReconcileReport:
+    # 0. Nothing can still be running: this process has only just started.
+    stale_jobs = list(
+        session.execute(
+            select(Job).where(Job.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]))
+        ).scalars()
+    )
+    for job in stale_jobs:
+        job.status = JobStatus.INTERRUPTED.value
+        job.error_code = ErrorCode.INTERRUPTED.value
+        job.error_message = INTERRUPTED_MESSAGE
+    session.flush()
+
     # 1. Versions that never reached ``ready``: drop their table, then the row.
     unpublished = list(
         session.execute(
@@ -82,6 +104,7 @@ def reconcile_unpublished(
     published_tables = set(session.execute(select(DatasetVersion.physical_table)).scalars().all())
     existing_tables = set(store.list_tables())
     report = ReconcileReport(
+        jobs_interrupted=len(stale_jobs),
         unpublished_versions_removed=len(unpublished),
         empty_datasets_removed=len(empty_datasets),
         unreferenced_files_removed=len(orphan_files),
@@ -98,6 +121,7 @@ def reconcile_unpublished(
 
 def _as_extra(report: ReconcileReport) -> dict[str, int]:
     return {
+        "jobs_interrupted": report.jobs_interrupted,
         "unpublished_versions_removed": report.unpublished_versions_removed,
         "empty_datasets_removed": report.empty_datasets_removed,
         "unreferenced_files_removed": report.unreferenced_files_removed,

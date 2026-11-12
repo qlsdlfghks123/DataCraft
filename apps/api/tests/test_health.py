@@ -17,7 +17,7 @@ def test_health_reports_ok(client: TestClient) -> None:
         "status": "ok",
         "service": "datacraft-api",
         "version": __version__,
-        "checks": {"storage": "ok", "database": "ok", "analytics": "ok"},
+        "checks": {"storage": "ok", "database": "ok", "analytics": "ok", "consistency": "ok"},
     }
 
 
@@ -37,7 +37,12 @@ def test_health_reports_degraded_without_exposing_paths(
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "degraded"
-    assert body["checks"] == {"storage": "ok", "database": "unavailable", "analytics": "ok"}
+    assert body["checks"] == {
+        "storage": "ok",
+        "database": "unavailable",
+        "analytics": "ok",
+        "consistency": "ok",
+    }
     assert str(settings.storage_dir) not in response.text
     assert settings.storage_dir.parent.name not in response.text
 

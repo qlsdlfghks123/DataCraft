@@ -79,6 +79,23 @@ export function ServerStatus() {
           <Badge variant="destructive">사용할 수 없음</Badge>
         )}
       </dd>
+      <dt className="text-muted-foreground">저장 데이터 일관성</dt>
+      <dd>
+        {status.kind !== "ready" ? (
+          <Badge variant="outline">알 수 없음</Badge>
+        ) : status.health.checks.consistency === "ok" ? (
+          <Badge variant="secondary">정상</Badge>
+        ) : (
+          <Badge variant="destructive">확인 필요</Badge>
+        )}
+      </dd>
+      {status.kind === "ready" &&
+      status.health.checks.consistency !== "ok" ? (
+        <p role="alert" className="col-span-2 text-sm text-destructive">
+          카탈로그와 분석 데이터가 서로 맞지 않습니다. 데이터를 삭제하지 말고
+          백업에서 복원할 수 있는지 먼저 확인해 주세요.
+        </p>
+      ) : null}
       {status.kind === "error" ? (
         <p role="alert" className="col-span-2 text-sm text-destructive">
           {status.message}

@@ -33,6 +33,8 @@ class HealthChecks(ApiModel):
     storage: Literal["ok", "unavailable"]
     database: Literal["ok", "unavailable"]
     analytics: Literal["ok", "unavailable"]
+    # Whether the catalog and the analytics store agreed at startup.
+    consistency: Literal["ok", "unavailable"]
 
 
 class HealthResponse(ApiModel):
