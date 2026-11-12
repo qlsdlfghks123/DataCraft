@@ -65,7 +65,7 @@
 
 ## Phase 2 — 변환 엔진 MVP
 
-- [ ] **T10 — 핵심 Polars 노드 엔진**
+- [x] **T10 — 핵심 Polars 노드 엔진**
   - source/select/filter/fill_null/drop_duplicates/group_by/output 구현.
   - 수용 기준: 타입 검사, null 비교 정책, 사용자 Python/SQL 임의 실행 없음.
   - 테스트: 노드별 단위 테스트, 골든 데이터셋 비교.

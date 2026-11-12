@@ -47,6 +47,18 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   lists jobs; errors carry a stable code and a user-safe message only.
 - `GET /api/v1/health` reports `consistency`: whether every published version
   had its DuckDB table at startup. A mismatch is reported, never auto-repaired.
+- Transformations are a closed set of typed nodes (`app/domain/pipeline.py`,
+  `app/domain/nodes.py`): `source`, `select`, `filter`, `fill_null`,
+  `drop_duplicates`, `group_by`, `output`. There is no expression language,
+  `eval` or plugin mechanism. Each node first infers and checks its output
+  schema, then builds a Polars LazyFrame from validated names and literals.
+  - Literals are never converted between kinds (`"5"` is not `5`, `true` is
+    not `1`); dates and times are ISO 8601 text.
+  - Comparisons with a null value follow the graph setting
+    `on_null_comparison`: `exclude` (default, as in SQL) or `include`.
+  - `drop_duplicates` keeps the first occurrence; `group_by` returns groups in
+    order of first occurrence. The sum of a group without values is null, and
+    an integer sum that overflows 64 bits is an error, not a wrapped number.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
