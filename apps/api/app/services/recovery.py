@@ -16,7 +16,16 @@ from app.core.config import Settings
 from app.core.errors import ErrorCode
 from app.core.logging import get_logger
 from app.db.analytics_store import AnalyticsStore
-from app.db.models import Dataset, DatasetVersion, FileAsset, Job, JobStatus, VersionStatus
+from app.db.models import (
+    Dataset,
+    DatasetVersion,
+    FileAsset,
+    Job,
+    JobStatus,
+    PipelineRun,
+    VersionStatus,
+)
+from app.db.types import utcnow
 from app.services.imports import remove_stored_file
 
 INTERRUPTED_MESSAGE = "앱이 종료되어 작업이 중단되었습니다. 다시 시도해 주세요."
@@ -61,6 +70,18 @@ def reconcile_unpublished(
         job.status = JobStatus.INTERRUPTED.value
         job.error_code = ErrorCode.INTERRUPTED.value
         job.error_message = INTERRUPTED_MESSAGE
+    stale_runs = list(
+        session.execute(
+            select(PipelineRun).where(
+                PipelineRun.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value])
+            )
+        ).scalars()
+    )
+    for run in stale_runs:
+        run.status = JobStatus.INTERRUPTED.value
+        run.error_code = ErrorCode.INTERRUPTED.value
+        run.error_message = INTERRUPTED_MESSAGE
+        run.ended_at = utcnow()
     session.flush()
 
     # 1. Versions that never reached ``ready``: drop their table, then the row.
@@ -104,7 +125,7 @@ def reconcile_unpublished(
     published_tables = set(session.execute(select(DatasetVersion.physical_table)).scalars().all())
     existing_tables = set(store.list_tables())
     report = ReconcileReport(
-        jobs_interrupted=len(stale_jobs),
+        jobs_interrupted=len(stale_jobs) + len(stale_runs),
         unpublished_versions_removed=len(unpublished),
         empty_datasets_removed=len(empty_datasets),
         unreferenced_files_removed=len(orphan_files),

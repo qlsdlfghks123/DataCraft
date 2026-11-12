@@ -158,6 +158,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_v1_pipeline_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List All */
+        get: operations["list_all_api_v1_pipelines_get"];
+        put?: never;
+        /**
+         * Create
+         * @description Save a new pipeline. The graph may still be incomplete; it is checked on validate/run.
+         */
+        post: operations["create_api_v1_pipelines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipelines/{pipeline_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get One */
+        get: operations["get_one_api_v1_pipelines__pipeline_id__get"];
+        /**
+         * Update
+         * @description Rename and/or save the graph as a new revision. Old revisions are kept.
+         */
+        put: operations["update_api_v1_pipelines__pipeline_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipelines/{pipeline_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run
+         * @description Run a revision and publish its result as a new immutable dataset version.
+         */
+        post: operations["run_api_v1_pipelines__pipeline_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipelines/{pipeline_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Pipeline Runs
+         * @description Runs of this pipeline, newest first.
+         */
+        get: operations["list_pipeline_runs_api_v1_pipelines__pipeline_id__runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipelines/{pipeline_id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate
+         * @description Check the graph without running it: structure, cycles, columns and types.
+         */
+        post: operations["validate_api_v1_pipelines__pipeline_id__validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/limits": {
         parameters: {
             query?: never;
@@ -179,6 +298,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Aggregation */
+        Aggregation: {
+            /** Alias */
+            alias?: string | null;
+            /** Column */
+            column?: string | null;
+            /**
+             * Function
+             * @enum {string}
+             */
+            function: "sum" | "mean" | "min" | "max" | "count";
+        };
         /** ColumnOut */
         ColumnOut: {
             /** Name */
@@ -293,6 +424,34 @@ export interface components {
             /** Warnings */
             warnings: components["schemas"]["ParseWarningOut"][];
         };
+        /** DropDuplicatesNode */
+        DropDuplicatesNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["DropDuplicatesParams"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "drop_duplicates";
+        };
+        /** DropDuplicatesParams */
+        DropDuplicatesParams: {
+            /** Subset */
+            subset?: string[] | null;
+        };
+        /** Edge */
+        Edge: {
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+            /**
+             * Target Handle
+             * @default input
+             */
+            target_handle: string;
+        };
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -338,6 +497,92 @@ export interface components {
             sha256: string;
             /** Size Bytes */
             size_bytes: number;
+        };
+        /** FillNullNode */
+        FillNullNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["FillNullParams"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "fill_null";
+        };
+        /** FillNullParams */
+        FillNullParams: {
+            /** Column */
+            column: string;
+            /** Value */
+            value: boolean | number | string;
+        };
+        /** FilterNode */
+        FilterNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["FilterParams"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "filter";
+        };
+        /** FilterParams */
+        FilterParams: {
+            /** Column */
+            column: string;
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "in" | "is_null" | "not_null";
+            /** Value */
+            value?: boolean | number | string | (boolean | number | string)[] | null;
+        };
+        /** GraphIssueOut */
+        GraphIssueOut: {
+            /** Code */
+            code: string;
+            /** Field */
+            field: string | null;
+            /** Message */
+            message: string;
+            /** Node Id */
+            node_id: string | null;
+        };
+        /**
+         * GraphSettings
+         * @description How comparisons treat rows whose compared value is null.
+         *
+         *     ``exclude`` (default): such rows never match, as in SQL.
+         *     ``include``: such rows always match, so a filter only removes rows that
+         *     definitely fail the comparison.
+         */
+        GraphSettings: {
+            /**
+             * On Null Comparison
+             * @default exclude
+             * @enum {string}
+             */
+            on_null_comparison: "exclude" | "include";
+        };
+        /** GroupByNode */
+        GroupByNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["GroupByParams"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "group_by";
+        };
+        /** GroupByParams */
+        GroupByParams: {
+            /** Aggregations */
+            aggregations: components["schemas"]["Aggregation"][];
+            /** Keys */
+            keys: string[];
         };
         /** HealthChecks */
         HealthChecks: {
@@ -455,12 +700,116 @@ export interface components {
             /** Sql Timeout Seconds */
             sql_timeout_seconds: number;
         };
+        /** OutputNode */
+        OutputNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["OutputParams"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "output";
+        };
+        /** OutputParams */
+        OutputParams: {
+            /** Dataset Name */
+            dataset_name: string;
+        };
         /** ParseWarningOut */
         ParseWarningOut: {
             /** Code */
             code: string;
             /** Message */
             message: string;
+        };
+        /** PipelineCreate */
+        PipelineCreate: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            graph: components["schemas"]["PipelineGraph"];
+            /** Name */
+            name: string;
+        };
+        /** PipelineGraph */
+        PipelineGraph: {
+            /** Edges */
+            edges: components["schemas"]["Edge"][];
+            /** Nodes */
+            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["OutputNode"])[];
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: 1;
+            settings?: components["schemas"]["GraphSettings"];
+        };
+        /** PipelineListOut */
+        PipelineListOut: {
+            /** Items */
+            items: components["schemas"]["PipelineSummaryOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PipelineOut */
+        PipelineOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            current_revision: components["schemas"]["RevisionOut"];
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** PipelineSummaryOut */
+        PipelineSummaryOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            last_run: components["schemas"]["RunOut"] | null;
+            /** Name */
+            name: string;
+            /** Revision Number */
+            revision_number: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * PipelineUpdate
+         * @description Fields left out are not changed. A changed graph becomes a new revision.
+         */
+        PipelineUpdate: {
+            /** Description */
+            description?: string | null;
+            graph?: components["schemas"]["PipelineGraph"] | null;
+            /** Name */
+            name?: string | null;
         };
         /** PreviewColumnOut */
         PreviewColumnOut: {
@@ -487,6 +836,137 @@ export interface components {
             rows: unknown[][];
             /** Total Rows */
             total_rows: number;
+        };
+        /** RevisionOut */
+        RevisionOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            graph: components["schemas"]["PipelineGraph"];
+            /** Id */
+            id: string;
+            /** Revision Number */
+            revision_number: number;
+        };
+        /** RunInputOut */
+        RunInputOut: {
+            /** Dataset Version Id */
+            dataset_version_id: string;
+            /** Node Id */
+            node_id: string;
+        };
+        /** RunListOut */
+        RunListOut: {
+            /** Items */
+            items: components["schemas"]["RunOut"][];
+        };
+        /**
+         * RunOut
+         * @description One execution: what ran, on which inputs, and what it produced.
+         */
+        RunOut: {
+            /** Ended At */
+            ended_at: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Id */
+            id: string;
+            /** Inputs */
+            inputs: components["schemas"]["RunInputOut"][];
+            /** Output Dataset Id */
+            output_dataset_id: string | null;
+            /** Output Version Id */
+            output_version_id: string | null;
+            /** Pipeline Id */
+            pipeline_id: string;
+            /** Reused Existing Version */
+            reused_existing_version: boolean | null;
+            /** Revision Id */
+            revision_id: string;
+            /** Revision Number */
+            revision_number: number;
+            /** Row Count */
+            row_count: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "succeeded" | "failed" | "interrupted" | "cancelled";
+        };
+        /**
+         * RunRequest
+         * @description Run this revision instead of the current one.
+         */
+        RunRequest: {
+            /** Revision Id */
+            revision_id?: string | null;
+        };
+        /** SchemaColumnOut */
+        SchemaColumnOut: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
+        };
+        /** SelectNode */
+        SelectNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["SelectParams"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "select";
+        };
+        /** SelectParams */
+        SelectParams: {
+            /** Columns */
+            columns: string[];
+        };
+        /** SourceNode */
+        SourceNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["SourceParams"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "source";
+        };
+        /** SourceParams */
+        SourceParams: {
+            /** Dataset Version Id */
+            dataset_version_id: string;
+        };
+        /**
+         * ValidateRequest
+         * @description Validate this graph instead of the saved one (for unsaved edits).
+         */
+        ValidateRequest: {
+            graph?: components["schemas"]["PipelineGraph"] | null;
+        };
+        /** ValidationOut */
+        ValidationOut: {
+            /** Issues */
+            issues: components["schemas"]["GraphIssueOut"][];
+            /** Output Columns */
+            output_columns: components["schemas"]["SchemaColumnOut"][];
+            /** Valid */
+            valid: boolean;
         };
     };
     responses: never;
@@ -891,6 +1371,433 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_pipeline_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_all_api_v1_pipelines_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineListOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_api_v1_pipelines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_one_api_v1_pipelines__pipeline_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_api_v1_pipelines__pipeline_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_api_v1_pipelines__pipeline_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_pipeline_runs_api_v1_pipelines__pipeline_id__runs_get: {
+        parameters: {
+            query?: {
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunListOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_api_v1_pipelines__pipeline_id__validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ValidateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationOut"];
                 };
             };
             /** @description Not Found */

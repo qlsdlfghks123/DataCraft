@@ -18,11 +18,22 @@ from app.db.sqlite import (
     run_migrations,
 )
 
-CATALOG_TABLES = {"file_asset", "dataset", "dataset_version", "job", "audit_event"}
+CATALOG_TABLES = {
+    "file_asset",
+    "dataset",
+    "dataset_version",
+    "job",
+    "audit_event",
+    "pipeline",
+    "pipeline_revision",
+    "pipeline_run",
+}
 TRIGGERS = {
     "trg_dataset_version_immutable",
     "trg_dataset_version_identity",
     "trg_audit_event_no_update",
+    "trg_pipeline_revision_immutable",
+    "trg_pipeline_run_final",
 }
 
 
@@ -111,6 +122,30 @@ def test_existing_catalog_is_backed_up_before_upgrade(
     # Unknown tables are never dropped by an upgrade.
     with migrated_engine.connect() as connection:
         assert connection.execute(text("SELECT body FROM user_notes")).scalar_one() == "keep me"
+
+
+def test_upgrade_from_previous_revision_keeps_existing_rows(
+    migrated_engine: Engine, db_path: Path, backup_dir: Path
+) -> None:
+    """A catalog created by an older release gains the new tables without losing data."""
+    downgrade(migrated_engine, "0001")
+    assert "pipeline" not in table_names(migrated_engine)
+    with migrated_engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO dataset (id, name, description, created_at) "
+                "VALUES ('d1', 'sales', '', '2026-01-01T00:00:00.000000+00:00')"
+            )
+        )
+
+    run_migrations(migrated_engine, db_path=db_path, backup_dir=backup_dir)
+
+    assert current_revision(migrated_engine) == head_revision()
+    assert table_names(migrated_engine) >= CATALOG_TABLES
+    assert trigger_names(migrated_engine) == TRIGGERS
+    with migrated_engine.connect() as connection:
+        assert connection.execute(text("SELECT name FROM dataset")).scalars().all() == ["sales"]
+    assert len(list(backup_dir.glob("metadata-pre-*.sqlite"))) == 1
 
 
 def test_data_survives_engine_restart(db_path: Path, backup_dir: Path) -> None:

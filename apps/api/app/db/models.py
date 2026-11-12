@@ -176,6 +176,76 @@ class Job(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
 
+class Pipeline(Base):
+    """A saved transformation graph. Its content lives in immutable revisions."""
+
+    __tablename__ = "pipeline"
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="name_not_blank"),
+        Index(
+            "uq_pipeline_name_active",
+            "name",
+            unique=True,
+            sqlite_where=text("archived_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(Text, default="")
+    # Set right after the first revision is inserted (the two rows refer to each other).
+    current_revision_id: Mapped[str | None] = mapped_column(
+        ForeignKey("pipeline_revision.id", ondelete="RESTRICT", use_alter=True), default=None
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+    archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+
+
+class PipelineRevision(Base):
+    """An immutable snapshot of a pipeline graph (a trigger rejects updates)."""
+
+    __tablename__ = "pipeline_revision"
+    __table_args__ = (
+        UniqueConstraint("pipeline_id", "revision_number"),
+        CheckConstraint("revision_number >= 1", name="revision_number_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    pipeline_id: Mapped[str] = mapped_column(ForeignKey("pipeline.id", ondelete="RESTRICT"))
+    revision_number: Mapped[int] = mapped_column(Integer)
+    graph_json: Mapped[Any] = mapped_column(JSONText)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class PipelineRun(Base):
+    """One execution of a pipeline revision, with its inputs and its output."""
+
+    __tablename__ = "pipeline_run"
+    __table_args__ = (
+        CheckConstraint(_in_list("status", JobStatus), name="status_allowed"),
+        Index("ix_pipeline_run_revision_id", "revision_id"),
+        Index("ix_pipeline_run_status", "status"),
+        Index("ix_pipeline_run_output_version_id", "output_version_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    revision_id: Mapped[str] = mapped_column(
+        ForeignKey("pipeline_revision.id", ondelete="RESTRICT")
+    )
+    status: Mapped[str] = mapped_column(String(16), default=JobStatus.QUEUED.value)
+    # Exact dataset versions read by the run: [{"node_id", "dataset_version_id"}].
+    inputs_json: Mapped[Any] = mapped_column(JSONText, default=list)
+    output_version_id: Mapped[str | None] = mapped_column(
+        ForeignKey("dataset_version.id", ondelete="RESTRICT"), default=None
+    )
+    details_json: Mapped[Any] = mapped_column(JSONText, default=dict)
+    error_code: Mapped[str | None] = mapped_column(String(64), default=None)
+    error_message: Mapped[str | None] = mapped_column(Text, default=None)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+
+
 class AuditEvent(Base):
     """Append-only trail of catalog changes. Never stores dataset rows."""
 

@@ -59,6 +59,17 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   - `drop_duplicates` keeps the first occurrence; `group_by` returns groups in
     order of first occurrence. The sum of a group without values is null, and
     an integer sum that overflows 64 bits is an error, not a wrapped number.
+- A pipeline is a named graph saved as immutable revisions
+  (`app/services/transformations.py`). Running a revision compiles the graph
+  (`app/domain/graph.py`: ports, cycles, topological order, schema inference),
+  reads only published dataset versions, and publishes the result as a new
+  immutable version with the same pending -> load -> ready sequence as an
+  import. The run records the revision and the exact input versions.
+  - The output goes to the active dataset with the output node's name (next
+    version) or creates it. A result equal to that dataset's latest version is
+    not stored again; the run points at the existing version.
+  - An invalid graph is rejected before any data is read; a failed run
+    publishes nothing. Unfinished runs become `interrupted` at startup.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
@@ -96,5 +107,8 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `NOT_FOUND` | 404 | Unknown, unpublished or archived item |
 | `METHOD_NOT_ALLOWED` | 405 | Wrong HTTP method |
 | `FORBIDDEN_ORIGIN` | 403 | Rejected by the Host / Origin / CSRF guard |
-| `INTERRUPTED` | — | Job only: the app stopped before the job finished |
+| `PIPELINE_INVALID` | 422 | The graph is incomplete or a node does not fit its input (`details` lists nodes) |
+| `PIPELINE_CYCLE` | 422 | The graph contains a cycle |
+| `PIPELINE_FAILED` | 422 | The run failed while processing data (for example an integer overflow) |
+| `INTERRUPTED` | — | Job or run only: the app stopped before it finished |
 | `INTERNAL_ERROR` | 500 | Unexpected failure; details are in the server log only |

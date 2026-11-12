@@ -1,0 +1,181 @@
+"""Pipeline API contracts."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import Field
+from sqlalchemy.orm import Session
+
+from app.db.models import DatasetVersion, Pipeline, PipelineRevision, PipelineRun
+from app.domain.graph import GraphIssue
+from app.domain.nodes import ColumnSchema
+from app.domain.pipeline import PipelineGraph, UuidText
+from app.schemas.common import ApiModel
+from app.schemas.datasets import ColumnType
+
+PipelineName = Annotated[str, Field(min_length=1, max_length=200)]
+Description = Annotated[str, Field(max_length=2000)]
+RunStatus = Literal["queued", "running", "succeeded", "failed", "interrupted", "cancelled"]
+
+
+class PipelineCreate(ApiModel):
+    name: PipelineName
+    description: Description = ""
+    graph: PipelineGraph
+
+
+class PipelineUpdate(ApiModel):
+    """Fields left out are not changed. A changed graph becomes a new revision."""
+
+    name: PipelineName | None = None
+    description: Description | None = None
+    graph: PipelineGraph | None = None
+
+
+class RevisionOut(ApiModel):
+    id: str
+    revision_number: int
+    created_at: datetime
+    graph: PipelineGraph
+
+
+class PipelineOut(ApiModel):
+    id: str
+    name: str
+    description: str
+    created_at: datetime
+    updated_at: datetime
+    current_revision: RevisionOut
+
+
+class RunInputOut(ApiModel):
+    node_id: str
+    dataset_version_id: str
+
+
+class RunOut(ApiModel):
+    """One execution: what ran, on which inputs, and what it produced."""
+
+    id: str
+    pipeline_id: str
+    revision_id: str
+    revision_number: int
+    status: RunStatus
+    inputs: list[RunInputOut]
+    output_dataset_id: str | None
+    output_version_id: str | None
+    # True when the result equalled the dataset's latest version, so no copy was stored.
+    reused_existing_version: bool | None
+    row_count: int | None
+    error_code: str | None
+    error_message: str | None
+    started_at: datetime
+    ended_at: datetime | None
+
+
+class PipelineSummaryOut(ApiModel):
+    id: str
+    name: str
+    description: str
+    created_at: datetime
+    updated_at: datetime
+    revision_number: int
+    last_run: RunOut | None
+
+
+class PipelineListOut(ApiModel):
+    items: list[PipelineSummaryOut]
+    total: int
+    offset: int
+    limit: int
+
+
+class ValidateRequest(ApiModel):
+    """Validate this graph instead of the saved one (for unsaved edits)."""
+
+    graph: PipelineGraph | None = None
+
+
+class GraphIssueOut(ApiModel):
+    code: str
+    message: str
+    node_id: str | None
+    field: str | None
+
+
+class SchemaColumnOut(ApiModel):
+    name: str
+    type: ColumnType
+
+
+class ValidationOut(ApiModel):
+    valid: bool
+    issues: list[GraphIssueOut]
+    # Columns the output would have; empty while the graph is invalid.
+    output_columns: list[SchemaColumnOut]
+
+
+class RunRequest(ApiModel):
+    """Run this revision instead of the current one."""
+
+    revision_id: UuidText | None = None
+
+
+class RunListOut(ApiModel):
+    items: list[RunOut]
+
+
+def revision_out(revision: PipelineRevision) -> RevisionOut:
+    return RevisionOut(
+        id=revision.id,
+        revision_number=revision.revision_number,
+        created_at=revision.created_at,
+        graph=PipelineGraph.model_validate(revision.graph_json),
+    )
+
+
+def pipeline_out(pipeline: Pipeline, revision: PipelineRevision) -> PipelineOut:
+    return PipelineOut(
+        id=pipeline.id,
+        name=pipeline.name,
+        description=pipeline.description,
+        created_at=pipeline.created_at,
+        updated_at=pipeline.updated_at,
+        current_revision=revision_out(revision),
+    )
+
+
+def run_out(session: Session, run: PipelineRun) -> RunOut:
+    revision = session.get(PipelineRevision, run.revision_id)
+    if revision is None:  # pragma: no cover - protected by a foreign key
+        raise RuntimeError("revision missing")
+    output = session.get(DatasetVersion, run.output_version_id) if run.output_version_id else None
+    details = run.details_json or {}
+    return RunOut(
+        id=run.id,
+        pipeline_id=revision.pipeline_id,
+        revision_id=revision.id,
+        revision_number=revision.revision_number,
+        status=run.status,
+        inputs=[RunInputOut.model_validate(item) for item in (run.inputs_json or [])],
+        output_dataset_id=output.dataset_id if output else None,
+        output_version_id=run.output_version_id,
+        reused_existing_version=details.get("reused_existing_version"),
+        row_count=details.get("row_count"),
+        error_code=run.error_code,
+        error_message=run.error_message,
+        started_at=run.started_at,
+        ended_at=run.ended_at,
+    )
+
+
+def issue_out(issue: GraphIssue) -> GraphIssueOut:
+    return GraphIssueOut(
+        code=issue.code, message=issue.message, node_id=issue.node_id, field=issue.field
+    )
+
+
+def column_out(column: ColumnSchema) -> SchemaColumnOut:
+    return SchemaColumnOut(name=column.name, type=column.type)

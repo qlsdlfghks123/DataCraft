@@ -360,7 +360,7 @@ def _fail_job(session: Session, job_id: str, code: str, message: str) -> None:
     session.commit()
 
 
-def _discard_unpublished(
+def discard_unpublished(
     session: Session,
     store: AnalyticsStore,
     *,
@@ -537,7 +537,7 @@ def _import_stored_file(
         )
         session.commit()
     except BaseException:
-        _discard_unpublished(
+        discard_unpublished(
             session,
             store,
             version_id=version_id,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v1 import datasets, health, jobs, settings
+from app.api.v1 import datasets, health, jobs, pipelines, settings
 from app.schemas.common import ErrorResponse
 
 API_V1_PREFIX = "/api/v1"
@@ -17,5 +17,6 @@ api_router = APIRouter(
 )
 api_router.include_router(health.router)
 api_router.include_router(datasets.router)
+api_router.include_router(pipelines.router)
 api_router.include_router(jobs.router)
 api_router.include_router(settings.router)
