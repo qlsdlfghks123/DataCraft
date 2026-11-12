@@ -62,6 +62,12 @@ docker compose logs --tail=100
 powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
 ```
 
+브라우저 E2E 테스트(Playwright)는 별도의 일회용 스택(포트 3100, 전용 볼륨)에서 실행되며, 평소 사용하는 3000번 스택과 그 데이터는 건드리지 않는다:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/e2e.ps1
+```
+
 - `web`만 `127.0.0.1:3000`에 공개된다. `api`는 호스트 포트가 없고, 인터넷으로 나가는 경로가 없는 내부 네트워크(`backend`)에만 연결된다.
 - 브라우저는 같은 출처의 `/backend/*`만 호출하고, Next.js 서버가 이를 `api`의 `/api/v1/*`로 전달한다.
 - 포트를 바꾸려면 `.env`에 `WEB_PORT`를 지정한다(`.env.example` 참고).

@@ -8,7 +8,6 @@
             "anyOf": [
               {
                 "maxLength": 128,
-                "minLength": 1,
                 "type": "string"
               },
               {
@@ -348,6 +347,16 @@
           "params": {
             "$ref": "#/components/schemas/DropDuplicatesParams"
           },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "type": {
             "const": "drop_duplicates",
             "title": "Type",
@@ -374,7 +383,6 @@
                   "type": "string"
                 },
                 "maxItems": 1000,
-                "minItems": 1,
                 "type": "array"
               },
               {
@@ -542,6 +550,16 @@
           "params": {
             "$ref": "#/components/schemas/FillNullParams"
           },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "type": {
             "const": "fill_null",
             "title": "Type",
@@ -560,8 +578,8 @@
         "additionalProperties": false,
         "properties": {
           "column": {
+            "default": "",
             "maxLength": 128,
-            "minLength": 1,
             "title": "Column",
             "type": "string"
           },
@@ -578,15 +596,14 @@
               },
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
               }
             ],
             "title": "Value"
           }
         },
-        "required": [
-          "column",
-          "value"
-        ],
         "title": "FillNullParams",
         "type": "object"
       },
@@ -600,6 +617,16 @@
           },
           "params": {
             "$ref": "#/components/schemas/FilterParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "type": {
             "const": "filter",
@@ -619,12 +646,13 @@
         "additionalProperties": false,
         "properties": {
           "column": {
+            "default": "",
             "maxLength": 128,
-            "minLength": 1,
             "title": "Column",
             "type": "string"
           },
           "operator": {
+            "default": "eq",
             "enum": [
               "eq",
               "ne",
@@ -680,10 +708,6 @@
             "title": "Value"
           }
         },
-        "required": [
-          "column",
-          "operator"
-        ],
         "title": "FilterParams",
         "type": "object"
       },
@@ -758,6 +782,16 @@
           "params": {
             "$ref": "#/components/schemas/GroupByParams"
           },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "type": {
             "const": "group_by",
             "title": "Type",
@@ -780,7 +814,6 @@
               "$ref": "#/components/schemas/Aggregation"
             },
             "maxItems": 100,
-            "minItems": 1,
             "title": "Aggregations",
             "type": "array"
           },
@@ -791,15 +824,10 @@
               "type": "string"
             },
             "maxItems": 1000,
-            "minItems": 1,
             "title": "Keys",
             "type": "array"
           }
         },
-        "required": [
-          "keys",
-          "aggregations"
-        ],
         "title": "GroupByParams",
         "type": "object"
       },
@@ -1115,6 +1143,16 @@
           "params": {
             "$ref": "#/components/schemas/OutputParams"
           },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "type": {
             "const": "output",
             "title": "Type",
@@ -1133,15 +1171,12 @@
         "additionalProperties": false,
         "properties": {
           "dataset_name": {
+            "default": "",
             "maxLength": 200,
-            "minLength": 1,
             "title": "Dataset Name",
             "type": "string"
           }
         },
-        "required": [
-          "dataset_name"
-        ],
         "title": "OutputParams",
         "type": "object"
       },
@@ -1425,6 +1460,30 @@
           }
         },
         "title": "PipelineUpdate",
+        "type": "object"
+      },
+      "Position": {
+        "additionalProperties": false,
+        "description": "Where the editor draws the node. Has no effect on the result.",
+        "properties": {
+          "x": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "Position",
         "type": "object"
       },
       "PreviewColumnOut": {
@@ -1763,6 +1822,16 @@
           "params": {
             "$ref": "#/components/schemas/SelectParams"
           },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "type": {
             "const": "select",
             "title": "Type",
@@ -1787,14 +1856,10 @@
               "type": "string"
             },
             "maxItems": 1000,
-            "minItems": 1,
             "title": "Columns",
             "type": "array"
           }
         },
-        "required": [
-          "columns"
-        ],
         "title": "SelectParams",
         "type": "object"
       },
@@ -1808,6 +1873,16 @@
           },
           "params": {
             "$ref": "#/components/schemas/SourceParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "type": {
             "const": "source",
@@ -1827,14 +1902,18 @@
         "additionalProperties": false,
         "properties": {
           "dataset_version_id": {
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-            "title": "Dataset Version Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Version Id"
           }
         },
-        "required": [
-          "dataset_version_id"
-        ],
         "title": "SourceParams",
         "type": "object"
       },
@@ -1866,6 +1945,16 @@
             "title": "Issues",
             "type": "array"
           },
+          "node_schemas": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/SchemaColumnOut"
+              },
+              "type": "array"
+            },
+            "title": "Node Schemas",
+            "type": "object"
+          },
           "output_columns": {
             "items": {
               "$ref": "#/components/schemas/SchemaColumnOut"
@@ -1881,7 +1970,8 @@
         "required": [
           "valid",
           "issues",
-          "output_columns"
+          "output_columns",
+          "node_schemas"
         ],
         "title": "ValidationOut",
         "type": "object"

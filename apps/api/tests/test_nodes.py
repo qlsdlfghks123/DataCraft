@@ -153,13 +153,14 @@ def test_architecture_example_graph_parses() -> None:
             "type": "filter",
             "params": {"column": "a", "operator": "eq", "value": {"$gt": 1}},
         },
-        {"id": "n1", "type": "select", "params": {"columns": []}},
         {"id": "n1", "type": "select", "params": {"columns": "id"}},
-        {"id": "n1", "type": "group_by", "params": {"keys": ["a"], "aggregations": []}},
+        {"id": "n1", "type": "select", "params": {"columns": [""]}},
+        {"id": "n1", "type": "select", "params": {"columns": ["a"]}, "position": {"x": "left"}},
         {
             "id": "n1",
-            "type": "group_by",
-            "params": {"keys": ["a"], "aggregations": [{"function": "sum"}]},
+            "type": "select",
+            "params": {"columns": ["a"]},
+            "position": {"x": 1e9, "y": 0},
         },
         {
             "id": "n1",
@@ -170,12 +171,65 @@ def test_architecture_example_graph_parses() -> None:
         {"id": "n1", "type": "source", "params": {"dataset_version_id": "../../etc/passwd"}},
         {"id": "bad id!", "type": "select", "params": {"columns": ["a"]}},
         {"id": "n1", "type": "select", "params": {"columns": ["a"]}, "script": "x"},
-        {"id": "n1", "type": "output", "params": {"dataset_name": ""}},
     ],
 )
 def test_unknown_or_loosely_typed_nodes_are_rejected(document: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         NODE_ADAPTER.validate_python(document)
+
+
+@pytest.mark.parametrize(
+    ("node_type", "params", "field"),
+    [
+        ("select", {}, "columns"),
+        ("select", {"columns": []}, "columns"),
+        ("filter", {}, "column"),
+        ("filter", {"column": "age", "operator": "eq"}, "value"),
+        ("fill_null", {}, "column"),
+        ("fill_null", {"column": "age"}, "value"),
+        ("drop_duplicates", {"subset": []}, "subset"),
+        ("group_by", {}, "keys"),
+        ("group_by", {"keys": ["name"]}, "aggregations"),
+        (
+            "group_by",
+            {"keys": ["name"], "aggregations": [{"function": "sum"}]},
+            "aggregations.0.column",
+        ),
+        ("output", {}, "dataset_name"),
+        ("output", {"dataset_name": ""}, "dataset_name"),
+    ],
+)
+def test_unfinished_drafts_can_be_stored_but_never_pass_validation(
+    node_type: str, params: dict[str, Any], field: str
+) -> None:
+    """The editor may save work in progress; it cannot be validated or run."""
+    fails(node_type, field, **params)
+
+
+def test_draft_defaults_and_position_roundtrip() -> None:
+    parsed = NODE_ADAPTER.validate_python(
+        {"id": "n1", "type": "filter", "params": {}, "position": {"x": 120.5, "y": -40}}
+    )
+
+    assert parsed.model_dump(mode="json") == {
+        "id": "n1",
+        "type": "filter",
+        "position": {"x": 120.5, "y": -40.0},
+        "params": {"column": "", "operator": "eq", "value": None},
+    }
+
+
+def test_empty_alias_falls_back_to_the_default_name() -> None:
+    result = run(
+        "group_by",
+        keys=["name"],
+        aggregations=[
+            {"function": "count", "alias": ""},
+            {"function": "max", "column": "age", "alias": ""},
+        ],
+    )
+
+    assert result.columns == ["name", "count", "max_age"]
 
 
 @pytest.mark.parametrize(

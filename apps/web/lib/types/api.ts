@@ -21,6 +21,23 @@ export type DatasetDetail = Schemas["DatasetDetailOut"];
 export type ImportResult = Schemas["ImportResponse"];
 export type Preview = Schemas["PreviewOut"];
 
+export type PipelineGraph = Schemas["PipelineGraph"];
+export type GraphNode = PipelineGraph["nodes"][number];
+export type GraphNodeType = GraphNode["type"];
+export type GraphEdge = Schemas["Edge"];
+export type GraphSettings = Schemas["GraphSettings"];
+export type NullComparisonPolicy = NonNullable<GraphSettings["on_null_comparison"]>;
+export type Aggregation = Schemas["Aggregation"];
+export type FilterOperator = Schemas["FilterParams"]["operator"];
+export type Scalar = boolean | number | string;
+export type Pipeline = Schemas["PipelineOut"];
+export type PipelineSummary = Schemas["PipelineSummaryOut"];
+export type PipelineList = Schemas["PipelineListOut"];
+export type PipelineRun = Schemas["RunOut"];
+export type GraphIssue = Schemas["GraphIssueOut"];
+export type SchemaColumn = Schemas["SchemaColumnOut"];
+export type GraphValidation = Schemas["ValidationOut"];
+
 /** A preview cell: the API sends JSON scalars only. */
 export type Cell = string | number | boolean | null;
 export type CsvEncoding = "utf-8" | "cp949";

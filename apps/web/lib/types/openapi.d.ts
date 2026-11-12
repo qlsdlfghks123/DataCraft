@@ -429,6 +429,7 @@ export interface components {
             /** Id */
             id: string;
             params: components["schemas"]["DropDuplicatesParams"];
+            position?: components["schemas"]["Position"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -503,6 +504,7 @@ export interface components {
             /** Id */
             id: string;
             params: components["schemas"]["FillNullParams"];
+            position?: components["schemas"]["Position"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -511,16 +513,20 @@ export interface components {
         };
         /** FillNullParams */
         FillNullParams: {
-            /** Column */
+            /**
+             * Column
+             * @default
+             */
             column: string;
             /** Value */
-            value: boolean | number | string;
+            value?: boolean | number | string | null;
         };
         /** FilterNode */
         FilterNode: {
             /** Id */
             id: string;
             params: components["schemas"]["FilterParams"];
+            position?: components["schemas"]["Position"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -529,10 +535,14 @@ export interface components {
         };
         /** FilterParams */
         FilterParams: {
-            /** Column */
+            /**
+             * Column
+             * @default
+             */
             column: string;
             /**
              * Operator
+             * @default eq
              * @enum {string}
              */
             operator: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "in" | "is_null" | "not_null";
@@ -571,6 +581,7 @@ export interface components {
             /** Id */
             id: string;
             params: components["schemas"]["GroupByParams"];
+            position?: components["schemas"]["Position"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -580,9 +591,9 @@ export interface components {
         /** GroupByParams */
         GroupByParams: {
             /** Aggregations */
-            aggregations: components["schemas"]["Aggregation"][];
+            aggregations?: components["schemas"]["Aggregation"][];
             /** Keys */
-            keys: string[];
+            keys?: string[];
         };
         /** HealthChecks */
         HealthChecks: {
@@ -705,6 +716,7 @@ export interface components {
             /** Id */
             id: string;
             params: components["schemas"]["OutputParams"];
+            position?: components["schemas"]["Position"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -713,7 +725,10 @@ export interface components {
         };
         /** OutputParams */
         OutputParams: {
-            /** Dataset Name */
+            /**
+             * Dataset Name
+             * @default
+             */
             dataset_name: string;
         };
         /** ParseWarningOut */
@@ -810,6 +825,16 @@ export interface components {
             graph?: components["schemas"]["PipelineGraph"] | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * Position
+         * @description Where the editor draws the node. Has no effect on the result.
+         */
+        Position: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** PreviewColumnOut */
         PreviewColumnOut: {
@@ -925,6 +950,7 @@ export interface components {
             /** Id */
             id: string;
             params: components["schemas"]["SelectParams"];
+            position?: components["schemas"]["Position"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -934,13 +960,14 @@ export interface components {
         /** SelectParams */
         SelectParams: {
             /** Columns */
-            columns: string[];
+            columns?: string[];
         };
         /** SourceNode */
         SourceNode: {
             /** Id */
             id: string;
             params: components["schemas"]["SourceParams"];
+            position?: components["schemas"]["Position"] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -950,7 +977,7 @@ export interface components {
         /** SourceParams */
         SourceParams: {
             /** Dataset Version Id */
-            dataset_version_id: string;
+            dataset_version_id?: string | null;
         };
         /**
          * ValidateRequest
@@ -963,6 +990,10 @@ export interface components {
         ValidationOut: {
             /** Issues */
             issues: components["schemas"]["GraphIssueOut"][];
+            /** Node Schemas */
+            node_schemas: {
+                [key: string]: components["schemas"]["SchemaColumnOut"][];
+            };
             /** Output Columns */
             output_columns: components["schemas"]["SchemaColumnOut"][];
             /** Valid */

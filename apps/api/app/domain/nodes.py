@@ -127,6 +127,8 @@ class NodeExecutionError(Exception):
 
 
 def _require_column(schema: TableSchema, name: str, node_id: str, field: str) -> LogicalType:
+    if not name:
+        raise NodeValidationError(node_id, field, "열을 선택해 주세요.")
     column_type = schema.type_of(name)
     if column_type is None:
         raise NodeValidationError(node_id, field, f"‘{name}’ 열이 입력 데이터에 없습니다.")
@@ -226,6 +228,8 @@ def _infer_select(
     node: SelectNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
 ) -> TableSchema:
     schema = inputs[INPUT_PORT]
+    if not node.params.columns:
+        raise NodeValidationError(node.id, "columns", "남길 열을 하나 이상 선택해 주세요.")
     _require_unique(node.params.columns, node.id, "columns")
     return TableSchema(
         tuple(
@@ -318,6 +322,8 @@ def _infer_fill_null(
 ) -> TableSchema:
     schema = inputs[INPUT_PORT]
     column_type = _require_column(schema, node.params.column, node.id, "column")
+    if node.params.value is None:
+        raise NodeValidationError(node.id, "value", "빈 값을 채울 값을 입력해 주세요.")
     coerce_literal(node.params.value, column_type, node.id, "value")
     return schema
 
@@ -326,8 +332,8 @@ def _build_fill_null(
     node: FillNullNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
 ) -> pl.LazyFrame:
     column_type = schemas[INPUT_PORT].type_of(node.params.column)
-    if column_type is None:  # pragma: no cover - guaranteed by infer_schema
-        raise NodeExecutionError("column disappeared")
+    if column_type is None or node.params.value is None:  # pragma: no cover - see infer_schema
+        raise NodeExecutionError("fill_null was not validated")
     literal = coerce_literal(node.params.value, column_type, node.id, "value")
     replacement = pl.lit(literal, dtype=POLARS_DTYPES[column_type])
     return inputs[INPUT_PORT].with_columns(pl.col(node.params.column).fill_null(replacement))
@@ -341,6 +347,10 @@ def _infer_drop_duplicates(
 ) -> TableSchema:
     schema = inputs[INPUT_PORT]
     if node.params.subset is not None:
+        if not node.params.subset:
+            raise NodeValidationError(
+                node.id, "subset", "중복을 판단할 열을 선택하거나 모든 열 기준으로 바꿔 주세요."
+            )
         _require_unique(node.params.subset, node.id, "subset")
         for name in node.params.subset:
             _require_column(schema, name, node.id, "subset")
@@ -373,6 +383,10 @@ def _infer_group_by(
     node: GroupByNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
 ) -> TableSchema:
     schema = inputs[INPUT_PORT]
+    if not node.params.keys:
+        raise NodeValidationError(node.id, "keys", "묶을 기준 열을 하나 이상 선택해 주세요.")
+    if not node.params.aggregations:
+        raise NodeValidationError(node.id, "aggregations", "집계를 하나 이상 추가해 주세요.")
     _require_unique(node.params.keys, node.id, "keys")
     columns = [
         ColumnSchema(name, _require_column(schema, name, node.id, "keys"))
@@ -383,9 +397,11 @@ def _infer_group_by(
     for index, aggregation in enumerate(node.params.aggregations):
         field = f"aggregations.{index}"
         column_type: LogicalType | None = None
+        function = aggregation.function
         if aggregation.column is not None:
             column_type = _require_column(schema, aggregation.column, node.id, f"{field}.column")
-        function = aggregation.function
+        elif function != "count":
+            raise NodeValidationError(node.id, f"{field}.column", "집계할 열을 선택해 주세요.")
         if function in {"sum", "mean"} and column_type not in _NUMERIC:
             raise NodeValidationError(
                 node.id, f"{field}.function", "합계와 평균은 숫자 열에만 쓸 수 있습니다."

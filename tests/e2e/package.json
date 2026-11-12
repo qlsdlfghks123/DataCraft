@@ -1,0 +1,15 @@
+{
+  "name": "datacraft-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Playwright end-to-end tests. Run them through scripts/e2e.ps1.",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2"
+  }
+}

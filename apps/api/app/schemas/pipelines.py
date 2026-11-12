@@ -115,6 +115,9 @@ class ValidationOut(ApiModel):
     issues: list[GraphIssueOut]
     # Columns the output would have; empty while the graph is invalid.
     output_columns: list[SchemaColumnOut]
+    # Output columns of every node that could be typed, keyed by node id. The
+    # editor uses the schema of a node's input to offer column choices.
+    node_schemas: dict[str, list[SchemaColumnOut]]
 
 
 class RunRequest(ApiModel):

@@ -38,6 +38,7 @@ from app.domain.graph import (
     GraphValidationError,
     SourceResolver,
     SourceUnavailable,
+    analyze_graph,
     compile_graph,
 )
 from app.domain.nodes import (
@@ -63,6 +64,8 @@ class ValidationResult:
     valid: bool
     issues: list[GraphIssue]
     output_columns: list[ColumnSchema]
+    #: Output schema of every node that could be typed (also for invalid graphs).
+    node_schemas: dict[str, list[ColumnSchema]]
 
 
 # --- errors -----------------------------------------------------------------
@@ -241,19 +244,26 @@ def source_resolver(session: Session) -> SourceResolver:
     return resolve
 
 
-def compile_revision(session: Session, revision: PipelineRevision) -> CompiledGraph:
-    graph = PipelineGraph.model_validate(revision.graph_json)
-    return compile_graph(graph, source_resolver(session))
+def validate_graph(session: Session, graph: PipelineGraph) -> ValidationResult:
+    """Check a graph without running it and report the schema of every typed node."""
+    analysis = analyze_graph(graph, source_resolver(session))
+    output_columns: list[ColumnSchema] = []
+    if analysis.valid:
+        output = next(c for c in analysis.compiled.values() if isinstance(c.node, OutputNode))
+        output_columns = list(output.schema.columns)
+    return ValidationResult(
+        valid=analysis.valid,
+        issues=analysis.issues,
+        output_columns=output_columns,
+        node_schemas={
+            node_id: list(compiled.schema.columns)
+            for node_id, compiled in analysis.compiled.items()
+        },
+    )
 
 
 def validate_revision(session: Session, revision: PipelineRevision) -> ValidationResult:
-    try:
-        compiled = compile_revision(session, revision)
-    except GraphValidationError as error:
-        return ValidationResult(valid=False, issues=error.issues, output_columns=[])
-    return ValidationResult(
-        valid=True, issues=[], output_columns=list(compiled.output.schema.columns)
-    )
+    return validate_graph(session, PipelineGraph.model_validate(revision.graph_json))
 
 
 # --- execution --------------------------------------------------------------

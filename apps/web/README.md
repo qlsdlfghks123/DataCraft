@@ -21,6 +21,15 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
 - API types are generated from the API's OpenAPI snapshot. After an API
   change run `uv run python -m app.openapi_export` in `apps/api`, then
   `npm run gen:api` here. `scripts/check-api-contract.ps1` verifies both.
+- The pipeline editor (`components/pipelines/`) uses React Flow. The canvas
+  state converts to and from the API graph document in `flow.ts`; the graph
+  rules shared by the forms live in `lib/pipeline/`. Unfinished drafts can be
+  saved; the server validates the draft as it changes and reports the columns
+  each node produces, which feed the column choices of the next node.
+  Every action has a keyboard path: palette buttons add nodes, the "입력 연결"
+  select connects them, and Delete removes the focused node.
+- End-to-end tests live in `tests/e2e` (Playwright) and run against a
+  disposable stack: `powershell -File scripts/e2e.ps1` from the repo root.
 - Data values are always rendered as React text nodes. Never use
   `dangerouslySetInnerHTML` for dataset content.
 - Next.js telemetry is build-tool telemetry, not part of the app. Disable it

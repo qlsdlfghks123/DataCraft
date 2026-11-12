@@ -70,6 +70,10 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     not stored again; the run points at the existing version.
   - An invalid graph is rejected before any data is read; a failed run
     publishes nothing. Unfinished runs become `interrupted` at startup.
+  - A saved graph may be an unfinished draft (nothing chosen yet, node
+    positions for the editor). Completeness is a validation rule, not a
+    storage rule: `POST /pipelines/{id}/validate` lists every issue and the
+    output columns of each node it could type; a draft can never be run.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.

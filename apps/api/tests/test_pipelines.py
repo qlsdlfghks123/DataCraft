@@ -443,15 +443,74 @@ def test_validate_reports_output_schema(client: TestClient) -> None:
 
     body = client.post(f"/api/v1/pipelines/{pipeline['id']}/validate").json()
 
-    assert body == {
-        "valid": True,
-        "issues": [],
-        "output_columns": [
-            {"name": "region", "type": "string"},
-            {"name": "total", "type": "integer"},
-            {"name": "orders", "type": "integer"},
-        ],
+    result_columns = [
+        {"name": "region", "type": "string"},
+        {"name": "total", "type": "integer"},
+        {"name": "orders", "type": "integer"},
+    ]
+    source_columns = [
+        {"name": "order_id", "type": "integer"},
+        {"name": "region", "type": "string"},
+        {"name": "amount", "type": "integer"},
+        {"name": "channel", "type": "string"},
+    ]
+    assert set(body) == {"valid", "issues", "output_columns", "node_schemas"}
+    assert (body["valid"], body["issues"], body["output_columns"]) == (True, [], result_columns)
+    # Every node reports the columns it produces, so the editor can offer choices.
+    assert body["node_schemas"] == {
+        "src": source_columns,
+        "has_region": source_columns,
+        "fill": source_columns,
+        "positive": source_columns,
+        "dedupe": source_columns,
+        "by_region": result_columns,
+        "out": result_columns,
     }
+
+
+def test_validation_types_as_much_of_a_broken_graph_as_possible(client: TestClient) -> None:
+    source = import_sales(client)
+    graph = cleaning_graph(source["version"]["id"])
+    graph["nodes"][3]["params"]["column"] = "nope"  # the 'positive' filter
+    pipeline = create_pipeline(client, graph)
+
+    body = client.post(f"/api/v1/pipelines/{pipeline['id']}/validate").json()
+
+    assert body["valid"] is False
+    assert body["output_columns"] == []
+    # Reported once, at the node that has the problem - not again downstream.
+    assert [(i["node_id"], i["field"]) for i in body["issues"]] == [("positive", "column")]
+    assert set(body["node_schemas"]) == {"src", "has_region", "fill"}
+
+
+def test_unfinished_draft_can_be_saved_and_reopened_but_not_run(client: TestClient) -> None:
+    draft = {
+        "schema_version": 1,
+        "nodes": [
+            {"id": "s", "type": "source", "params": {}, "position": {"x": 0, "y": 0}},
+            {"id": "f", "type": "filter", "params": {}, "position": {"x": 240, "y": 10.5}},
+            {"id": "g", "type": "group_by", "params": {}},
+            {"id": "o", "type": "output", "params": {}},
+        ],
+        "edges": [{"source": "s", "target": "f"}],
+    }
+
+    pipeline = create_pipeline(client, draft, name="초안")
+
+    saved = client.get(f"/api/v1/pipelines/{pipeline['id']}").json()["current_revision"]["graph"]
+    assert [(n["id"], n["position"]) for n in saved["nodes"]] == [
+        ("s", {"x": 0.0, "y": 0.0}),
+        ("f", {"x": 240.0, "y": 10.5}),
+        ("g", None),
+        ("o", None),
+    ]
+    assert saved["edges"] == [{"source": "s", "target": "f", "target_handle": "input"}]
+
+    validation = client.post(f"/api/v1/pipelines/{pipeline['id']}/validate").json()
+    assert validation["valid"] is False
+    assert ("s", "dataset_version_id") in {(i["node_id"], i["field"]) for i in validation["issues"]}
+    assert run(client, pipeline["id"]).status_code == 422
+    assert client.get("/api/v1/datasets").json()["total"] == 0
 
 
 def invalid_graphs(version_id: str) -> dict[str, tuple[dict[str, Any], str, str | None]]:

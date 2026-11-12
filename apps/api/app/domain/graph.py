@@ -1,8 +1,10 @@
 """Graph compilation: structure checks, topological order and schema inference.
 
-``compile_graph`` turns a parsed ``PipelineGraph`` into an ordered list of
-nodes with their input wiring and inferred schemas, or raises
-``GraphValidationError`` listing what is wrong. Nothing is executed here.
+``analyze_graph`` inspects a parsed ``PipelineGraph`` and reports every issue
+it can find together with the schema of each node it could infer.
+``compile_graph`` is the strict form used before execution: it returns the
+ordered, fully typed graph or raises ``GraphValidationError``.
+Nothing is executed here.
 """
 
 from __future__ import annotations
@@ -74,6 +76,22 @@ class CompiledGraph:
             if compiled.node.id == node_id:
                 return compiled
         raise KeyError(node_id)
+
+
+@dataclass(frozen=True)
+class GraphAnalysis:
+    """Everything known about a graph, valid or not."""
+
+    issues: list[GraphIssue]
+    #: Execution order, or ``None`` when the graph has a cycle.
+    order: list[str] | None
+    #: Nodes whose schema could be inferred, keyed by node id.
+    compiled: dict[str, CompiledNode]
+    sources: list[tuple[str, str]]
+
+    @property
+    def valid(self) -> bool:
+        return not self.issues
 
 
 def _structure_issues(graph: PipelineGraph) -> tuple[list[GraphIssue], dict[str, dict[str, str]]]:
@@ -177,31 +195,44 @@ def topological_order(node_ids: list[str], wiring: dict[str, dict[str, str]]) ->
     return order if len(order) == len(node_ids) else None
 
 
-def compile_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> CompiledGraph:
-    """Validate ``graph`` and infer every node's schema, or raise ``GraphValidationError``."""
+def analyze_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> GraphAnalysis:
+    """Find every issue and infer as many node schemas as possible.
+
+    A node is inferred only when all of its inputs were, so one problem is
+    reported once (at the node that has it) and not again downstream.
+    """
     issues, wiring = _structure_issues(graph)
     nodes = {node.id: node for node in graph.nodes}
     order_ids = topological_order(list(nodes), wiring) if nodes else []
     if order_ids is None:
         issues.append(GraphIssue(CYCLE_CODE, "노드 연결이 순환합니다. 순환을 끊어 주세요."))
-    if issues or order_ids is None:
-        raise GraphValidationError(issues)
+        return GraphAnalysis(issues=issues, order=None, compiled={}, sources=[])
 
     compiled: dict[str, CompiledNode] = {}
     sources: list[tuple[str, str]] = []
     for node_id in order_ids:
         node = nodes[node_id]
+        ports = NODE_INPUT_PORTS[node.type]
         try:
             if isinstance(node, SourceNode):
-                input_schemas = {INPUT_PORT: resolve_source(node.params.dataset_version_id)}
-                sources.append((node.id, node.params.dataset_version_id))
-            else:
-                # A node is only inferred when all of its inputs were.
-                if any(source not in compiled for source in wiring[node_id].values()):
+                version_id = node.params.dataset_version_id
+                if version_id is None:
+                    issues.append(
+                        GraphIssue(
+                            INVALID_CODE,
+                            "원본 데이터셋을 선택해 주세요.",
+                            node.id,
+                            "dataset_version_id",
+                        )
+                    )
                     continue
-                input_schemas = {
-                    port: compiled[source].schema for port, source in wiring[node_id].items()
-                }
+                input_schemas = {INPUT_PORT: resolve_source(version_id)}
+                sources.append((node.id, version_id))
+            else:
+                wired = wiring[node_id]
+                if any(port not in wired or wired[port] not in compiled for port in ports):
+                    continue
+                input_schemas = {port: compiled[wired[port]].schema for port in ports}
             schema = infer_schema(node, input_schemas, graph.settings)
         except SourceUnavailable as exc:
             issues.append(GraphIssue(INVALID_CODE, exc.message, node.id, "dataset_version_id"))
@@ -210,10 +241,17 @@ def compile_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> Compi
             issues.append(GraphIssue(INVALID_CODE, exc.message, exc.node_id, exc.field))
             continue
         compiled[node_id] = CompiledNode(node=node, inputs=dict(wiring[node_id]), schema=schema)
+    return GraphAnalysis(issues=issues, order=order_ids, compiled=compiled, sources=sources)
 
-    if issues:
-        raise GraphValidationError(issues)
-    output = next(c for c in compiled.values() if isinstance(c.node, OutputNode))
+
+def compile_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> CompiledGraph:
+    """Validate ``graph`` completely, or raise ``GraphValidationError``."""
+    analysis = analyze_graph(graph, resolve_source)
+    if not analysis.valid or analysis.order is None:
+        raise GraphValidationError(analysis.issues)
+    output = next(c for c in analysis.compiled.values() if isinstance(c.node, OutputNode))
     return CompiledGraph(
-        order=[compiled[node_id] for node_id in order_ids], output=output, sources=sources
+        order=[analysis.compiled[node_id] for node_id in analysis.order],
+        output=output,
+        sources=analysis.sources,
     )

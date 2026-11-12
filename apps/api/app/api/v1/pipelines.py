@@ -10,7 +10,6 @@ from app.api.v1.datasets import UUID_PATTERN, AnalyticsStoreDep
 from app.core.config import SettingsDep
 from app.db.models import PipelineRevision
 from app.db.sqlite import SessionDep
-from app.domain.graph import GraphValidationError, compile_graph
 from app.schemas.common import ErrorResponse
 from app.schemas.pipelines import (
     PipelineCreate,
@@ -102,24 +101,19 @@ def validate(
     """Check the graph without running it: structure, cycles, columns and types."""
     pipeline = transformations.get_pipeline(session, pipeline_id)
     if body is not None and body.graph is not None:
-        try:
-            compiled = compile_graph(body.graph, transformations.source_resolver(session))
-        except GraphValidationError as error:
-            return ValidationOut(
-                valid=False, issues=[issue_out(i) for i in error.issues], output_columns=[]
-            )
-        return ValidationOut(
-            valid=True,
-            issues=[],
-            output_columns=[column_out(c) for c in compiled.output.schema.columns],
+        result = transformations.validate_graph(session, body.graph)
+    else:
+        result = transformations.validate_revision(
+            session, transformations.get_revision(session, pipeline)
         )
-    result = transformations.validate_revision(
-        session, transformations.get_revision(session, pipeline)
-    )
     return ValidationOut(
         valid=result.valid,
         issues=[issue_out(issue) for issue in result.issues],
         output_columns=[column_out(column) for column in result.output_columns],
+        node_schemas={
+            node_id: [column_out(column) for column in columns]
+            for node_id, columns in result.node_schemas.items()
+        },
     )
 
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StrictBool, StrictFloat, StrictInt, StrictStr, model_validator
+from pydantic import Field, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from app.schemas.common import ApiModel
 
@@ -25,7 +25,10 @@ Scalar = StrictBool | StrictInt | StrictFloat | StrictStr
 
 NodeId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 ColumnName = Annotated[str, Field(min_length=1, max_length=128)]
-ColumnList = Annotated[list[ColumnName], Field(min_length=1, max_length=MAX_COLUMNS_PER_PARAM)]
+# A document may be an unfinished draft: "not chosen yet" (empty text, empty
+# list, null) is storable. Completeness is checked when the graph is validated.
+ColumnRef = Annotated[str, Field(max_length=128)]
+ColumnList = Annotated[list[ColumnName], Field(max_length=MAX_COLUMNS_PER_PARAM)]
 UuidText = Annotated[
     str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 ]
@@ -39,23 +42,23 @@ NullComparisonPolicy = Literal["exclude", "include"]
 
 
 class SourceParams(ApiModel):
-    dataset_version_id: UuidText
+    dataset_version_id: UuidText | None = None
 
 
 class SelectParams(ApiModel):
-    columns: ColumnList
+    columns: ColumnList = Field(default_factory=list)
 
 
 class FilterParams(ApiModel):
-    column: ColumnName
-    operator: FilterOperator
+    column: ColumnRef = ""
+    operator: FilterOperator = "eq"
     # A scalar, a list of scalars for ``in``, or absent for the null operators.
     value: Scalar | Annotated[list[Scalar], Field(max_length=MAX_IN_VALUES)] | None = None
 
 
 class FillNullParams(ApiModel):
-    column: ColumnName
-    value: Scalar
+    column: ColumnRef = ""
+    value: Scalar | None = None
 
 
 class DropDuplicatesParams(ApiModel):
@@ -68,35 +71,39 @@ class Aggregation(ApiModel):
     # ``count`` without a column counts rows; every other function needs one.
     column: ColumnName | None = None
     # Name of the result column. Defaults to ``<function>_<column>`` or ``count``.
-    alias: ColumnName | None = None
-
-    @model_validator(mode="after")
-    def _column_required(self) -> Aggregation:
-        if self.function != "count" and self.column is None:
-            raise ValueError("column is required for this function")
-        return self
+    alias: ColumnRef | None = None
 
     @property
     def output_name(self) -> str:
-        if self.alias is not None:
+        if self.alias:
             return self.alias
         return self.function if self.column is None else f"{self.function}_{self.column}"
 
 
 class GroupByParams(ApiModel):
-    keys: ColumnList
-    aggregations: Annotated[list[Aggregation], Field(min_length=1, max_length=MAX_AGGREGATIONS)]
+    keys: ColumnList = Field(default_factory=list)
+    aggregations: Annotated[list[Aggregation], Field(max_length=MAX_AGGREGATIONS)] = Field(
+        default_factory=list
+    )
 
 
 class OutputParams(ApiModel):
-    dataset_name: Annotated[str, Field(min_length=1, max_length=200)]
+    dataset_name: Annotated[str, Field(max_length=200)] = ""
 
 
 # --- nodes ------------------------------------------------------------------
 
 
+class Position(ApiModel):
+    """Where the editor draws the node. Has no effect on the result."""
+
+    x: Annotated[float, Field(ge=-1_000_000, le=1_000_000, allow_inf_nan=False)]
+    y: Annotated[float, Field(ge=-1_000_000, le=1_000_000, allow_inf_nan=False)]
+
+
 class _NodeBase(ApiModel):
     id: NodeId
+    position: Position | None = None
 
 
 class SourceNode(_NodeBase):
