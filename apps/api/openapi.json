@@ -1938,6 +1938,13 @@
       "ValidationOut": {
         "additionalProperties": false,
         "properties": {
+          "execution_order": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Execution Order",
+            "type": "array"
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/GraphIssueOut"
@@ -1971,7 +1978,8 @@
           "valid",
           "issues",
           "output_columns",
-          "node_schemas"
+          "node_schemas",
+          "execution_order"
         ],
         "title": "ValidationOut",
         "type": "object"

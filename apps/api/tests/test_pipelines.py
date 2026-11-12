@@ -454,8 +454,17 @@ def test_validate_reports_output_schema(client: TestClient) -> None:
         {"name": "amount", "type": "integer"},
         {"name": "channel", "type": "string"},
     ]
-    assert set(body) == {"valid", "issues", "output_columns", "node_schemas"}
+    assert set(body) == {"valid", "issues", "output_columns", "node_schemas", "execution_order"}
     assert (body["valid"], body["issues"], body["output_columns"]) == (True, [], result_columns)
+    assert body["execution_order"] == [
+        "src",
+        "has_region",
+        "fill",
+        "positive",
+        "dedupe",
+        "by_region",
+        "out",
+    ]
     # Every node reports the columns it produces, so the editor can offer choices.
     assert body["node_schemas"] == {
         "src": source_columns,
@@ -481,6 +490,27 @@ def test_validation_types_as_much_of_a_broken_graph_as_possible(client: TestClie
     # Reported once, at the node that has the problem - not again downstream.
     assert [(i["node_id"], i["field"]) for i in body["issues"]] == [("positive", "column")]
     assert set(body["node_schemas"]) == {"src", "has_region", "fill"}
+
+
+def test_cycle_is_named_and_the_rest_of_the_graph_is_still_typed(client: TestClient) -> None:
+    source = import_sales(client)
+    graph = cleaning_graph(source["version"]["id"])
+    # ``fill`` already has an input, so this edge also breaks a port rule.
+    graph["edges"].append({"source": "dedupe", "target": "fill", "target_handle": "input"})
+    pipeline = create_pipeline(client, graph)
+
+    body = client.post(f"/api/v1/pipelines/{pipeline['id']}/validate").json()
+
+    assert (body["valid"], body["execution_order"], body["output_columns"]) == (False, [], [])
+    cycles = [issue for issue in body["issues"] if issue["code"] == "PIPELINE_CYCLE"]
+    assert [(issue["node_id"], issue["field"]) for issue in cycles] == [("fill", None)]
+    assert "fill → positive → dedupe → fill" in cycles[0]["message"]
+    # Nodes before the loop keep their columns; nodes on or after it have none.
+    assert set(body["node_schemas"]) == {"src", "has_region"}
+
+    response = run(client, pipeline["id"])
+    assert response.status_code == 422
+    assert ErrorResponse.model_validate(response.json()).error.code == "PIPELINE_CYCLE"
 
 
 def test_unfinished_draft_can_be_saved_and_reopened_but_not_run(client: TestClient) -> None:
@@ -525,7 +555,7 @@ def invalid_graphs(version_id: str) -> dict[str, tuple[dict[str, Any], str, str 
     return {
         "cycle": (
             variant(lambda g: g["edges"].append({"source": "dedupe", "target": "fill"})),
-            "PIPELINE_INVALID",
+            "PIPELINE_CYCLE",
             "fill",
         ),
         "two-node-cycle": (

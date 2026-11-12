@@ -28,6 +28,9 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
   each node produces, which feed the column choices of the next node.
   Every action has a keyboard path: palette buttons add nodes, the "입력 연결"
   select connects them, and Delete removes the focused node.
+  The "검증 결과" table (`validation-panel.tsx`) lists every node in execution
+  order: what is wrong with it, that it could not be checked because an
+  earlier node has a problem, or the columns and types it produces.
 - End-to-end tests live in `tests/e2e` (Playwright) and run against a
   disposable stack: `powershell -File scripts/e2e.ps1` from the repo root.
 - Data values are always rendered as React text nodes. Never use

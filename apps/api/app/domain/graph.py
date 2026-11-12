@@ -5,12 +5,24 @@ it can find together with the schema of each node it could infer.
 ``compile_graph`` is the strict form used before execution: it returns the
 ordered, fully typed graph or raises ``GraphValidationError``.
 Nothing is executed here.
+
+Rules checked, in this order:
+
+* Structure - node ids are unique and every connection joins two existing
+  nodes.
+* Ports - each input port of a node takes exactly one connection (a source
+  has no input port), an output node feeds nothing, and every other node
+  feeds at least one node. A result may fan out to several nodes.
+* Cycles - looked for in *every* connection of the document, including ones
+  already refused by a port rule, so a loop is always named as a loop.
+* Parameters and types - each node is checked against the columns that reach
+  it, in execution order (``app.domain.nodes.infer_schema``).
 """
 
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 
 from app.domain.nodes import (
@@ -93,6 +105,10 @@ class GraphAnalysis:
     def valid(self) -> bool:
         return not self.issues
 
+    @property
+    def has_cycle(self) -> bool:
+        return any(issue.code == CYCLE_CODE for issue in self.issues)
+
 
 def _structure_issues(graph: PipelineGraph) -> tuple[list[GraphIssue], dict[str, dict[str, str]]]:
     """Check ids, edges and ports. Returns the issues and each node's input wiring."""
@@ -171,20 +187,21 @@ def _structure_issues(graph: PipelineGraph) -> tuple[list[GraphIssue], dict[str,
     return issues, wiring
 
 
-def topological_order(node_ids: list[str], wiring: dict[str, dict[str, str]]) -> list[str] | None:
-    """Kahn's algorithm. Returns ``None`` when the wiring contains a cycle.
+def _orderable(node_ids: list[str], dependencies: Mapping[str, Collection[str]]) -> list[str]:
+    """Kahn's algorithm: the nodes that can be ordered, in order.
 
-    Ties are broken by the order of ``node_ids`` so the result is deterministic.
+    A node on a cycle, or one that depends on such a node, is left out.
     """
-    remaining = {node_id: len(set(wiring.get(node_id, {}).values())) for node_id in node_ids}
+    position = {node_id: index for index, node_id in enumerate(node_ids)}
+    needs = {node_id: set(dependencies.get(node_id, ())) for node_id in node_ids}
     dependents: dict[str, list[str]] = {node_id: [] for node_id in node_ids}
-    for target, ports in wiring.items():
-        for source in set(ports.values()):
+    for target in node_ids:
+        for source in needs[target]:
             dependents[source].append(target)
 
+    remaining = {node_id: len(needs[node_id]) for node_id in node_ids}
     ready = deque(node_id for node_id in node_ids if remaining[node_id] == 0)
     order: list[str] = []
-    position = {node_id: index for index, node_id in enumerate(node_ids)}
     while ready:
         current = ready.popleft()
         order.append(current)
@@ -192,21 +209,139 @@ def topological_order(node_ids: list[str], wiring: dict[str, dict[str, str]]) ->
             remaining[dependent] -= 1
             if remaining[dependent] == 0:
                 ready.append(dependent)
+    return order
+
+
+def topological_order(
+    node_ids: list[str], dependencies: Mapping[str, Collection[str]]
+) -> list[str] | None:
+    """Every node after the nodes it depends on, or ``None`` when there is a cycle.
+
+    ``dependencies`` maps a node to the nodes it reads from. Ties are broken by
+    the position in ``node_ids``, so the same graph always gives the same order.
+    """
+    order = _orderable(node_ids, dependencies)
     return order if len(order) == len(node_ids) else None
+
+
+def _closed_path(start: str, members: set[str], successors: Mapping[str, list[str]]) -> list[str]:
+    """The shortest path inside ``members`` that leaves ``start`` and returns to it."""
+    previous: dict[str, str] = {}
+    queue = deque([start])
+    while queue:
+        current = queue.popleft()
+        for following in successors[current]:
+            if following == start:
+                path = [current]
+                while path[-1] != start:
+                    path.append(previous[path[-1]])
+                return path[::-1]
+            if following in members and following not in previous:
+                previous[following] = current
+                queue.append(following)
+    raise AssertionError("a strongly connected group always has a closed path")  # pragma: no cover
+
+
+def find_cycles(node_ids: list[str], edges: Iterable[tuple[str, str]]) -> list[list[str]]:
+    """One closed path for every group of nodes that can reach one another.
+
+    ``edges`` are ``(source, target)`` pairs between ``node_ids``. A path
+    ``[a, b, c]`` means ``a -> b -> c -> a``; it starts at the group's first
+    node in ``node_ids``. Self-connections are not looked at here. The groups
+    are the strongly connected components (Tarjan's algorithm, iterative so a
+    long chain cannot exhaust the call stack).
+    """
+    successors: dict[str, list[str]] = {node_id: [] for node_id in node_ids}
+    for source, target in edges:
+        if source != target and target not in successors[source]:
+            successors[source].append(target)
+
+    index: dict[str, int] = {}
+    low: dict[str, int] = {}
+    stack: list[str] = []
+    on_stack: set[str] = set()
+    groups: list[set[str]] = []
+
+    def visit(node_id: str) -> Iterator[str]:
+        index[node_id] = low[node_id] = len(index)
+        stack.append(node_id)
+        on_stack.add(node_id)
+        return iter(successors[node_id])
+
+    for root in node_ids:
+        if root in index:
+            continue
+        work = [(root, visit(root))]
+        while work:
+            current, pending = work[-1]
+            descended = False
+            for following in pending:
+                if following not in index:
+                    work.append((following, visit(following)))
+                    descended = True
+                    break
+                if following in on_stack:
+                    low[current] = min(low[current], index[following])
+            if descended:
+                continue
+            work.pop()
+            if work:
+                parent = work[-1][0]
+                low[parent] = min(low[parent], low[current])
+            if low[current] == index[current]:
+                group: set[str] = set()
+                while True:
+                    member = stack.pop()
+                    on_stack.discard(member)
+                    group.add(member)
+                    if member == current:
+                        break
+                if len(group) > 1:
+                    groups.append(group)
+
+    position = {node_id: place for place, node_id in enumerate(node_ids)}
+    starts = sorted(
+        ((min(group, key=position.__getitem__), group) for group in groups),
+        key=lambda item: position[item[0]],
+    )
+    return [_closed_path(start, group, successors) for start, group in starts]
+
+
+_MAX_CYCLE_NODES_IN_MESSAGE = 6
+
+
+def _cycle_issue(path: list[str]) -> GraphIssue:
+    shown = path[:_MAX_CYCLE_NODES_IN_MESSAGE]
+    tail = [path[0]] if len(shown) == len(path) else ["…", path[0]]
+    return GraphIssue(
+        CYCLE_CODE,
+        f"노드 연결이 순환합니다: {' → '.join([*shown, *tail])}. 이 중 연결 하나를 끊어 주세요.",
+        path[0],
+    )
 
 
 def analyze_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> GraphAnalysis:
     """Find every issue and infer as many node schemas as possible.
 
     A node is inferred only when all of its inputs were, so one problem is
-    reported once (at the node that has it) and not again downstream.
+    reported once (at the node that has it) and not again downstream. Nodes
+    on a cycle, and nodes that read from one, are not inferred.
     """
     issues, wiring = _structure_issues(graph)
     nodes = {node.id: node for node in graph.nodes}
-    order_ids = topological_order(list(nodes), wiring) if nodes else []
-    if order_ids is None:
-        issues.append(GraphIssue(CYCLE_CODE, "노드 연결이 순환합니다. 순환을 끊어 주세요."))
-        return GraphAnalysis(issues=issues, order=None, compiled={}, sources=[])
+    # Every connection between existing nodes counts, also one a port rule refused.
+    pairs = [
+        (edge.source, edge.target)
+        for edge in graph.edges
+        if edge.source in nodes and edge.target in nodes and edge.source != edge.target
+    ]
+    issues.extend(_cycle_issue(path) for path in find_cycles(list(nodes), pairs))
+    has_cycle = any(issue.code == CYCLE_CODE for issue in issues)
+
+    dependencies: dict[str, set[str]] = {}
+    for source, target in pairs:
+        dependencies.setdefault(target, set()).add(source)
+    order_ids = _orderable(list(nodes), dependencies)
 
     compiled: dict[str, CompiledNode] = {}
     sources: list[tuple[str, str]] = []
@@ -241,7 +376,12 @@ def analyze_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> Graph
             issues.append(GraphIssue(INVALID_CODE, exc.message, exc.node_id, exc.field))
             continue
         compiled[node_id] = CompiledNode(node=node, inputs=dict(wiring[node_id]), schema=schema)
-    return GraphAnalysis(issues=issues, order=order_ids, compiled=compiled, sources=sources)
+    return GraphAnalysis(
+        issues=issues,
+        order=None if has_cycle else order_ids,
+        compiled=compiled,
+        sources=sources,
+    )
 
 
 def compile_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> CompiledGraph:

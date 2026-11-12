@@ -39,6 +39,7 @@ const nameField = (page: Page) =>
 const canvas = (page: Page) => page.getByRole("region", { name: "파이프라인 캔버스" });
 const settings = (page: Page) => page.getByRole("region", { name: "노드 설정" });
 const nodeCards = (page: Page) => canvas(page).locator(".react-flow__node");
+const checks = (page: Page) => page.getByRole("table", { name: /노드별 검증 결과/ });
 
 test("a pipeline is built, saved, reopened and run", async ({ page }) => {
   await importDataset(page);
@@ -71,6 +72,15 @@ test("a pipeline is built, saved, reopened and run", async ({ page }) => {
   await expect(nodeCards(page)).toHaveCount(3);
   await expect(canvas(page).locator(".react-flow__edge")).toHaveCount(2);
   await expect(page.getByText("실행 가능")).toBeVisible();
+
+  // The check lists every node in execution order with the columns it produces.
+  const checkRows = checks(page).getByRole("row");
+  await expect(checkRows).toHaveCount(4);
+  await expect(checkRows.nth(1)).toContainText("데이터 원본");
+  await expect(checkRows.nth(2)).toContainText("행 필터");
+  await expect(checkRows.nth(3)).toContainText("결과 저장");
+  await expect(checkRows.nth(3)).toContainText("정상");
+  await expect(checkRows.nth(3)).toContainText("amount (정수)");
 
   // Save, then reload: the same nodes, edges and settings come back.
   await page.getByRole("button", { name: "저장", exact: true }).click();
@@ -114,6 +124,22 @@ test("problems are shown on the node and block running", async ({ page }) => {
   await expect(page.getByText(/문제 \d+개/).first()).toBeVisible();
   await expect(page.getByText("원본 데이터셋을 선택해 주세요.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: /실행/ })).toBeDisabled();
+
+  // Each problem is listed on the row of the node that has it.
+  await expect(checks(page).getByRole("row").filter({ hasText: "결과 저장" })).toContainText(
+    "입력이 연결되지 않았습니다.",
+  );
+  await expect(checks(page).getByRole("row").filter({ hasText: "데이터 원본" })).toContainText(
+    "원본 데이터셋을 선택해 주세요.",
+  );
+
+  // Connecting the output (still selected) moves its problem: it now waits
+  // for the source to be fixed.
+  await settings(page).getByLabel("입력 연결").selectOption({ index: 1 });
+  await settings(page).getByLabel("결과 데이터셋 이름").fill(`e2e-draft-${suffix}`);
+  await expect(checks(page).getByRole("row").filter({ hasText: "결과 저장" })).toContainText(
+    "앞 단계의 문제로 확인하지 못함",
+  );
 
   // An unfinished draft can still be saved and comes back after a reload.
   await page.getByRole("button", { name: "저장", exact: true }).click();

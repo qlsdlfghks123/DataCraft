@@ -72,8 +72,24 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     publishes nothing. Unfinished runs become `interrupted` at startup.
   - A saved graph may be an unfinished draft (nothing chosen yet, node
     positions for the editor). Completeness is a validation rule, not a
-    storage rule: `POST /pipelines/{id}/validate` lists every issue and the
-    output columns of each node it could type; a draft can never be run.
+    storage rule: `POST /pipelines/{id}/validate` lists every issue, the
+    execution order and the output columns of each node it could type; a
+    draft can never be run.
+  - Validation rules (`app/domain/graph.py`), all checked before any data is
+    read:
+    - Ports: every input port takes exactly one connection, a source has
+      none, the single output node feeds nothing and every other node feeds
+      at least one node (a result may fan out).
+    - Cycles are looked for in every connection of the document, also one a
+      port rule already refused, and reported as `PIPELINE_CYCLE` with the
+      path (`a → b → a`), once per group of nodes that reach one another.
+    - Parameters and types are checked node by node in execution order. A
+      problem is reported once, at the node that has it; nodes after it (and
+      nodes on or after a cycle) are left untyped rather than blamed.
+    - `tests/test_graph.py` states these rules as properties (Hypothesis,
+      derandomized): any cycle is rejected, the execution order satisfies
+      every connection, and every node of a valid graph produces exactly the
+      schema inferred for it.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.

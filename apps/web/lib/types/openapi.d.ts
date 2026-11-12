@@ -988,6 +988,8 @@ export interface components {
         };
         /** ValidationOut */
         ValidationOut: {
+            /** Execution Order */
+            execution_order: string[];
             /** Issues */
             issues: components["schemas"]["GraphIssueOut"][];
             /** Node Schemas */

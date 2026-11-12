@@ -114,6 +114,7 @@ def validate(
             node_id: [column_out(column) for column in columns]
             for node_id, columns in result.node_schemas.items()
         },
+        execution_order=result.execution_order,
     )
 
 

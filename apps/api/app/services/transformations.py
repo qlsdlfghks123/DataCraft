@@ -66,6 +66,8 @@ class ValidationResult:
     output_columns: list[ColumnSchema]
     #: Output schema of every node that could be typed (also for invalid graphs).
     node_schemas: dict[str, list[ColumnSchema]]
+    #: Node ids in the order they would run; empty while the graph has a cycle.
+    execution_order: list[str]
 
 
 # --- errors -----------------------------------------------------------------
@@ -259,6 +261,7 @@ def validate_graph(session: Session, graph: PipelineGraph) -> ValidationResult:
             node_id: list(compiled.schema.columns)
             for node_id, compiled in analysis.compiled.items()
         },
+        execution_order=list(analysis.order or []),
     )
 
 

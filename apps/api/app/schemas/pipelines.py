@@ -118,6 +118,9 @@ class ValidationOut(ApiModel):
     # Output columns of every node that could be typed, keyed by node id. The
     # editor uses the schema of a node's input to offer column choices.
     node_schemas: dict[str, list[SchemaColumnOut]]
+    # Node ids in the order they would run (each after the nodes it reads
+    # from). Empty while the graph has a cycle.
+    execution_order: list[str]
 
 
 class RunRequest(ApiModel):

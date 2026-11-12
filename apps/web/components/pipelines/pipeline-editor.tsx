@@ -12,7 +12,7 @@ import {
   useNodesState,
   type Connection,
 } from "@xyflow/react";
-import { ChevronLeft, CircleCheck, TriangleAlert } from "lucide-react";
+import { ChevronLeft, CircleCheck } from "lucide-react";
 
 import "@xyflow/react/dist/style.css";
 
@@ -36,8 +36,8 @@ import {
   SelectForm,
   SourceForm,
 } from "@/components/pipelines/node-forms";
+import { ValidationPanel } from "@/components/pipelines/validation-panel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -456,54 +456,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
         </section>
       </div>
 
-      <section aria-labelledby="validation-heading" className="flex flex-col gap-2">
-        <h2 id="validation-heading" className="flex items-center gap-2 text-sm font-semibold">
-          검증 결과
-          {validation.error ? (
-            <Badge variant="destructive">확인 실패</Badge>
-          ) : validation.isLoading || validation.data === null ? (
-            <Badge variant="outline">확인 중</Badge>
-          ) : valid ? (
-            <Badge variant="secondary">실행 가능</Badge>
-          ) : (
-            <Badge variant="destructive">문제 {issues.length}개</Badge>
-          )}
-        </h2>
-        {validation.error ? (
-          <ErrorNotice
-            title="검증하지 못했습니다"
-            error={validation.error}
-            onRetry={validation.reload}
-          />
-        ) : issues.length > 0 ? (
-          <ul className="flex flex-col gap-1 text-sm">
-            {issues.map((issue, index) => (
-              <li key={index} className="flex items-start gap-2">
-                <TriangleAlert
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-destructive"
-                />
-                {issue.node_id ? (
-                  <button
-                    type="button"
-                    className="rounded-sm text-left underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                    onClick={() => selectNode(issue.node_id as string)}
-                  >
-                    <span className="font-medium">{issue.node_id}</span>: {issue.message}
-                  </button>
-                ) : (
-                  <span>{issue.message}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : valid && validation.data ? (
-          <p className="text-sm text-muted-foreground">
-            결과 열 {validation.data.output_columns.length}개:{" "}
-            {validation.data.output_columns.map((column) => column.name).join(", ")}
-          </p>
-        ) : null}
-      </section>
+      <ValidationPanel graph={graph} validation={validation} onSelectNode={selectNode} />
 
       {runState.kind === "failed" ? (
         <ErrorNotice title="파이프라인을 실행하지 못했습니다" error={runState.error} />
