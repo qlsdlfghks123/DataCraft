@@ -402,5 +402,6 @@ def test_limits_endpoint_reports_enforced_values(tmp_path: Path) -> None:
         "sql_max_rows": 1000,
         "sql_timeout_seconds": 15.0,
         "sql_memory_limit_mb": 512,
+        "sql_max_concurrent": 2,
     }
     assert str(tmp_path) not in str(body)

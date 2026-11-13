@@ -130,13 +130,32 @@ class QueryRegistry:
             interrupt()
         return True
 
+    def is_running(self, query_id: str) -> bool:
+        with self._lock:
+            return query_id in self._running
+
     def was_cancelled(self, query_id: str) -> bool:
         with self._lock:
             return query_id in self._cancelled
 
 
-def load_catalog(session: Session) -> dict[str, QueryTable]:
-    """Every active dataset with its latest published version, by dataset name."""
+@dataclass(frozen=True)
+class TableColumn:
+    name: str
+    type: LogicalType
+
+
+@dataclass(frozen=True)
+class TableListing:
+    """What the dataset browser shows for one table. Never the physical name."""
+
+    table: QueryTable
+    row_count: int
+    columns: tuple[TableColumn, ...]
+
+
+def _latest_versions(session: Session) -> list[tuple[Dataset, DatasetVersion]]:
+    """Every active dataset with its latest published version, ordered by name."""
     latest = (
         select(
             DatasetVersion.dataset_id,
@@ -157,19 +176,41 @@ def load_catalog(session: Session) -> dict[str, QueryTable]:
         .where(Dataset.archived_at.is_(None))
         .order_by(Dataset.name)
     ).all()
+    return [(dataset, version) for dataset, version in rows]
+
+
+def _query_table(dataset: Dataset, version: DatasetVersion) -> QueryTable:
+    return QueryTable(
+        name=dataset.name,
+        physical_table=version.physical_table,
+        columns=tuple(column["name"] for column in (version.schema_json or {}).get("columns", [])),
+        dataset_id=dataset.id,
+        version_id=version.id,
+        version_number=version.version_number,
+    )
+
+
+def load_catalog(session: Session) -> dict[str, QueryTable]:
+    """The tables a query may read, by dataset name."""
     return {
-        dataset.name: QueryTable(
-            name=dataset.name,
-            physical_table=version.physical_table,
-            columns=tuple(
-                column["name"] for column in (version.schema_json or {}).get("columns", [])
-            ),
-            dataset_id=dataset.id,
-            version_id=version.id,
-            version_number=version.version_number,
-        )
-        for dataset, version in rows
+        dataset.name: _query_table(dataset, version)
+        for dataset, version in _latest_versions(session)
     }
+
+
+def list_tables(session: Session) -> list[TableListing]:
+    """The same tables as ``load_catalog`` with what a person needs to write a query."""
+    return [
+        TableListing(
+            table=_query_table(dataset, version),
+            row_count=version.row_count,
+            columns=tuple(
+                TableColumn(name=column["name"], type=column["type"])
+                for column in (version.schema_json or {}).get("columns", [])
+            ),
+        )
+        for dataset, version in _latest_versions(session)
+    ]
 
 
 def _row_limit(settings: Settings, requested: int | None) -> int:
@@ -185,14 +226,36 @@ def _denied(denied: QueryDenied) -> AppError:
     )
 
 
+@dataclass(frozen=True)
+class QueryCheck:
+    """The gate's decision on a query: exactly one of ``approved`` and ``denied``."""
+
+    approved: ApprovedQuery | None
+    denied: QueryDenied | None
+    row_limit: int
+
+
+def inspect_query(
+    session: Session, settings: Settings, sql: str, *, max_rows: int | None = None
+) -> QueryCheck:
+    """Decide whether ``sql`` may run, without running it. A refusal is a result."""
+    row_limit = _row_limit(settings, max_rows)
+    try:
+        approved = approve(sql, load_catalog(session), max_rows=row_limit)
+    except QueryDenied as denied:
+        return QueryCheck(approved=None, denied=denied, row_limit=row_limit)
+    return QueryCheck(approved=approved, denied=None, row_limit=row_limit)
+
+
 def check_query(
     session: Session, settings: Settings, sql: str, *, max_rows: int | None = None
 ) -> ApprovedQuery:
-    """Decide whether ``sql`` may run, without running it."""
-    try:
-        return approve(sql, load_catalog(session), max_rows=_row_limit(settings, max_rows))
-    except QueryDenied as denied:
-        raise _denied(denied) from denied
+    """The query to execute for ``sql``. Raises ``AppError`` when it is refused."""
+    check = inspect_query(session, settings, sql, max_rows=max_rows)
+    if check.approved is None:
+        assert check.denied is not None  # noqa: S101 - one of the two is always set
+        raise _denied(check.denied) from check.denied
+    return check.approved
 
 
 def _logical_type(duckdb_type: str) -> LogicalType:

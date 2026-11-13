@@ -11,6 +11,7 @@
 - **ADR-007 / No operational Redis dependency:** MVP는 SQLite 기반 작업 이력과 로컬 단일 프로세스 실행기를 사용한다. 작업이 장시간 이어질 때 안전한 취소·재시작 정책을 구현하고 재시작 시 `running` 작업을 `interrupted`로 처리한다.
 - **ADR-008 / Pipeline runs:** 파이프라인 실행은 API 프로세스 안의 단일 백그라운드 실행기가 순서대로 처리한다. 실행 요청은 즉시 응답하고 진행 상태·취소·수동 재시도를 제공하며, 자동 재시도는 하지 않는다. 상세: `docs/decisions/ADR-008-pipeline-run-execution.md`.
 - **ADR-009 / SQL sandbox:** 사용자가 쓴 SQL 텍스트는 실행하지 않는다. 검증한 AST에서 다시 생성한 SQL만 읽기 전용 트랜잭션에서 실행하고, 테이블은 데이터셋 이름으로 쓰면 서버가 물리 테이블로 바꿔 넣는다. 상세: `docs/decisions/ADR-009-sql-sandbox.md`.
+- **ADR-010 / SQL Studio API:** 쿼리는 요청 안에서 동기로 실행하고, 클라이언트가 만든 `query_id`로 다른 요청이 취소한다. 검사 엔드포인트는 거부를 정상 응답으로 돌려준다. `saved_query`·`query_history` 테이블은 보류. 상세: `docs/decisions/ADR-010-sql-studio-api.md`.
 
 ## 2. 시스템 구조
 
@@ -118,8 +119,8 @@ datacraft-studio/
 | `pipeline_revision` | `id`, `pipeline_id`, `revision_number`, `graph_json`, `created_at` | 그래프 스냅샷 |
 | `pipeline_run` | `id`, `revision_id`, `status`, `inputs_json`, `output_version_id`, `error_code`, `started_at`, `ended_at` | 실행 이력 |
 | `job` | `id`, `kind`, `status`, `progress`, `error_code`, `created_at`, `updated_at` | 비동기 상태 |
-| `saved_query` | `id`, `name`, `sql_text`, `dataset_version_ids_json`, `created_at` | 저장 SQL |
-| `query_history` | `id`, `query_hash`, `duration_ms`, `row_count`, `status`, `created_at` | 민감 값 제외 실행 이력 |
+| `saved_query` | `id`, `name`, `sql_text`, `dataset_version_ids_json`, `created_at` | 저장 SQL (보류, ADR-010) |
+| `query_history` | `id`, `query_hash`, `duration_ms`, `row_count`, `status`, `created_at` | 민감 값 제외 실행 이력 (보류, ADR-010) |
 | `chart` | `id`, `name`, `dataset_version_id`, `chart_type`, `config_json`, `created_at` | 차트 설정 |
 | `dashboard` | `id`, `name`, `layout_json`, `created_at`, `updated_at` | 대시보드 |
 | `quality_report` | `id`, `dataset_version_id`, `rules_json`, `results_json`, `created_at` | 품질 결과 |
@@ -159,8 +160,10 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` | `/pipeline-runs/{id}` | 상태/진행/출력/오류 |
 | `POST` | `/pipeline-runs/{id}/cancel` | 대기·실행 중인 실행 취소 |
 | `POST` | `/pipeline-runs/{id}/retry` | 실패·중단·취소된 실행을 같은 리비전으로 다시 실행 |
-| `POST` | `/sql/validate` | AST/테이블/function 검사 |
-| `POST` | `/sql/query` | 제한된 결과 실행 |
+| `GET` | `/sql/tables` | 쿼리할 수 있는 데이터셋 이름과 열(최신 게시 버전) |
+| `POST` | `/sql/validate` | AST/테이블/function 검사(실행 없음, 거부도 200으로 응답) |
+| `POST` | `/sql/query` | 제한된 결과 실행(요청 안에서 동기 실행, `query_id` 포함) |
+| `POST` | `/sql/queries/{query_id}/cancel` | 실행 중인 쿼리 취소 |
 | `POST` | `/charts` / `GET /charts/{id}` | 차트 저장/조회 |
 | `POST` | `/dashboards` / `GET /dashboards/{id}` | 대시보드 저장/조회 |
 | `POST` | `/quality-reports` | 규칙 기반 점검 |

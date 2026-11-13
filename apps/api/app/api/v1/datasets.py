@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import SettingsDep
 from app.db.analytics_store import AnalyticsStore
 from app.db.sqlite import SessionDep
-from app.schemas.common import ErrorResponse
+from app.schemas.common import UUID_PATTERN, ErrorResponse
 from app.schemas.datasets import (
     DatasetDetailOut,
     DatasetListOut,
@@ -28,8 +28,6 @@ from app.services.imports import ensure_disk_space, run_import
 from app.services.upload_stream import receive_upload
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
-
-UUID_PATTERN = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
 
 def get_analytics_store(request: Request) -> AnalyticsStore:

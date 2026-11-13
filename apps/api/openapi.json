@@ -1254,6 +1254,10 @@
             "title": "Sql Default Rows",
             "type": "integer"
           },
+          "sql_max_concurrent": {
+            "title": "Sql Max Concurrent",
+            "type": "integer"
+          },
           "sql_max_rows": {
             "title": "Sql Max Rows",
             "type": "integer"
@@ -1282,7 +1286,8 @@
           "sql_default_rows",
           "sql_max_rows",
           "sql_timeout_seconds",
-          "sql_memory_limit_mb"
+          "sql_memory_limit_mb",
+          "sql_max_concurrent"
         ],
         "title": "LimitsOut",
         "type": "object"
@@ -2304,6 +2309,332 @@
           }
         },
         "title": "SourceParams",
+        "type": "object"
+      },
+      "SqlCancelOut": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "boolean"
+          },
+          "query_id": {
+            "title": "Query Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_id",
+          "cancelled"
+        ],
+        "title": "SqlCancelOut",
+        "type": "object"
+      },
+      "SqlColumnOut": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "integer",
+              "float",
+              "boolean",
+              "string",
+              "date",
+              "datetime",
+              "time"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "SqlColumnOut",
+        "type": "object"
+      },
+      "SqlQueryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "max_rows": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Rows"
+          },
+          "query_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Query Id",
+            "type": "string"
+          },
+          "sql": {
+            "maxLength": 20000,
+            "title": "Sql",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sql",
+          "query_id"
+        ],
+        "title": "SqlQueryRequest",
+        "type": "object"
+      },
+      "SqlResultOut": {
+        "additionalProperties": false,
+        "description": "Rows of a finished query. Cells are JSON scalars in column order.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/SqlColumnOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "query_id": {
+            "title": "Query Id",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "row_limit": {
+            "title": "Row Limit",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/SqlTableRefOut"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "query_id",
+          "columns",
+          "rows",
+          "row_count",
+          "truncated",
+          "row_limit",
+          "duration_ms",
+          "tables"
+        ],
+        "title": "SqlResultOut",
+        "type": "object"
+      },
+      "SqlTableOut": {
+        "additionalProperties": false,
+        "description": "A dataset a query may read, under the name to write in ``FROM``.",
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/SqlColumnOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "dataset_id",
+          "version_id",
+          "version_number",
+          "row_count",
+          "columns"
+        ],
+        "title": "SqlTableOut",
+        "type": "object"
+      },
+      "SqlTableRefOut": {
+        "additionalProperties": false,
+        "description": "A dataset version a query read (or would read).",
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "dataset_id",
+          "version_id",
+          "version_number"
+        ],
+        "title": "SqlTableRefOut",
+        "type": "object"
+      },
+      "SqlTablesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/SqlTableOut"
+            },
+            "title": "Tables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tables"
+        ],
+        "title": "SqlTablesOut",
+        "type": "object"
+      },
+      "SqlValidateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "max_rows": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Rows"
+          },
+          "sql": {
+            "maxLength": 20000,
+            "title": "Sql",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sql"
+        ],
+        "title": "SqlValidateRequest",
+        "type": "object"
+      },
+      "SqlValidationOut": {
+        "additionalProperties": false,
+        "description": "Whether the query may run. Nothing is executed to decide this.",
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EMPTY",
+                  "TOO_LONG",
+                  "PARSE_ERROR",
+                  "MULTIPLE_STATEMENTS",
+                  "NOT_SELECT",
+                  "UNSUPPORTED_SYNTAX",
+                  "FUNCTION_NOT_ALLOWED",
+                  "TABLE_NOT_ALLOWED",
+                  "UNKNOWN_TABLE",
+                  "IDENTIFIER_NOT_ALLOWED",
+                  "TOO_COMPLEX"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "row_limit": {
+            "title": "Row Limit",
+            "type": "integer"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/SqlTableRefOut"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "reason",
+          "message",
+          "tables",
+          "row_limit"
+        ],
+        "title": "SqlValidationOut",
         "type": "object"
       },
       "ValidateRequest": {
@@ -3801,6 +4132,258 @@
         "summary": "Get Limits",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/api/v1/sql/queries/{query_id}/cancel": {
+      "post": {
+        "description": "Stop the running query with this id. Harmless when it is not running.",
+        "operationId": "cancel_api_v1_sql_queries__query_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "query_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Query Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlCancelOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Cancel",
+        "tags": [
+          "sql"
+        ]
+      }
+    },
+    "/api/v1/sql/query": {
+      "post": {
+        "description": "Run one read-only SELECT and return at most the row limit.\n\nRefusals are ``QUERY_DENIED`` (422, reason code in ``details``); a query\nthat fails is ``QUERY_FAILED`` (400); the time, memory and concurrency\nlimits are ``RESOURCE_LIMIT`` (408 / 413 / 429); a query stopped through\nthe cancel endpoint is ``CANCELLED`` (409).",
+        "operationId": "run_api_v1_sql_query_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlResultOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Run",
+        "tags": [
+          "sql"
+        ]
+      }
+    },
+    "/api/v1/sql/tables": {
+      "get": {
+        "description": "Datasets a query may read, by the name to write in ``FROM``, with their columns.\n\nA name always means the latest published version of that dataset.",
+        "operationId": "list_tables_api_v1_sql_tables_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlTablesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List Tables",
+        "tags": [
+          "sql"
+        ]
+      }
+    },
+    "/api/v1/sql/validate": {
+      "post": {
+        "description": "Decide whether a query may run, without running it.\n\nA refused query is a normal answer here (``valid: false`` with the reason),\nnot an error.",
+        "operationId": "validate_api_v1_sql_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlValidationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Validate",
+        "tags": [
+          "sql"
         ]
       }
     }

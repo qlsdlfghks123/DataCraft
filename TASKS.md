@@ -99,7 +99,7 @@
   - 수용 기준: 악성 SQL 회귀 케이스 모두 거부; 안전 SELECT, CTE, 집계만 성공.
   - 테스트: malicious corpus, parser bypass cases, SQL query cap/timeout tests.
 
-- [ ] **T16 — SQL Studio UI와 실행 제한**
+- [x] **T16 — SQL Studio UI와 실행 제한**
   - 쿼리 에디터, 데이터셋 브라우저, 검사/실행 API, 제한된 표 결과, 오류 설명.
   - 수용 기준: 사용자 SELECT 실행, 결과 제한/취소/타임아웃을 확인.
   - 테스트: integration + Playwright.

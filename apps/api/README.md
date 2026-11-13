@@ -128,8 +128,8 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
       schema inferred for it.
 - SQL Studio never executes the text a user types
   (`app/services/sql_guard.py`, `docs/decisions/ADR-009-sql-sandbox.md`).
-  The HTTP endpoints and the screen arrive with T16; until then this is
-  reachable from tests only.
+  The endpoints are described below (`app/api/v1/sql.py`,
+  `docs/decisions/ADR-010-sql-studio-api.md`).
   - `approve` parses the query with sqlglot, checks the whole tree against
     allowlists (node types, the arguments each type may carry, a closed list
     of functions and cast types), binds every table, and returns SQL
@@ -156,6 +156,16 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   - Query text and values are never logged - only row counts and timing.
   - `tests/sql_corpus.py` lists the SQL that must be refused. Add a case there
     whenever the allowlists change.
+  - Endpoints: `GET /sql/tables` lists the dataset names a query may use
+    with their columns (always the latest published version; never a
+    physical name). `POST /sql/validate` answers 200 with `valid`, the
+    reason code and the row limit, and runs nothing. `POST /sql/query` runs
+    the query inside the request and returns the rows (`truncated` says the
+    result was cut at `row_limit`). The request carries a `query_id` (a UUID
+    chosen by the client); `POST /sql/queries/{query_id}/cancel` stops that
+    query from a second request, and the first one ends with `CANCELLED`.
+    `sql` is limited to 20,000 characters by the request model.
+  - There is no saved-query or query-history table (ADR-010).
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
@@ -189,7 +199,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `EMPTY_FILE` | 400 | No bytes, no columns or no data rows |
 | `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429) |
 | `DUPLICATE_DATA` | 409 | The same data is already stored (`details` names the dataset) |
-| `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, or the run cannot be retried |
+| `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, the run cannot be retried, or a query with the same id is still running |
 | `NOT_FOUND` | 404 | Unknown, unpublished or archived item |
 | `METHOD_NOT_ALLOWED` | 405 | Wrong HTTP method |
 | `FORBIDDEN_ORIGIN` | 403 | Rejected by the Host / Origin / CSRF guard |

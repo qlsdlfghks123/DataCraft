@@ -28,6 +28,7 @@ class LimitsOut(ApiModel):
     sql_max_rows: int
     sql_timeout_seconds: float
     sql_memory_limit_mb: int
+    sql_max_concurrent: int
 
 
 @router.get("/limits", response_model=LimitsOut)
@@ -48,4 +49,5 @@ def get_limits(settings: SettingsDep) -> LimitsOut:
         sql_max_rows=settings.sql_max_rows,
         sql_timeout_seconds=settings.sql_timeout_seconds,
         sql_memory_limit_mb=settings.sql_memory_limit_mb,
+        sql_max_concurrent=settings.sql_max_concurrent,
     )

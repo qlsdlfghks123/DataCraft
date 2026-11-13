@@ -6,11 +6,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 
-from app.api.v1.datasets import UUID_PATTERN
 from app.core.config import SettingsDep
 from app.db.models import PipelineRevision
 from app.db.sqlite import SessionDep
-from app.schemas.common import ErrorResponse
+from app.schemas.common import UUID_PATTERN, ErrorResponse
 from app.schemas.pipelines import (
     PipelineCreate,
     PipelineListOut,

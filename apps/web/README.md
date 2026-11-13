@@ -40,6 +40,14 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
   failed, was interrupted or was cancelled.
   The editor is wider than the page column: `main` in `app/layout.tsx` is a
   CSS size container and the editor sizes itself from it.
+- SQL Studio (`components/sql/`) is a dataset browser, a plain `<textarea>`
+  editor and a result grid. The browser decides nothing: the text goes to
+  the server, which refuses or runs it and enforces every limit. Dataset
+  and column buttons insert names with the quoting they need
+  (`lib/sql/model.ts`). Ctrl+Enter runs; "검사만 하기" asks the server
+  without running; "실행 취소" calls the cancel endpoint with the id the
+  screen generated for that run. A refusal shows the server's message and
+  reason code; a result that was cut off says so and names the limit.
 - End-to-end tests live in `tests/e2e` (Playwright) and run against a
   disposable stack: `powershell -File scripts/e2e.ps1` from the repo root.
 - Data values are always rendered as React text nodes. Never use

@@ -8,12 +8,11 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Path, Query
 from sqlalchemy import func, select
 
-from app.api.v1.datasets import UUID_PATTERN
 from app.core.config import SettingsDep
 from app.core.errors import AppError, ErrorCode
 from app.db.models import Job
 from app.db.sqlite import SessionDep
-from app.schemas.common import ApiModel, ErrorResponse
+from app.schemas.common import UUID_PATTERN, ApiModel, ErrorResponse
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 

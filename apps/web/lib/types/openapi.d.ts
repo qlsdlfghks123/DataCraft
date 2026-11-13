@@ -345,6 +345,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sql/queries/{query_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description Stop the running query with this id. Harmless when it is not running.
+         */
+        post: operations["cancel_api_v1_sql_queries__query_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sql/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run
+         * @description Run one read-only SELECT and return at most the row limit.
+         *
+         *     Refusals are ``QUERY_DENIED`` (422, reason code in ``details``); a query
+         *     that fails is ``QUERY_FAILED`` (400); the time, memory and concurrency
+         *     limits are ``RESOURCE_LIMIT`` (408 / 413 / 429); a query stopped through
+         *     the cancel endpoint is ``CANCELLED`` (409).
+         */
+        post: operations["run_api_v1_sql_query_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sql/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tables
+         * @description Datasets a query may read, by the name to write in ``FROM``, with their columns.
+         *
+         *     A name always means the latest published version of that dataset.
+         */
+        get: operations["list_tables_api_v1_sql_tables_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sql/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate
+         * @description Decide whether a query may run, without running it.
+         *
+         *     A refused query is a normal answer here (``valid: false`` with the reason),
+         *     not an error.
+         */
+        post: operations["validate_api_v1_sql_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -817,6 +907,8 @@ export interface components {
             preview_max_rows: number;
             /** Sql Default Rows */
             sql_default_rows: number;
+            /** Sql Max Concurrent */
+            sql_max_concurrent: number;
             /** Sql Max Rows */
             sql_max_rows: number;
             /** Sql Memory Limit Mb */
@@ -1181,6 +1273,114 @@ export interface components {
         SourceParams: {
             /** Dataset Version Id */
             dataset_version_id?: string | null;
+        };
+        /** SqlCancelOut */
+        SqlCancelOut: {
+            /** Cancelled */
+            cancelled: boolean;
+            /** Query Id */
+            query_id: string;
+        };
+        /** SqlColumnOut */
+        SqlColumnOut: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
+        };
+        /** SqlQueryRequest */
+        SqlQueryRequest: {
+            /** Max Rows */
+            max_rows?: number | null;
+            /** Query Id */
+            query_id: string;
+            /** Sql */
+            sql: string;
+        };
+        /**
+         * SqlResultOut
+         * @description Rows of a finished query. Cells are JSON scalars in column order.
+         */
+        SqlResultOut: {
+            /** Columns */
+            columns: components["schemas"]["SqlColumnOut"][];
+            /** Duration Ms */
+            duration_ms: number;
+            /** Query Id */
+            query_id: string;
+            /** Row Count */
+            row_count: number;
+            /** Row Limit */
+            row_limit: number;
+            /** Rows */
+            rows: unknown[][];
+            /** Tables */
+            tables: components["schemas"]["SqlTableRefOut"][];
+            /** Truncated */
+            truncated: boolean;
+        };
+        /**
+         * SqlTableOut
+         * @description A dataset a query may read, under the name to write in ``FROM``.
+         */
+        SqlTableOut: {
+            /** Columns */
+            columns: components["schemas"]["SqlColumnOut"][];
+            /** Dataset Id */
+            dataset_id: string;
+            /** Name */
+            name: string;
+            /** Row Count */
+            row_count: number;
+            /** Version Id */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /**
+         * SqlTableRefOut
+         * @description A dataset version a query read (or would read).
+         */
+        SqlTableRefOut: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Name */
+            name: string;
+            /** Version Id */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /** SqlTablesOut */
+        SqlTablesOut: {
+            /** Tables */
+            tables: components["schemas"]["SqlTableOut"][];
+        };
+        /** SqlValidateRequest */
+        SqlValidateRequest: {
+            /** Max Rows */
+            max_rows?: number | null;
+            /** Sql */
+            sql: string;
+        };
+        /**
+         * SqlValidationOut
+         * @description Whether the query may run. Nothing is executed to decide this.
+         */
+        SqlValidationOut: {
+            /** Message */
+            message: string | null;
+            /** Reason */
+            reason: ("EMPTY" | "TOO_LONG" | "PARSE_ERROR" | "MULTIPLE_STATEMENTS" | "NOT_SELECT" | "UNSUPPORTED_SYNTAX" | "FUNCTION_NOT_ALLOWED" | "TABLE_NOT_ALLOWED" | "UNKNOWN_TABLE" | "IDENTIFIER_NOT_ALLOWED" | "TOO_COMPLEX") | null;
+            /** Row Limit */
+            row_limit: number;
+            /** Tables */
+            tables: components["schemas"]["SqlTableRefOut"][];
+            /** Valid */
+            valid: boolean;
         };
         /**
          * ValidateRequest
@@ -2179,6 +2379,213 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LimitsOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_api_v1_sql_queries__query_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                query_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SqlCancelOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_api_v1_sql_query_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SqlQueryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SqlResultOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_tables_api_v1_sql_tables_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SqlTablesOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    validate_api_v1_sql_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SqlValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SqlValidationOut"];
                 };
             };
             /** @description Unprocessable Content */

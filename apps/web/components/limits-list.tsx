@@ -40,6 +40,7 @@ export function LimitsList() {
       `기본 ${formatNumber(data.sql_default_rows)}행, 최대 ${formatNumber(data.sql_max_rows)}행`,
     ],
     ["SQL 최대 실행 시간", `${formatNumber(data.sql_timeout_seconds)}초`],
+    ["동시에 실행할 수 있는 SQL 쿼리 수", `${formatNumber(data.sql_max_concurrent)}개`],
     ["분석 엔진 메모리 한도", `${formatNumber(data.sql_memory_limit_mb)} MiB`],
   ] as const;
 

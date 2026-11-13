@@ -40,8 +40,9 @@ export function PreviewTable({
               <span className="sr-only">행 번호</span>
               <span aria-hidden="true">#</span>
             </TableHead>
-            {columns.map((column) => (
-              <TableHead key={column.name} scope="col" className="align-bottom">
+            {columns.map((column, columnIndex) => (
+              // A query result may repeat a column name, so the position is the key.
+              <TableHead key={columnIndex} scope="col" className="align-bottom">
                 <span className="block font-medium text-foreground">
                   {column.name}
                 </span>
@@ -58,11 +59,11 @@ export function PreviewTable({
               <TableCell className="text-right text-muted-foreground tabular-nums">
                 {offset + rowIndex + 1}
               </TableCell>
-              {columns.map((column, columnIndex) => {
+              {columns.map((_column, columnIndex) => {
                 const cell = describeCell(row[columnIndex] ?? null);
                 return (
                   <TableCell
-                    key={column.name}
+                    key={columnIndex}
                     title={cell.kind === "value" ? cell.text : undefined}
                     className={cn(
                       "max-w-80 truncate",

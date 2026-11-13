@@ -45,6 +45,14 @@ export type GraphIssue = Schemas["GraphIssueOut"];
 export type SchemaColumn = Schemas["SchemaColumnOut"];
 export type GraphValidation = Schemas["ValidationOut"];
 
+export type SqlTable = Schemas["SqlTableOut"];
+export type SqlTables = Schemas["SqlTablesOut"];
+export type SqlTableRef = Schemas["SqlTableRefOut"];
+export type SqlValidation = Schemas["SqlValidationOut"];
+export type SqlDenyReason = NonNullable<SqlValidation["reason"]>;
+export type SqlResult = Schemas["SqlResultOut"];
+export type SqlCancel = Schemas["SqlCancelOut"];
+
 /** A preview cell: the API sends JSON scalars only. */
 export type Cell = string | number | boolean | null;
 export type CsvEncoding = "utf-8" | "cp949";
