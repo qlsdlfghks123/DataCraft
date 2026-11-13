@@ -27,7 +27,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <main
           id="main-content"
           tabIndex={-1}
-          className="flex-1 overflow-y-auto outline-none"
+          // A size container: a screen that needs more than the page column
+          // (the pipeline editor) sizes itself from this element's width.
+          className="@container flex-1 overflow-y-auto outline-none"
         >
           <div className="mx-auto flex max-w-6xl flex-col gap-6 px-8 py-8">
             {children}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import time
 from typing import Any
 
 import polars as pl
@@ -47,6 +48,10 @@ RUN_KEYS = {
     "revision_id",
     "revision_number",
     "status",
+    "progress",
+    "cancel_requested",
+    "retry_of",
+    "warnings",
     "inputs",
     "output_dataset_id",
     "output_version_id",
@@ -119,8 +124,31 @@ def create_pipeline(
     return body
 
 
-def run(client: TestClient, pipeline_id: str, **body: Any) -> Response:
+FINAL_STATUSES = {"succeeded", "failed", "interrupted", "cancelled"}
+
+
+def start(client: TestClient, pipeline_id: str, **body: Any) -> Response:
+    """Ask for a run. Answers at once: 202 with the queued run, or a refusal."""
     return client.post(f"/api/v1/pipelines/{pipeline_id}/run", json=body or None)
+
+
+def wait_for_run(client: TestClient, run_id: str, timeout: float = 60.0) -> dict[str, Any]:
+    """Poll a run, as the editor does, until it has finished."""
+    deadline = time.monotonic() + timeout
+    while True:
+        body: dict[str, Any] = client.get(f"/api/v1/pipeline-runs/{run_id}").json()
+        if body["status"] in FINAL_STATUSES:
+            return body
+        if time.monotonic() > deadline:
+            raise AssertionError(f"run did not finish: {body['status']}")
+        time.sleep(0.01)
+
+
+def run(client: TestClient, pipeline_id: str, **body: Any) -> dict[str, Any]:
+    """Start a run and wait for its outcome."""
+    response = start(client, pipeline_id, **body)
+    assert response.status_code == 202, response.text
+    return wait_for_run(client, response.json()["id"])
 
 
 def preview(client: TestClient, dataset_id: str, version_id: str) -> list[list[Any]]:
@@ -260,10 +288,12 @@ def test_run_publishes_an_immutable_result_and_leaves_the_source_untouched(
     source_rows_before = preview(client, source_dataset, source_version)
     pipeline = create_pipeline(client, cleaning_graph(source_version))
 
-    response = run(client, pipeline["id"])
+    queued = start(client, pipeline["id"])
+    assert queued.status_code == 202, queued.text
+    assert set(queued.json()) == RUN_KEYS
+    assert queued.json()["status"] in {"queued", "running", "succeeded"}
 
-    assert response.status_code == 201, response.text
-    result = response.json()
+    result = wait_for_run(client, queued.json()["id"])
     assert set(result) == RUN_KEYS
     assert (result["status"], result["row_count"], result["reused_existing_version"]) == (
         "succeeded",
@@ -272,6 +302,13 @@ def test_run_publishes_an_immutable_result_and_leaves_the_source_untouched(
     )
     assert result["error_code"] is None
     assert result["ended_at"] is not None
+    assert result["progress"] == {
+        "stage": "storing",
+        "completed_steps": 3,
+        "total_steps": 3,
+        "percent": 100,
+    }
+    assert (result["warnings"], result["retry_of"], result["cancel_requested"]) == ([], None, False)
 
     # The result is a normal published dataset version.
     rows = preview(client, result["output_dataset_id"], result["output_version_id"])
@@ -298,7 +335,7 @@ def test_run_records_provenance(client: TestClient, app: FastAPI) -> None:
     source = import_sales(client)
     pipeline = create_pipeline(client, cleaning_graph(source["version"]["id"]))
 
-    result = run(client, pipeline["id"]).json()
+    result = run(client, pipeline["id"])
 
     assert result["pipeline_id"] == pipeline["id"]
     assert result["revision_id"] == pipeline["current_revision"]["id"]
@@ -329,9 +366,9 @@ def test_same_inputs_and_settings_give_an_equal_result(client: TestClient, app: 
     source = import_sales(client)
     pipeline = create_pipeline(client, cleaning_graph(source["version"]["id"]))
 
-    first = run(client, pipeline["id"]).json()
-    second = run(client, pipeline["id"]).json()
-    third = run(client, pipeline["id"]).json()
+    first = run(client, pipeline["id"])
+    second = run(client, pipeline["id"])
+    third = run(client, pipeline["id"])
 
     # Equal result: the existing version is reused instead of storing a copy.
     assert second["status"] == third["status"] == "succeeded"
@@ -347,13 +384,13 @@ def test_changed_pipeline_publishes_the_next_version(client: TestClient) -> None
     source = import_sales(client)
     version_id = source["version"]["id"]
     pipeline = create_pipeline(client, cleaning_graph(version_id))
-    first = run(client, pipeline["id"]).json()
+    first = run(client, pipeline["id"])
 
     client.put(
         f"/api/v1/pipelines/{pipeline['id']}",
         json={"graph": cleaning_graph(version_id, min_amount=500)},
     )
-    second = run(client, pipeline["id"]).json()
+    second = run(client, pipeline["id"])
 
     assert second["revision_number"] == 2
     assert second["output_dataset_id"] == first["output_dataset_id"]
@@ -383,10 +420,10 @@ def test_an_older_revision_can_be_run_again(client: TestClient) -> None:
         json={"graph": cleaning_graph(version_id, output="a", min_amount=500)},
     )
 
-    old = run(client, pipeline["id"], revision_id=first_revision).json()
+    old = run(client, pipeline["id"], revision_id=first_revision)
 
     assert (old["status"], old["revision_number"], old["row_count"]) == ("succeeded", 1, 3)
-    assert run(client, pipeline["id"], revision_id=new_id()).status_code == 404
+    assert start(client, pipeline["id"], revision_id=new_id()).status_code == 404
 
 
 def test_null_policy_setting_changes_the_result(client: TestClient) -> None:
@@ -417,7 +454,7 @@ def test_null_policy_setting_changes_the_result(client: TestClient) -> None:
             "settings": {"on_null_comparison": policy},
         }
         pipeline = create_pipeline(client, graph, name=f"p-{policy}")
-        result = run(client, pipeline["id"]).json()
+        result = run(client, pipeline["id"])
         return preview(client, result["output_dataset_id"], result["output_version_id"])
 
     assert run_with("exclude") == [[1], [2], [2]]
@@ -428,7 +465,7 @@ def test_result_with_no_rows_is_a_valid_dataset(client: TestClient) -> None:
     source = import_sales(client)
     pipeline = create_pipeline(client, cleaning_graph(source["version"]["id"], min_amount=10**9))
 
-    result = run(client, pipeline["id"]).json()
+    result = run(client, pipeline["id"])
 
     assert (result["status"], result["row_count"]) == ("succeeded", 0)
     assert preview(client, result["output_dataset_id"], result["output_version_id"]) == []
@@ -508,7 +545,7 @@ def test_cycle_is_named_and_the_rest_of_the_graph_is_still_typed(client: TestCli
     # Nodes before the loop keep their columns; nodes on or after it have none.
     assert set(body["node_schemas"]) == {"src", "has_region"}
 
-    response = run(client, pipeline["id"])
+    response = start(client, pipeline["id"])
     assert response.status_code == 422
     assert ErrorResponse.model_validate(response.json()).error.code == "PIPELINE_CYCLE"
 
@@ -539,7 +576,7 @@ def test_unfinished_draft_can_be_saved_and_reopened_but_not_run(client: TestClie
     validation = client.post(f"/api/v1/pipelines/{pipeline['id']}/validate").json()
     assert validation["valid"] is False
     assert ("s", "dataset_version_id") in {(i["node_id"], i["field"]) for i in validation["issues"]}
-    assert run(client, pipeline["id"]).status_code == 422
+    assert start(client, pipeline["id"]).status_code == 422
     assert client.get("/api/v1/datasets").json()["total"] == 0
 
 
@@ -644,7 +681,7 @@ def test_invalid_graphs_are_rejected_before_any_data_is_processed(
     if expected_node is not None:
         assert expected_node in {issue["node_id"] for issue in validation["issues"]}
 
-    response = run(client, pipeline["id"])
+    response = start(client, pipeline["id"])
     assert response.status_code == 422
     error = ErrorResponse.model_validate(response.json()).error
     assert error.code in {"PIPELINE_INVALID", "PIPELINE_CYCLE"}
@@ -655,6 +692,8 @@ def test_invalid_graphs_are_rejected_before_any_data_is_processed(
     (failed,) = client.get(f"/api/v1/pipelines/{pipeline['id']}/runs").json()["items"]
     assert (failed["status"], failed["output_version_id"]) == ("failed", None)
     assert failed["error_code"] in {"PIPELINE_INVALID", "PIPELINE_CYCLE"}
+    # It was never queued, so it has no progress.
+    assert failed["progress"] is None
 
 
 def test_unsaved_graph_can_be_validated(client: TestClient) -> None:
@@ -678,7 +717,7 @@ def test_archived_source_is_not_usable(client: TestClient, app: FastAPI) -> None
         session.get(Dataset, source["dataset"]["id"]).archived_at = utcnow()  # type: ignore[union-attr]
         session.commit()
 
-    assert run(client, pipeline["id"]).status_code == 422
+    assert start(client, pipeline["id"]).status_code == 422
 
 
 # --- failure and cleanup ----------------------------------------------------
@@ -706,14 +745,15 @@ def test_runtime_failure_publishes_nothing(client: TestClient, app: FastAPI) -> 
     }
     pipeline = create_pipeline(client, graph)
 
-    response = run(client, pipeline["id"])
+    failed = run(client, pipeline["id"])
 
-    assert response.status_code == 422
-    assert ErrorResponse.model_validate(response.json()).error.code == "PIPELINE_FAILED"
+    assert (failed["status"], failed["error_code"]) == ("failed", "PIPELINE_FAILED")
+    assert failed["error_message"]
+    assert (failed["output_version_id"], failed["row_count"]) == (None, None)
+    assert failed["progress"]["percent"] < 100
     assert len(app.state.analytics_store.list_tables()) == 1
     assert client.get("/api/v1/datasets").json()["total"] == 1
-    (failed,) = client.get(f"/api/v1/pipelines/{pipeline['id']}/runs").json()["items"]
-    assert (failed["status"], failed["error_code"]) == ("failed", "PIPELINE_FAILED")
+    assert client.get(f"/api/v1/pipelines/{pipeline['id']}/runs").json()["items"] == [failed]
 
 
 def test_storage_failure_during_publish_is_compensated(
@@ -729,11 +769,11 @@ def test_storage_failure_during_publish_is_compensated(
             raise RuntimeError(f"disk failure at {settings.storage_dir}")
 
         monkeypatch.setattr(AnalyticsStore, "create_table", fail)
-        response = run(client, pipeline["id"])
+        crashed = run(client, pipeline["id"])
         monkeypatch.undo()
 
-        assert response.status_code == 500
-        assert str(settings.storage_dir) not in response.text
+        assert (crashed["status"], crashed["error_code"]) == ("failed", "INTERNAL_ERROR")
+        assert str(settings.storage_dir) not in str(crashed)
         with session_of(app) as session:
             assert session.execute(select(Dataset.name)).scalars().all() == ["sales"]
             statuses = session.execute(select(DatasetVersion.status)).scalars().all()
@@ -743,8 +783,11 @@ def test_storage_failure_during_publish_is_compensated(
             assert str(settings.storage_dir) not in (failed.error_message or "")
         assert len(app.state.analytics_store.list_tables()) == 1
 
-        # The same run succeeds once the failure is gone.
-        assert run(client, pipeline["id"]).json()["status"] == "succeeded"
+        # Retrying the same run succeeds once the failure is gone.
+        retry = client.post(f"/api/v1/pipeline-runs/{crashed['id']}/retry")
+        assert retry.status_code == 202, retry.text
+        retried = wait_for_run(client, retry.json()["id"])
+        assert (retried["status"], retried["retry_of"]) == ("succeeded", crashed["id"])
 
 
 def test_result_row_limit(tmp_path: Any) -> None:
@@ -764,14 +807,15 @@ def test_result_row_limit(tmp_path: Any) -> None:
             "edges": [{"source": "s", "target": "o"}],
         }
         pipeline = create_pipeline(client, graph)
-        assert run(client, pipeline["id"]).json()["row_count"] == 9
+        assert run(client, pipeline["id"])["row_count"] == 9
 
         client.app.state.settings.max_import_rows = 8  # type: ignore[attr-defined]
         graph["nodes"][1]["params"]["dataset_name"] = "copy2"
         client.put(f"/api/v1/pipelines/{pipeline['id']}", json={"graph": graph})
-        response = run(client, pipeline["id"])
-        assert response.status_code == 413
-        assert ErrorResponse.model_validate(response.json()).error.code == "RESOURCE_LIMIT"
+        too_big = run(client, pipeline["id"])
+        assert (too_big["status"], too_big["error_code"]) == ("failed", "RESOURCE_LIMIT")
+        assert "8" in too_big["error_message"]
+        assert client.get("/api/v1/datasets").json()["total"] == 2
 
 
 def test_unknown_and_malformed_ids(client: TestClient) -> None:
@@ -789,7 +833,7 @@ def test_pipelines_runs_and_results_survive_restart(settings: Settings) -> None:
     with boot(settings) as client:
         source = import_sales(client)
         pipeline = create_pipeline(client, cleaning_graph(source["version"]["id"]))
-        result = run(client, pipeline["id"]).json()
+        result = run(client, pipeline["id"])
 
     with boot(settings) as client:
         assert client.get(f"/api/v1/pipelines/{pipeline['id']}").json() == pipeline
@@ -801,7 +845,7 @@ def test_pipelines_runs_and_results_survive_restart(settings: Settings) -> None:
         ]
         assert client.get("/api/v1/health").json()["status"] == "ok"
         # Running again after the restart still gives the equal result.
-        again = run(client, pipeline["id"]).json()
+        again = run(client, pipeline["id"])
         assert again["output_version_id"] == result["output_version_id"]
         assert again["reused_existing_version"] is True
 
@@ -826,4 +870,4 @@ def test_startup_interrupts_unfinished_runs(settings: Settings) -> None:
         assert (body["status"], body["error_code"]) == ("interrupted", "INTERRUPTED")
         assert body["ended_at"] is not None
         assert body["output_version_id"] is None
-        assert run(client, pipeline["id"]).json()["status"] == "succeeded"
+        assert run(client, pipeline["id"])["status"] == "succeeded"

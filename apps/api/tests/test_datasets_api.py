@@ -387,6 +387,8 @@ def test_limits_endpoint_reports_enforced_values(tmp_path: Path) -> None:
         body = client.get("/api/v1/settings/limits").json()
 
     assert body == {
+        "pipeline_timeout_seconds": 600.0,
+        "pipeline_max_join_rows": 10_000_000,
         "max_upload_bytes": 1234,
         "max_parquet_upload_bytes": 100 * 1024 * 1024,
         "allowed_extensions": ["csv", "json", "jsonl", "ndjson", "parquet", "xlsx"],

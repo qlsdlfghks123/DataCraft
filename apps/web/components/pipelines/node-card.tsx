@@ -5,7 +5,7 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { TriangleAlert } from "lucide-react";
 
 import type { FlowNode } from "@/components/pipelines/flow";
-import { INPUT_HANDLE, nodeSummary, nodeTypeInfo } from "@/lib/pipeline/model";
+import { nodeSummary, nodeTypeInfo, type SourceNames } from "@/lib/pipeline/model";
 import type { GraphIssue } from "@/lib/types/api";
 import { cn } from "@/lib/utils";
 
@@ -14,10 +14,14 @@ export const NodeIssuesContext = createContext<ReadonlyMap<string, GraphIssue[]>
   new Map(),
 );
 
+/** Dataset names for source nodes, shared with the cards on the canvas. */
+export const SourceNamesContext = createContext<SourceNames>(new Map());
+
 export function NodeCard({ data, selected }: NodeProps<FlowNode>) {
   const { node } = data;
   const info = nodeTypeInfo(node.type);
   const issues = useContext(NodeIssuesContext).get(node.id) ?? [];
+  const sourceNames = useContext(SourceNamesContext);
 
   return (
     <div
@@ -27,14 +31,21 @@ export function NodeCard({ data, selected }: NodeProps<FlowNode>) {
         issues.length > 0 && "border-destructive/60",
       )}
     >
-      {info.hasInput ? (
+      {info.inputs.map((port, index) => (
         <Handle
+          key={port.handle}
           type="target"
-          id={INPUT_HANDLE}
+          id={port.handle}
           position={Position.Left}
-          aria-label={`${info.label} 입력`}
+          // Several inputs are spread down the left edge, first one on top.
+          style={
+            info.inputs.length > 1
+              ? { top: `${((index + 1) * 100) / (info.inputs.length + 1)}%` }
+              : undefined
+          }
+          aria-label={`${info.label} ${port.label}`}
         />
-      ) : null}
+      ))}
       <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>{info.label}</span>
         {issues.length > 0 ? (
@@ -44,7 +55,16 @@ export function NodeCard({ data, selected }: NodeProps<FlowNode>) {
           </span>
         ) : null}
       </p>
-      <p className="mt-0.5 truncate text-sm font-medium">{nodeSummary(node)}</p>
+      <p className="mt-0.5 truncate text-sm font-medium">
+        {nodeSummary(node, sourceNames)}
+      </p>
+      {info.inputs.length > 1 ? (
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
+          {info.inputs
+            .map((port, index) => `${index === 0 ? "위" : "아래"} 점: ${port.label}`)
+            .join(" · ")}
+        </p>
+      ) : null}
       {info.hasOutput ? (
         <Handle
           type="source"

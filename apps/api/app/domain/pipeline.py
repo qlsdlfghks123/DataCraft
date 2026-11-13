@@ -18,6 +18,8 @@ MAX_NODES = 200
 MAX_COLUMNS_PER_PARAM = 1000
 MAX_IN_VALUES = 1000
 MAX_AGGREGATIONS = 100
+MAX_SORT_KEYS = 20
+MAX_JOIN_KEYS = 20
 MAX_TEXT_LITERAL_LENGTH = 1000
 
 # A JSON scalar with no implicit conversion ("1" is not 1, true is not 1).
@@ -36,6 +38,8 @@ UuidText = Annotated[
 FilterOperator = Literal["eq", "ne", "gt", "gte", "lt", "lte", "in", "is_null", "not_null"]
 AggregateFunction = Literal["sum", "mean", "min", "max", "count"]
 NullComparisonPolicy = Literal["exclude", "include"]
+NullPlacement = Literal["first", "last"]
+JoinType = Literal["inner", "left", "right", "full"]
 
 
 # --- node parameters --------------------------------------------------------
@@ -87,6 +91,48 @@ class GroupByParams(ApiModel):
     )
 
 
+class Rename(ApiModel):
+    column: ColumnRef = ""
+    new_name: ColumnRef = ""
+
+
+class RenameParams(ApiModel):
+    # Applied together, so two columns can swap names.
+    renames: Annotated[list[Rename], Field(max_length=MAX_COLUMNS_PER_PARAM)] = Field(
+        default_factory=list
+    )
+
+
+class SortKey(ApiModel):
+    column: ColumnRef = ""
+    descending: StrictBool = False
+
+
+class SortParams(ApiModel):
+    # Earlier keys take precedence. Rows equal on every key keep their order.
+    keys: Annotated[list[SortKey], Field(max_length=MAX_SORT_KEYS)] = Field(default_factory=list)
+    # Where rows with an empty value go, whatever the direction.
+    nulls: NullPlacement = "last"
+
+
+class JoinKey(ApiModel):
+    left: ColumnRef = ""
+    right: ColumnRef = ""
+
+
+class JoinParams(ApiModel):
+    how: JoinType = "inner"
+    # Rows match when every pair is equal. An empty value never matches.
+    keys: Annotated[list[JoinKey], Field(max_length=MAX_JOIN_KEYS)] = Field(default_factory=list)
+    # Added to a right column whose name the left input already uses.
+    right_suffix: Annotated[str, Field(max_length=32)] = "_right"
+
+
+class DropNullParams(ApiModel):
+    # A row is removed when any of these columns is empty. ``None`` means any column.
+    subset: ColumnList | None = None
+
+
 class OutputParams(ApiModel):
     dataset_name: Annotated[str, Field(max_length=200)] = ""
 
@@ -136,6 +182,26 @@ class GroupByNode(_NodeBase):
     params: GroupByParams
 
 
+class RenameNode(_NodeBase):
+    type: Literal["rename"]
+    params: RenameParams
+
+
+class SortNode(_NodeBase):
+    type: Literal["sort"]
+    params: SortParams
+
+
+class JoinNode(_NodeBase):
+    type: Literal["join"]
+    params: JoinParams
+
+
+class DropNullNode(_NodeBase):
+    type: Literal["drop_null"]
+    params: DropNullParams
+
+
 class OutputNode(_NodeBase):
     type: Literal["output"]
     params: OutputParams
@@ -148,6 +214,10 @@ Node = Annotated[
     | FillNullNode
     | DropDuplicatesNode
     | GroupByNode
+    | RenameNode
+    | SortNode
+    | JoinNode
+    | DropNullNode
     | OutputNode,
     Field(discriminator="type"),
 ]

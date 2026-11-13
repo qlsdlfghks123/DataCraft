@@ -165,10 +165,57 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Run */
+        /**
+         * Get Run
+         * @description State, progress, result and error of one run.
+         */
         get: operations["get_run_api_v1_pipeline_runs__run_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Run
+         * @description Stop a queued or running run. A finished run is returned unchanged.
+         *
+         *     A queued run is cancelled at once. A running run reports
+         *     ``cancel_requested`` and becomes ``cancelled`` shortly after, unless its
+         *     result was already being stored. Nothing is published for a cancelled run.
+         */
+        post: operations["cancel_run_api_v1_pipeline_runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipeline-runs/{run_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Run
+         * @description Queue a new run of the same revision for a failed, interrupted or cancelled run.
+         */
+        post: operations["retry_run_api_v1_pipeline_runs__run_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -228,7 +275,11 @@ export interface paths {
         put?: never;
         /**
          * Run
-         * @description Run a revision and publish its result as a new immutable dataset version.
+         * @description Queue a run of a revision. Poll ``GET /pipeline-runs/{id}`` for its progress.
+         *
+         *     The graph is validated first; an invalid graph is refused (422) and never
+         *     queued. A pipeline with an unfinished run cannot be started again (409).
+         *     The result is published as a new immutable dataset version.
          */
         post: operations["run_api_v1_pipelines__pipeline_id__run_post"];
         delete?: never;
@@ -438,6 +489,23 @@ export interface components {
         };
         /** DropDuplicatesParams */
         DropDuplicatesParams: {
+            /** Subset */
+            subset?: string[] | null;
+        };
+        /** DropNullNode */
+        DropNullNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["DropNullParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "drop_null";
+        };
+        /** DropNullParams */
+        DropNullParams: {
             /** Subset */
             subset?: string[] | null;
         };
@@ -682,6 +750,47 @@ export interface components {
              */
             updated_at: string;
         };
+        /** JoinKey */
+        JoinKey: {
+            /**
+             * Left
+             * @default
+             */
+            left: string;
+            /**
+             * Right
+             * @default
+             */
+            right: string;
+        };
+        /** JoinNode */
+        JoinNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["JoinParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "join";
+        };
+        /** JoinParams */
+        JoinParams: {
+            /**
+             * How
+             * @default inner
+             * @enum {string}
+             */
+            how: "inner" | "left" | "right" | "full";
+            /** Keys */
+            keys?: components["schemas"]["JoinKey"][];
+            /**
+             * Right Suffix
+             * @default _right
+             */
+            right_suffix: string;
+        };
         /** LimitsOut */
         LimitsOut: {
             /** Allowed Extensions */
@@ -700,6 +809,10 @@ export interface components {
             max_parquet_upload_bytes: number;
             /** Max Upload Bytes */
             max_upload_bytes: number;
+            /** Pipeline Max Join Rows */
+            pipeline_max_join_rows: number;
+            /** Pipeline Timeout Seconds */
+            pipeline_timeout_seconds: number;
             /** Preview Max Rows */
             preview_max_rows: number;
             /** Sql Default Rows */
@@ -754,7 +867,7 @@ export interface components {
             /** Edges */
             edges: components["schemas"]["Edge"][];
             /** Nodes */
-            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["OutputNode"])[];
+            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["RenameNode"] | components["schemas"]["SortNode"] | components["schemas"]["JoinNode"] | components["schemas"]["DropNullNode"] | components["schemas"]["OutputNode"])[];
             /**
              * Schema Version
              * @constant
@@ -862,6 +975,36 @@ export interface components {
             /** Total Rows */
             total_rows: number;
         };
+        /** Rename */
+        Rename: {
+            /**
+             * Column
+             * @default
+             */
+            column: string;
+            /**
+             * New Name
+             * @default
+             */
+            new_name: string;
+        };
+        /** RenameNode */
+        RenameNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["RenameParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rename";
+        };
+        /** RenameParams */
+        RenameParams: {
+            /** Renames */
+            renames?: components["schemas"]["Rename"][];
+        };
         /** RevisionOut */
         RevisionOut: {
             /**
@@ -892,6 +1035,8 @@ export interface components {
          * @description One execution: what ran, on which inputs, and what it produced.
          */
         RunOut: {
+            /** Cancel Requested */
+            cancel_requested: boolean;
             /** Ended At */
             ended_at: string | null;
             /** Error Code */
@@ -908,6 +1053,9 @@ export interface components {
             output_version_id: string | null;
             /** Pipeline Id */
             pipeline_id: string;
+            progress: components["schemas"]["RunProgressOut"] | null;
+            /** Retry Of */
+            retry_of: string | null;
             /** Reused Existing Version */
             reused_existing_version: boolean | null;
             /** Revision Id */
@@ -926,6 +1074,25 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "succeeded" | "failed" | "interrupted" | "cancelled";
+            /** Warnings */
+            warnings: string[];
+        };
+        /**
+         * RunProgressOut
+         * @description How far a run has got. Steps: read each input, prepare each join, compute, store.
+         */
+        RunProgressOut: {
+            /** Completed Steps */
+            completed_steps: number;
+            /** Percent */
+            percent: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "queued" | "reading" | "computing" | "storing";
+            /** Total Steps */
+            total_steps: number;
         };
         /**
          * RunRequest
@@ -961,6 +1128,42 @@ export interface components {
         SelectParams: {
             /** Columns */
             columns?: string[];
+        };
+        /** SortKey */
+        SortKey: {
+            /**
+             * Column
+             * @default
+             */
+            column: string;
+            /**
+             * Descending
+             * @default false
+             */
+            descending: boolean;
+        };
+        /** SortNode */
+        SortNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["SortParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "sort";
+        };
+        /** SortParams */
+        SortParams: {
+            /** Keys */
+            keys?: components["schemas"]["SortKey"][];
+            /**
+             * Nulls
+             * @default last
+             * @enum {string}
+             */
+            nulls: "first" | "last";
         };
         /** SourceNode */
         SourceNode: {
@@ -1484,6 +1687,113 @@ export interface operations {
             };
         };
     };
+    cancel_run_api_v1_pipeline_runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_run_api_v1_pipeline_runs__run_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_all_api_v1_pipelines_get: {
         parameters: {
             query?: {
@@ -1703,7 +2013,7 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1722,15 +2032,6 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Content Too Large */
-            413: {
                 headers: {
                     [name: string]: unknown;
                 };

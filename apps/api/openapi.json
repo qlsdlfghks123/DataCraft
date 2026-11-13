@@ -395,6 +395,65 @@
         "title": "DropDuplicatesParams",
         "type": "object"
       },
+      "DropNullNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/DropNullParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "drop_null",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "DropNullNode",
+        "type": "object"
+      },
+      "DropNullParams": {
+        "additionalProperties": false,
+        "properties": {
+          "subset": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subset"
+          }
+        },
+        "title": "DropNullParams",
+        "type": "object"
+      },
       "Edge": {
         "additionalProperties": false,
         "properties": {
@@ -1052,6 +1111,92 @@
         "title": "JobOut",
         "type": "object"
       },
+      "JoinKey": {
+        "additionalProperties": false,
+        "properties": {
+          "left": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Left",
+            "type": "string"
+          },
+          "right": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Right",
+            "type": "string"
+          }
+        },
+        "title": "JoinKey",
+        "type": "object"
+      },
+      "JoinNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/JoinParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "join",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "JoinNode",
+        "type": "object"
+      },
+      "JoinParams": {
+        "additionalProperties": false,
+        "properties": {
+          "how": {
+            "default": "inner",
+            "enum": [
+              "inner",
+              "left",
+              "right",
+              "full"
+            ],
+            "title": "How",
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/JoinKey"
+            },
+            "maxItems": 20,
+            "title": "Keys",
+            "type": "array"
+          },
+          "right_suffix": {
+            "default": "_right",
+            "maxLength": 32,
+            "title": "Right Suffix",
+            "type": "string"
+          }
+        },
+        "title": "JoinParams",
+        "type": "object"
+      },
       "LimitsOut": {
         "additionalProperties": false,
         "properties": {
@@ -1093,6 +1238,14 @@
             "title": "Max Upload Bytes",
             "type": "integer"
           },
+          "pipeline_max_join_rows": {
+            "title": "Pipeline Max Join Rows",
+            "type": "integer"
+          },
+          "pipeline_timeout_seconds": {
+            "title": "Pipeline Timeout Seconds",
+            "type": "number"
+          },
           "preview_max_rows": {
             "title": "Preview Max Rows",
             "type": "integer"
@@ -1124,6 +1277,8 @@
           "preview_max_rows",
           "default_page_size",
           "api_max_rows",
+          "pipeline_timeout_seconds",
+          "pipeline_max_join_rows",
           "sql_default_rows",
           "sql_max_rows",
           "sql_timeout_seconds",
@@ -1241,11 +1396,15 @@
               "discriminator": {
                 "mapping": {
                   "drop_duplicates": "#/components/schemas/DropDuplicatesNode",
+                  "drop_null": "#/components/schemas/DropNullNode",
                   "fill_null": "#/components/schemas/FillNullNode",
                   "filter": "#/components/schemas/FilterNode",
                   "group_by": "#/components/schemas/GroupByNode",
+                  "join": "#/components/schemas/JoinNode",
                   "output": "#/components/schemas/OutputNode",
+                  "rename": "#/components/schemas/RenameNode",
                   "select": "#/components/schemas/SelectNode",
+                  "sort": "#/components/schemas/SortNode",
                   "source": "#/components/schemas/SourceNode"
                 },
                 "propertyName": "type"
@@ -1268,6 +1427,18 @@
                 },
                 {
                   "$ref": "#/components/schemas/GroupByNode"
+                },
+                {
+                  "$ref": "#/components/schemas/RenameNode"
+                },
+                {
+                  "$ref": "#/components/schemas/SortNode"
+                },
+                {
+                  "$ref": "#/components/schemas/JoinNode"
+                },
+                {
+                  "$ref": "#/components/schemas/DropNullNode"
                 },
                 {
                   "$ref": "#/components/schemas/OutputNode"
@@ -1556,6 +1727,75 @@
         "title": "PreviewOut",
         "type": "object"
       },
+      "Rename": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Column",
+            "type": "string"
+          },
+          "new_name": {
+            "default": "",
+            "maxLength": 128,
+            "title": "New Name",
+            "type": "string"
+          }
+        },
+        "title": "Rename",
+        "type": "object"
+      },
+      "RenameNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/RenameParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "rename",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "RenameNode",
+        "type": "object"
+      },
+      "RenameParams": {
+        "additionalProperties": false,
+        "properties": {
+          "renames": {
+            "items": {
+              "$ref": "#/components/schemas/Rename"
+            },
+            "maxItems": 1000,
+            "title": "Renames",
+            "type": "array"
+          }
+        },
+        "title": "RenameParams",
+        "type": "object"
+      },
       "RevisionOut": {
         "additionalProperties": false,
         "properties": {
@@ -1625,6 +1865,10 @@
         "additionalProperties": false,
         "description": "One execution: what ran, on which inputs, and what it produced.",
         "properties": {
+          "cancel_requested": {
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
           "ended_at": {
             "anyOf": [
               {
@@ -1696,6 +1940,27 @@
             "title": "Pipeline Id",
             "type": "string"
           },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunProgressOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retry_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Of"
+          },
           "reused_existing_version": {
             "anyOf": [
               {
@@ -1742,6 +2007,13 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
           }
         },
         "required": [
@@ -1750,6 +2022,10 @@
           "revision_id",
           "revision_number",
           "status",
+          "progress",
+          "cancel_requested",
+          "retry_of",
+          "warnings",
           "inputs",
           "output_dataset_id",
           "output_version_id",
@@ -1761,6 +2037,42 @@
           "ended_at"
         ],
         "title": "RunOut",
+        "type": "object"
+      },
+      "RunProgressOut": {
+        "additionalProperties": false,
+        "description": "How far a run has got. Steps: read each input, prepare each join, compute, store.",
+        "properties": {
+          "completed_steps": {
+            "title": "Completed Steps",
+            "type": "integer"
+          },
+          "percent": {
+            "title": "Percent",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "queued",
+              "reading",
+              "computing",
+              "storing"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "total_steps": {
+            "title": "Total Steps",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stage",
+          "completed_steps",
+          "total_steps",
+          "percent"
+        ],
+        "title": "RunProgressOut",
         "type": "object"
       },
       "RunRequest": {
@@ -1861,6 +2173,83 @@
           }
         },
         "title": "SelectParams",
+        "type": "object"
+      },
+      "SortKey": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Column",
+            "type": "string"
+          },
+          "descending": {
+            "default": false,
+            "title": "Descending",
+            "type": "boolean"
+          }
+        },
+        "title": "SortKey",
+        "type": "object"
+      },
+      "SortNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SortParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "sort",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "SortNode",
+        "type": "object"
+      },
+      "SortParams": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/SortKey"
+            },
+            "maxItems": 20,
+            "title": "Keys",
+            "type": "array"
+          },
+          "nulls": {
+            "default": "last",
+            "enum": [
+              "first",
+              "last"
+            ],
+            "title": "Nulls",
+            "type": "string"
+          }
+        },
+        "title": "SortParams",
         "type": "object"
       },
       "SourceNode": {
@@ -2629,6 +3018,7 @@
     },
     "/api/v1/pipeline-runs/{run_id}": {
       "get": {
+        "description": "State, progress, result and error of one run.",
         "operationId": "get_run_api_v1_pipeline_runs__run_id__get",
         "parameters": [
           {
@@ -2687,6 +3077,148 @@
           }
         },
         "summary": "Get Run",
+        "tags": [
+          "pipelines"
+        ]
+      }
+    },
+    "/api/v1/pipeline-runs/{run_id}/cancel": {
+      "post": {
+        "description": "Stop a queued or running run. A finished run is returned unchanged.\n\nA queued run is cancelled at once. A running run reports\n``cancel_requested`` and becomes ``cancelled`` shortly after, unless its\nresult was already being stored. Nothing is published for a cancelled run.",
+        "operationId": "cancel_run_api_v1_pipeline_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Cancel Run",
+        "tags": [
+          "pipelines"
+        ]
+      }
+    },
+    "/api/v1/pipeline-runs/{run_id}/retry": {
+      "post": {
+        "description": "Queue a new run of the same revision for a failed, interrupted or cancelled run.",
+        "operationId": "retry_run_api_v1_pipeline_runs__run_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Retry Run",
         "tags": [
           "pipelines"
         ]
@@ -2974,7 +3506,7 @@
     },
     "/api/v1/pipelines/{pipeline_id}/run": {
       "post": {
-        "description": "Run a revision and publish its result as a new immutable dataset version.",
+        "description": "Queue a run of a revision. Poll ``GET /pipeline-runs/{id}`` for its progress.\n\nThe graph is validated first; an invalid graph is refused (422) and never\nqueued. A pipeline with an unfinished run cannot be started again (409).\nThe result is published as a new immutable dataset version.",
         "operationId": "run_api_v1_pipelines__pipeline_id__run_post",
         "parameters": [
           {
@@ -3008,7 +3540,7 @@
           }
         },
         "responses": {
-          "201": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
@@ -3037,16 +3569,6 @@
               }
             },
             "description": "Conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Content Too Large"
           },
           "422": {
             "content": {

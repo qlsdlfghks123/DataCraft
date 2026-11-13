@@ -9,6 +9,7 @@
 - **ADR-005 / Transform engine:** 타입이 정의된 DAG → 검증 → 위상 정렬 → Polars LazyFrame 연산 → 결과 물리화 → DuckDB 등록 → 메타데이터 커밋 순서로 처리한다.
 - **ADR-006 / Safe SQL:** 읽기 전용 쿼리만 허용. SQL AST·함수·테이블 allowlist와 DuckDB 외부 접근 비활성화를 조합한다. 검사 실패 시 거부한다.
 - **ADR-007 / No operational Redis dependency:** MVP는 SQLite 기반 작업 이력과 로컬 단일 프로세스 실행기를 사용한다. 작업이 장시간 이어질 때 안전한 취소·재시작 정책을 구현하고 재시작 시 `running` 작업을 `interrupted`로 처리한다.
+- **ADR-008 / Pipeline runs:** 파이프라인 실행은 API 프로세스 안의 단일 백그라운드 실행기가 순서대로 처리한다. 실행 요청은 즉시 응답하고 진행 상태·취소·수동 재시도를 제공하며, 자동 재시도는 하지 않는다. 상세: `docs/decisions/ADR-008-pipeline-run-execution.md`.
 
 ## 2. 시스템 구조
 
@@ -152,8 +153,11 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `POST` | `/pipelines` | 신규 그래프 생성 |
 | `PUT` | `/pipelines/{id}` | 리비전 생성 및 갱신 |
 | `POST` | `/pipelines/{id}/validate` | 정적 그래프·타입 검증 |
-| `POST` | `/pipelines/{id}/run` | 특정 리비전/입력 버전 실행 |
-| `GET` | `/pipeline-runs/{id}` | 상태/출력/오류 |
+| `POST` | `/pipelines/{id}/run` | 특정 리비전 실행을 큐에 넣음(202) |
+| `GET` | `/pipelines/{id}/runs` | 실행 이력(최신순) |
+| `GET` | `/pipeline-runs/{id}` | 상태/진행/출력/오류 |
+| `POST` | `/pipeline-runs/{id}/cancel` | 대기·실행 중인 실행 취소 |
+| `POST` | `/pipeline-runs/{id}/retry` | 실패·중단·취소된 실행을 같은 리비전으로 다시 실행 |
 | `POST` | `/sql/validate` | AST/테이블/function 검사 |
 | `POST` | `/sql/query` | 제한된 결과 실행 |
 | `POST` | `/charts` / `GET /charts/{id}` | 차트 저장/조회 |

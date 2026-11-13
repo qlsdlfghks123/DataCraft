@@ -99,8 +99,13 @@ def test_registry_covers_every_node_type() -> None:
         "fill_null",
         "drop_duplicates",
         "group_by",
+        "rename",
+        "sort",
+        "join",
+        "drop_null",
         "output",
     }
+    assert NODE_INPUT_PORTS["join"] == ("left", "right")
 
 
 def test_architecture_example_graph_parses() -> None:

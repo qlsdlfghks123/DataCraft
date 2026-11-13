@@ -31,6 +31,15 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
   The "검증 결과" table (`validation-panel.tsx`) lists every node in execution
   order: what is wrong with it, that it could not be checked because an
   earlier node has a problem, or the columns and types it produces.
+  A node type declares its inputs in `lib/pipeline/model.ts` (`NODE_TYPES`);
+  a join has two (`left`, `right`), each with its own handle on the card and
+  its own "입력 연결" select. A source card shows the name of its dataset.
+  Starting a run returns at once; the editor then polls the run list while a
+  run is unfinished and the "실행 기록" panel (`run-panel.tsx`) shows its
+  progress, lets it be cancelled, and offers "다시 시도" for a run that
+  failed, was interrupted or was cancelled.
+  The editor is wider than the page column: `main` in `app/layout.tsx` is a
+  CSS size container and the editor sizes itself from it.
 - End-to-end tests live in `tests/e2e` (Playwright) and run against a
   disposable stack: `powershell -File scripts/e2e.ps1` from the repo root.
 - Data values are always rendered as React text nodes. Never use

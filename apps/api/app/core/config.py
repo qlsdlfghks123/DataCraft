@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     default_page_size: int = Field(default=50, gt=0)
     api_max_rows: int = Field(default=1000, gt=0)
 
+    # A pipeline run that takes longer is stopped and recorded as failed.
+    pipeline_timeout_seconds: float = Field(default=600.0, gt=0)
+    # A join whose result would have more rows is refused before it is built.
+    pipeline_max_join_rows: int = Field(default=10_000_000, gt=0)
+
     sql_default_rows: int = Field(default=200, gt=0)
     sql_max_rows: int = Field(default=1000, gt=0)
     sql_timeout_seconds: float = Field(default=15.0, gt=0)

@@ -60,13 +60,35 @@ export function validateGraph(
   });
 }
 
-/** Runs the saved current revision. */
+/**
+ * Queues a run of the saved current revision. The answer is the queued run;
+ * its progress and outcome come from `getRun` / `listRuns`.
+ */
 export function runPipeline(pipelineId: string): Promise<PipelineRun> {
   return apiFetch<PipelineRun>(`${pipelinePath(pipelineId)}/run`, {
     method: "POST",
   });
 }
 
+function runPath(runId: string): string {
+  return `/pipeline-runs/${encodeURIComponent(runId)}`;
+}
+
+export function getRun(runId: string, signal?: AbortSignal): Promise<PipelineRun> {
+  return apiFetch<PipelineRun>(runPath(runId), { signal });
+}
+
+/** Asks a queued or running run to stop. Returns the run as it is now. */
+export function cancelRun(runId: string): Promise<PipelineRun> {
+  return apiFetch<PipelineRun>(`${runPath(runId)}/cancel`, { method: "POST" });
+}
+
+/** Queues a new run of the same revision for a run that ended without a result. */
+export function retryRun(runId: string): Promise<PipelineRun> {
+  return apiFetch<PipelineRun>(`${runPath(runId)}/retry`, { method: "POST" });
+}
+
+/** The most recent runs of a pipeline, newest first. */
 export function listRuns(
   pipelineId: string,
   signal?: AbortSignal,

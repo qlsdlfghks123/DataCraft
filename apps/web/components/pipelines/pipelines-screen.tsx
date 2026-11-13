@@ -1,13 +1,13 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Workflow } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
-import { Badge } from "@/components/ui/badge";
+import { RunStatusBadge } from "@/components/pipelines/run-panel";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -31,26 +31,14 @@ import { createPipeline, listPipelines } from "@/lib/api/pipelines";
 import { useApiQuery } from "@/lib/api/use-api-query";
 import { formatDateTime } from "@/lib/format";
 import { EMPTY_GRAPH } from "@/lib/pipeline/model";
+import { RUN_POLL_INTERVAL_MS, isActiveRun } from "@/lib/pipeline/runs";
 import type { PipelineRun } from "@/lib/types/api";
-
-const RUN_STATUS_LABELS: Record<PipelineRun["status"], string> = {
-  queued: "대기 중",
-  running: "실행 중",
-  succeeded: "성공",
-  failed: "실패",
-  interrupted: "중단됨",
-  cancelled: "취소됨",
-};
 
 function RunBadge({ run }: { run: PipelineRun | null }) {
   if (run === null) {
     return <span className="text-muted-foreground">실행 전</span>;
   }
-  return (
-    <Badge variant={run.status === "succeeded" ? "secondary" : "destructive"}>
-      {RUN_STATUS_LABELS[run.status]}
-    </Badge>
-  );
+  return <RunStatusBadge run={run} />;
 }
 
 export function PipelinesScreen() {
@@ -60,6 +48,18 @@ export function PipelinesScreen() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<ApiError | null>(null);
   const pipelines = useApiQuery("pipelines", listPipelines);
+  const reloadPipelines = pipelines.reload;
+  const anyUnfinished =
+    pipelines.data?.items.some((item) => item.last_run && isActiveRun(item.last_run)) ??
+    false;
+  useEffect(() => {
+    // Keep the "최근 실행" column current while a run is still going.
+    if (!anyUnfinished) {
+      return;
+    }
+    const timer = setTimeout(reloadPipelines, RUN_POLL_INTERVAL_MS * 2);
+    return () => clearTimeout(timer);
+  }, [pipelines.data, anyUnfinished, reloadPipelines]);
 
   async function create() {
     if (!name.trim() || creating) {

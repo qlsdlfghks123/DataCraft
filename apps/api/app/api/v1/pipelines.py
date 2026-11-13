@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, Request
 
-from app.api.v1.datasets import UUID_PATTERN, AnalyticsStoreDep
+from app.api.v1.datasets import UUID_PATTERN
 from app.core.config import SettingsDep
 from app.db.models import PipelineRevision
 from app.db.sqlite import SessionDep
@@ -28,8 +28,28 @@ from app.schemas.pipelines import (
     run_out,
 )
 from app.services import transformations
+from app.services.transformations import RunServices
+from app.workers.jobs import JobRunner
 
 router = APIRouter(tags=["pipelines"])
+
+
+def get_job_runner(request: Request) -> JobRunner:
+    runner: JobRunner = request.app.state.job_runner
+    return runner
+
+
+def get_run_services(request: Request) -> RunServices:
+    state = request.app.state
+    return RunServices(
+        session_factory=state.session_factory,
+        store=state.analytics_store,
+        settings=state.settings,
+    )
+
+
+JobRunnerDep = Annotated[JobRunner, Depends(get_job_runner)]
+RunServicesDep = Annotated[RunServices, Depends(get_run_services)]
 
 UuidPath = Annotated[str, Path(pattern=UUID_PATTERN, min_length=36, max_length=36)]
 _NOT_FOUND: dict[int | str, dict[str, object]] = {404: {"model": ErrorResponse}}
@@ -49,6 +69,7 @@ def create(body: PipelineCreate, session: SessionDep) -> PipelineOut:
 def list_all(
     settings: SettingsDep,
     session: SessionDep,
+    runner: JobRunnerDep,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int | None, Query(ge=1)] = None,
 ) -> PipelineListOut:
@@ -66,7 +87,7 @@ def list_all(
                 created_at=pipeline.created_at,
                 updated_at=pipeline.updated_at,
                 revision_number=revision.revision_number,
-                last_run=run_out(session, runs[0]) if runs else None,
+                last_run=run_out(session, runs[0], runner) if runs else None,
             )
         )
     return PipelineListOut(items=items, total=total, offset=offset, limit=page_size)
@@ -120,24 +141,29 @@ def validate(
 
 @router.post(
     "/pipelines/{pipeline_id}/run",
-    status_code=201,
+    status_code=202,
     response_model=RunOut,
-    responses={**_NOT_FOUND, **_CONFLICT, 413: {"model": ErrorResponse}},
+    responses={**_NOT_FOUND, **_CONFLICT},
 )
 def run(
     pipeline_id: UuidPath,
-    settings: SettingsDep,
     session: SessionDep,
-    store: AnalyticsStoreDep,
+    runner: JobRunnerDep,
+    services: RunServicesDep,
     body: RunRequest | None = None,
 ) -> RunOut:
-    """Run a revision and publish its result as a new immutable dataset version."""
+    """Queue a run of a revision. Poll ``GET /pipeline-runs/{id}`` for its progress.
+
+    The graph is validated first; an invalid graph is refused (422) and never
+    queued. A pipeline with an unfinished run cannot be started again (409).
+    The result is published as a new immutable dataset version.
+    """
     pipeline = transformations.get_pipeline(session, pipeline_id)
     revision: PipelineRevision = transformations.get_revision(
         session, pipeline, body.revision_id if body else None
     )
-    finished = transformations.run_pipeline(session, store, settings, pipeline, revision)
-    return run_out(session, finished)
+    queued = transformations.start_run(session, runner, services, pipeline, revision)
+    return run_out(session, queued, runner)
 
 
 @router.get("/pipelines/{pipeline_id}/runs", response_model=RunListOut, responses=_NOT_FOUND)
@@ -145,15 +171,44 @@ def list_pipeline_runs(
     pipeline_id: UuidPath,
     settings: SettingsDep,
     session: SessionDep,
+    runner: JobRunnerDep,
     limit: Annotated[int | None, Query(ge=1)] = None,
 ) -> RunListOut:
     """Runs of this pipeline, newest first."""
     pipeline = transformations.get_pipeline(session, pipeline_id)
     page_size = min(limit or settings.default_page_size, settings.api_max_rows)
     runs = transformations.list_runs(session, pipeline, limit=page_size)
-    return RunListOut(items=[run_out(session, item) for item in runs])
+    return RunListOut(items=[run_out(session, item, runner) for item in runs])
 
 
 @router.get("/pipeline-runs/{run_id}", response_model=RunOut, responses=_NOT_FOUND)
-def get_run(run_id: UuidPath, session: SessionDep) -> RunOut:
-    return run_out(session, transformations.get_run(session, run_id))
+def get_run(run_id: UuidPath, session: SessionDep, runner: JobRunnerDep) -> RunOut:
+    """State, progress, result and error of one run."""
+    return run_out(session, transformations.get_run(session, run_id), runner)
+
+
+@router.post("/pipeline-runs/{run_id}/cancel", response_model=RunOut, responses=_NOT_FOUND)
+def cancel_run(run_id: UuidPath, session: SessionDep, runner: JobRunnerDep) -> RunOut:
+    """Stop a queued or running run. A finished run is returned unchanged.
+
+    A queued run is cancelled at once. A running run reports
+    ``cancel_requested`` and becomes ``cancelled`` shortly after, unless its
+    result was already being stored. Nothing is published for a cancelled run.
+    """
+    current = transformations.get_run(session, run_id)
+    return run_out(session, transformations.cancel_run(session, runner, current), runner)
+
+
+@router.post(
+    "/pipeline-runs/{run_id}/retry",
+    status_code=202,
+    response_model=RunOut,
+    responses={**_NOT_FOUND, **_CONFLICT},
+)
+def retry_run(
+    run_id: UuidPath, session: SessionDep, runner: JobRunnerDep, services: RunServicesDep
+) -> RunOut:
+    """Queue a new run of the same revision for a failed, interrupted or cancelled run."""
+    previous = transformations.get_run(session, run_id)
+    queued = transformations.retry_run(session, runner, services, previous)
+    return run_out(session, queued, runner)

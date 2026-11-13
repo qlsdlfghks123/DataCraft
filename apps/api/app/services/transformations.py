@@ -8,14 +8,17 @@ revision and which dataset versions produced it.
 
 from __future__ import annotations
 
+import threading
+import time
+import traceback
 import unicodedata
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal, cast
 
 import polars as pl
-from sqlalchemy import func, select
+from sqlalchemy import CursorResult, func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
@@ -43,18 +46,34 @@ from app.domain.graph import (
 )
 from app.domain.nodes import (
     INPUT_PORT,
+    LEFT_PORT,
+    RIGHT_PORT,
     ColumnSchema,
     NodeExecutionError,
     TableSchema,
     build,
     collect,
+    join_row_count,
 )
-from app.domain.pipeline import GraphSettings, OutputNode, PipelineGraph, SourceNode
+from app.domain.pipeline import GraphSettings, JoinNode, OutputNode, PipelineGraph, SourceNode
 from app.schemas.common import ErrorDetail
 from app.services.imports import clean_dataset_name, content_sha256, discard_unpublished
 from app.services.parsing import ColumnInfo, ParsedTable
+from app.services.recovery import INTERRUPTED_MESSAGE
+from app.workers.jobs import CancelToken, JobCancelled, JobRunner
 
 _INTERNAL_FAILURE_MESSAGE = "파이프라인을 실행하는 중 문제가 발생했습니다. 다시 시도해 주세요."
+CANCELLED_MESSAGE = "실행을 취소했습니다."
+
+RunStage = Literal["queued", "reading", "computing", "storing"]
+_ACTIVE = (JobStatus.QUEUED.value, JobStatus.RUNNING.value)
+_RETRYABLE = (
+    JobStatus.FAILED.value,
+    JobStatus.INTERRUPTED.value,
+    JobStatus.CANCELLED.value,
+)
+# Makes "is a run of this pipeline unfinished?" and "queue one" a single step.
+_submit_lock = threading.Lock()
 
 logger = get_logger("pipelines")
 
@@ -272,17 +291,74 @@ def validate_revision(session: Session, revision: PipelineRevision) -> Validatio
 # --- execution --------------------------------------------------------------
 
 
-def _finish_failed(session: Session, run_id: str, code: str, message: str) -> PipelineRun:
+@dataclass(frozen=True)
+class RunServices:
+    """What a run needs on the worker thread, where there is no request to ask."""
+
+    session_factory: sessionmaker[Session]
+    store: AnalyticsStore
+    settings: Settings
+
+
+class RunTimeout(Exception):
+    """The run used up ``pipeline_timeout_seconds``."""
+
+
+def _finish(session: Session, run_id: str, status: JobStatus, code: str, message: str) -> None:
+    """End a run without a result. Whatever the session was doing is discarded."""
     session.rollback()
     run = session.get(PipelineRun, run_id)
     if run is None:  # pragma: no cover - the run row is committed before work starts
         raise RuntimeError("pipeline run disappeared")
-    run.status = JobStatus.FAILED.value
+    run.status = status.value
     run.error_code = code
     run.error_message = message
     run.ended_at = utcnow()
     session.commit()
-    return run
+
+
+def _progress(stage: RunStage, completed: int, total: int) -> dict[str, Any]:
+    return {"stage": stage, "completed_steps": completed, "total_steps": total}
+
+
+class _RunTracker:
+    """Progress, warnings and stop checks of the run being executed."""
+
+    def __init__(
+        self, session: Session, run: PipelineRun, token: CancelToken, settings: Settings, total: int
+    ) -> None:
+        self._session = session
+        self._run = run
+        self._token = token
+        self._deadline = time.monotonic() + settings.pipeline_timeout_seconds
+        self._total = total
+        self._completed = 0
+        self._stage: RunStage = "queued"
+        self.warnings: list[str] = []
+
+    def checkpoint(self) -> None:
+        """Raise if the run was cancelled or ran out of time. Cheap; called often."""
+        self._token.raise_if_cancelled()
+        if time.monotonic() > self._deadline:
+            raise RunTimeout
+
+    def report(self, stage: RunStage, *, step_done: bool = False) -> None:
+        """Record where the run is. Writes only when something changed."""
+        if stage == self._stage and not step_done:
+            return
+        self._stage = stage
+        self._completed = min(self._total, self._completed + int(step_done))
+        self._run.details_json = {
+            **(self._run.details_json or {}),
+            "progress": _progress(stage, self._completed, self._total),
+        }
+        self._session.commit()
+
+
+def _step_count(compiled: CompiledGraph) -> int:
+    """One step per input read and per join prepared, one to compute, one to store."""
+    joins = sum(1 for item in compiled.order if isinstance(item.node, JoinNode))
+    return len(compiled.sources) + joins + 2
 
 
 def _evaluate(
@@ -290,22 +366,77 @@ def _evaluate(
     store: AnalyticsStore,
     session: Session,
     graph_settings: GraphSettings,
+    tracker: _RunTracker,
+    settings: Settings,
 ) -> pl.DataFrame:
-    """Build the LazyFrame chain in execution order and materialize the output."""
+    """Build the LazyFrame chain in execution order and materialize the output.
+
+    Nothing is computed until the output is collected, with one exception: the
+    two inputs of a join are materialized first so its exact result size is
+    known - and can be refused - before the join is built.
+    """
     frames: dict[str, pl.LazyFrame] = {}
+    tables: dict[str, pl.DataFrame] = {}
+
+    def materialize(node_id: str) -> pl.DataFrame:
+        if node_id not in tables:
+            tables[node_id] = collect(
+                frames[node_id], compiled.node(node_id).schema, tracker.checkpoint
+            )
+            frames[node_id] = tables[node_id].lazy()
+        return tables[node_id]
+
     for item in compiled.order:
+        tracker.checkpoint()
         node = item.node
         if isinstance(node, SourceNode):
+            tracker.report("reading")
             version = session.get(DatasetVersion, node.params.dataset_version_id)
             if version is None:  # pragma: no cover - checked during compilation
                 raise NodeExecutionError("원본 데이터셋 버전을 찾을 수 없습니다.")
-            inputs = {INPUT_PORT: store.read_frame(version.physical_table).lazy()}
+            tables[node.id] = store.read_frame(version.physical_table)
+            inputs = {INPUT_PORT: tables[node.id].lazy()}
             schemas = {INPUT_PORT: item.schema}
+            tracker.report("reading", step_done=True)
         else:
+            if isinstance(node, JoinNode):
+                tracker.report("computing")
+                left = materialize(item.inputs[LEFT_PORT])
+                right = materialize(item.inputs[RIGHT_PORT])
+                _check_join_size(node, left, right, tracker, settings)
+                tracker.report("computing", step_done=True)
             inputs = {port: frames[source] for port, source in item.inputs.items()}
             schemas = {port: compiled.node(source).schema for port, source in item.inputs.items()}
         frames[node.id] = build(node, inputs, schemas, graph_settings)
-    return collect(frames[compiled.output.node.id], compiled.output.schema)
+
+    tracker.report("computing")
+    result = collect(frames[compiled.output.node.id], compiled.output.schema, tracker.checkpoint)
+    tracker.report("computing", step_done=True)
+    return result
+
+
+def _check_join_size(
+    node: JoinNode,
+    left: pl.DataFrame,
+    right: pl.DataFrame,
+    tracker: _RunTracker,
+    settings: Settings,
+) -> None:
+    rows = join_row_count(node, left, right)
+    if rows > settings.pipeline_max_join_rows:
+        raise AppError(
+            ErrorCode.RESOURCE_LIMIT,
+            f"결합 노드 ‘{node.id}’의 결과가 {rows:,}행이 되어 실행하지 않았습니다. "
+            f"최대 {settings.pipeline_max_join_rows:,}행까지 결합할 수 있습니다. "
+            "키 값이 양쪽에서 여러 번 반복되는지 확인해 주세요.",
+            status_code=413,
+        )
+    if rows > max(left.height, right.height):
+        tracker.warnings.append(
+            f"결합 노드 ‘{node.id}’의 결과가 {rows:,}행으로, 입력(왼쪽 {left.height:,}행, "
+            f"오른쪽 {right.height:,}행)보다 많습니다. 같은 키 값이 양쪽에 여러 번 있어 "
+            "행이 늘어났습니다."
+        )
 
 
 def _result_table(result: pl.DataFrame, schema: TableSchema, source: dict[str, Any]) -> ParsedTable:
@@ -339,17 +470,44 @@ def _output_dataset(session: Session, name: str) -> tuple[Dataset, bool, int]:
     return dataset, False, (latest or 0) + 1
 
 
-def run_pipeline(
+def _active_run_id(session: Session, pipeline: Pipeline) -> str | None:
+    return session.execute(
+        select(PipelineRun.id)
+        .join(PipelineRevision, PipelineRevision.id == PipelineRun.revision_id)
+        .where(PipelineRevision.pipeline_id == pipeline.id, PipelineRun.status.in_(_ACTIVE))
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def start_run(
     session: Session,
-    store: AnalyticsStore,
-    settings: Settings,
+    runner: JobRunner,
+    services: RunServices,
     pipeline: Pipeline,
     revision: PipelineRevision,
+    *,
+    retry_of: str | None = None,
 ) -> PipelineRun:
-    """Execute ``revision`` and publish its output. Always returns a finished run."""
-    run = PipelineRun(id=new_id(), revision_id=revision.id, status=JobStatus.RUNNING.value)
-    session.add(run)
-    session.commit()
+    """Check ``revision`` and queue it. The run itself happens on the job runner.
+
+    An invalid graph never enters the queue: it is recorded as a failed run
+    and refused here. A pipeline has at most one unfinished run at a time.
+    """
+    with _submit_lock:
+        if _active_run_id(session, pipeline) is not None:
+            raise AppError(
+                ErrorCode.CONFLICT,
+                "이 파이프라인은 이미 실행 중입니다. 끝나거나 취소한 뒤 다시 실행해 주세요.",
+                status_code=409,
+            )
+        run = PipelineRun(
+            id=new_id(),
+            revision_id=revision.id,
+            status=JobStatus.QUEUED.value,
+            details_json={"retry_of": retry_of} if retry_of else {},
+        )
+        session.add(run)
+        session.commit()
     run_id = run.id
 
     try:
@@ -357,17 +515,81 @@ def run_pipeline(
         compiled = compile_graph(graph, source_resolver(session))
     except GraphValidationError as error:
         failure = graph_error(error)
-        _finish_failed(session, run_id, failure.code.value, failure.message)
+        _finish(session, run_id, JobStatus.FAILED, failure.code.value, failure.message)
         raise failure from error
 
     run.inputs_json = [
         {"node_id": node_id, "dataset_version_id": version_id}
         for node_id, version_id in compiled.sources
     ]
+    run.details_json = {
+        **(run.details_json or {}),
+        "progress": _progress("queued", 0, _step_count(compiled)),
+    }
     session.commit()
+    try:
+        runner.submit(run_id, lambda token: execute_run(services, run_id, token))
+    except RuntimeError as error:
+        # Only while the app is shutting down.
+        _finish(
+            session,
+            run_id,
+            JobStatus.INTERRUPTED,
+            ErrorCode.INTERRUPTED.value,
+            INTERRUPTED_MESSAGE,
+        )
+        raise AppError(ErrorCode.INTERRUPTED, INTERRUPTED_MESSAGE, status_code=503) from error
+    return run
+
+
+def execute_run(services: RunServices, run_id: str, token: CancelToken) -> None:
+    """Job-runner entry point: run a queued run and record how it ended. Never raises."""
+    with services.session_factory() as session:
+        try:
+            _execute(session, services, run_id, token)
+        except Exception as exc:
+            # Last resort, for a failure while recording a failure: a run must
+            # never stay ``running``. Only the type is logged (no user data).
+            logger.error(
+                "pipeline run could not record its outcome",
+                extra={"run_id": run_id, "exception_type": type(exc).__name__},
+            )
+            _finish(
+                session,
+                run_id,
+                JobStatus.FAILED,
+                ErrorCode.INTERNAL_ERROR.value,
+                _INTERNAL_FAILURE_MESSAGE,
+            )
+
+
+def _execute(session: Session, services: RunServices, run_id: str, token: CancelToken) -> None:
+    # Claim the run. If it is no longer queued it was cancelled while waiting.
+    claimed = cast(
+        "CursorResult[Any]",
+        session.execute(
+            update(PipelineRun)
+            .where(PipelineRun.id == run_id, PipelineRun.status == JobStatus.QUEUED.value)
+            .values(status=JobStatus.RUNNING.value)
+        ),
+    )
+    session.commit()
+    if claimed.rowcount != 1:
+        return
+    run = session.get(PipelineRun, run_id)
+    revision = session.get(PipelineRevision, run.revision_id) if run else None
+    pipeline = session.get(Pipeline, revision.pipeline_id) if revision else None
+    if run is None or revision is None or pipeline is None:  # pragma: no cover - foreign keys
+        raise RuntimeError("pipeline run lost its revision")
+    settings = services.settings
 
     try:
-        result = _evaluate(compiled, store, session, graph.settings)
+        token.raise_if_cancelled()
+        # Compiled again: a source may have been archived since the run was queued.
+        graph = PipelineGraph.model_validate(revision.graph_json)
+        compiled = compile_graph(graph, source_resolver(session))
+        tracker = _RunTracker(session, run, token, settings, _step_count(compiled))
+        result = _evaluate(compiled, services.store, session, graph.settings, tracker, settings)
         if result.height > settings.max_import_rows:
             raise AppError(
                 ErrorCode.RESOURCE_LIMIT,
@@ -375,17 +597,106 @@ def run_pipeline(
                 f"최대 {settings.max_import_rows:,}행까지 저장할 수 있습니다.",
                 status_code=413,
             )
-        finished = _publish(session, store, pipeline, revision, run, compiled, result)
+        # The last moment a cancellation is honoured: once the result starts
+        # being stored, the run finishes.
+        tracker.checkpoint()
+        tracker.report("storing")
+        _publish(
+            session, services.store, pipeline, revision, run, compiled, result, tracker.warnings
+        )
+    except JobCancelled as cancelled:
+        if cancelled.reason == "shutdown":
+            _finish(
+                session,
+                run_id,
+                JobStatus.INTERRUPTED,
+                ErrorCode.INTERRUPTED.value,
+                INTERRUPTED_MESSAGE,
+            )
+        else:
+            _finish(
+                session, run_id, JobStatus.CANCELLED, ErrorCode.CANCELLED.value, CANCELLED_MESSAGE
+            )
+    except RunTimeout:
+        _finish(
+            session,
+            run_id,
+            JobStatus.FAILED,
+            ErrorCode.RESOURCE_LIMIT.value,
+            f"실행 시간이 {settings.pipeline_timeout_seconds:g}초를 넘어 중단했습니다. "
+            "입력을 줄이거나 결합 조건을 확인해 주세요.",
+        )
+    except GraphValidationError as error:
+        failure = graph_error(error)
+        _finish(session, run_id, JobStatus.FAILED, failure.code.value, failure.message)
     except NodeExecutionError as error:
-        _finish_failed(session, run_id, ErrorCode.PIPELINE_FAILED.value, error.message)
-        raise AppError(ErrorCode.PIPELINE_FAILED, error.message, status_code=422) from error
+        _finish(session, run_id, JobStatus.FAILED, ErrorCode.PIPELINE_FAILED.value, error.message)
     except AppError as error:
-        _finish_failed(session, run_id, error.code.value, error.message)
-        raise
-    except BaseException:
-        _finish_failed(session, run_id, ErrorCode.INTERNAL_ERROR.value, _INTERNAL_FAILURE_MESSAGE)
-        raise
-    return finished
+        _finish(session, run_id, JobStatus.FAILED, error.code.value, error.message)
+    except Exception as exc:
+        frames = traceback.extract_tb(exc.__traceback__)
+        logger.error(
+            "pipeline run failed unexpectedly",
+            extra={
+                "run_id": run_id,
+                "exception_type": type(exc).__name__,
+                "frames": [f"{frame.name}:{frame.lineno}" for frame in frames[-8:]],
+            },
+        )
+        _finish(
+            session,
+            run_id,
+            JobStatus.FAILED,
+            ErrorCode.INTERNAL_ERROR.value,
+            _INTERNAL_FAILURE_MESSAGE,
+        )
+
+
+def cancel_run(session: Session, runner: JobRunner, run: PipelineRun) -> PipelineRun:
+    """Stop a run that has not finished. A finished run is returned unchanged.
+
+    A queued run ends at once. A running one is asked to stop and ends as
+    ``cancelled`` shortly after, unless its result was already being stored.
+    """
+    if run.status == JobStatus.QUEUED.value:
+        # Conditional, so it cannot overwrite a run the worker has just claimed.
+        session.execute(
+            update(PipelineRun)
+            .where(PipelineRun.id == run.id, PipelineRun.status == JobStatus.QUEUED.value)
+            .values(
+                status=JobStatus.CANCELLED.value,
+                error_code=ErrorCode.CANCELLED.value,
+                error_message=CANCELLED_MESSAGE,
+                ended_at=utcnow(),
+            )
+        )
+        session.commit()
+        session.refresh(run)
+    if run.status == JobStatus.RUNNING.value:
+        runner.cancel(run.id)
+    return run
+
+
+def retry_run(
+    session: Session, runner: JobRunner, services: RunServices, run: PipelineRun
+) -> PipelineRun:
+    """Queue a new run of the same revision (and therefore the same inputs).
+
+    Nothing is retried automatically: the engine is deterministic, so a run
+    that failed on its data fails again. A retry is for a run that was
+    interrupted or cancelled, or that failed for a reason since removed.
+    """
+    if run.status not in _RETRYABLE:
+        raise AppError(
+            ErrorCode.CONFLICT,
+            "실패했거나 중단·취소된 실행만 다시 시도할 수 있습니다.",
+            status_code=409,
+        )
+    revision = session.get(PipelineRevision, run.revision_id)
+    if revision is None:  # pragma: no cover - protected by a foreign key
+        raise _not_found("파이프라인 리비전을 찾을 수 없습니다.")
+    pipeline = get_pipeline(session, revision.pipeline_id)
+    return start_run(session, runner, services, pipeline, revision, retry_of=run.id)
 
 
 def _publish(
@@ -396,7 +707,18 @@ def _publish(
     run: PipelineRun,
     compiled: CompiledGraph,
     result: pl.DataFrame,
+    warnings: list[str],
 ) -> PipelineRun:
+    def finished(*, reused: bool, row_count: int) -> dict[str, Any]:
+        total = _step_count(compiled)
+        return {
+            **(run.details_json or {}),
+            "reused_existing_version": reused,
+            "row_count": row_count,
+            "warnings": warnings,
+            "progress": _progress("storing", total, total),
+        }
+
     output_node = compiled.output.node
     if not isinstance(output_node, OutputNode):  # pragma: no cover - guaranteed by compile
         raise RuntimeError("output node missing")
@@ -430,7 +752,7 @@ def _publish(
             # instead of storing an identical copy.
             run.status = JobStatus.SUCCEEDED.value
             run.output_version_id = latest.id
-            run.details_json = {"reused_existing_version": True, "row_count": latest.row_count}
+            run.details_json = finished(reused=True, row_count=latest.row_count)
             run.ended_at = utcnow()
             session.commit()
             return run
@@ -467,7 +789,7 @@ def _publish(
         version.content_sha256 = digest
         run.status = JobStatus.SUCCEEDED.value
         run.output_version_id = version_id
-        run.details_json = {"reused_existing_version": False, "row_count": row_count}
+        run.details_json = finished(reused=False, row_count=row_count)
         run.ended_at = utcnow()
         session.add(
             AuditEvent(

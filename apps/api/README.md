@@ -48,8 +48,9 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 - `GET /api/v1/health` reports `consistency`: whether every published version
   had its DuckDB table at startup. A mismatch is reported, never auto-repaired.
 - Transformations are a closed set of typed nodes (`app/domain/pipeline.py`,
-  `app/domain/nodes.py`): `source`, `select`, `filter`, `fill_null`,
-  `drop_duplicates`, `group_by`, `output`. There is no expression language,
+  `app/domain/nodes.py`): `source`, `select`, `rename`, `filter`,
+  `fill_null`, `drop_null`, `drop_duplicates`, `sort`, `group_by`, `join`,
+  `output`. There is no expression language,
   `eval` or plugin mechanism. Each node first infers and checks its output
   schema, then builds a Polars LazyFrame from validated names and literals.
   - Literals are never converted between kinds (`"5"` is not `5`, `true` is
@@ -59,12 +60,47 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   - `drop_duplicates` keeps the first occurrence; `group_by` returns groups in
     order of first occurrence. The sum of a group without values is null, and
     an integer sum that overflows 64 bits is an error, not a wrapped number.
+  - `rename` applies all its renames at once (two columns may swap names) and
+    refuses a result with two equal names, also when only the case differs.
+    `sort` is stable, puts empty values first or last for every key as
+    chosen, and treats a float NaN as a value above every number.
+    `drop_null` removes a row when any checked column is empty (NaN is a
+    value, not an empty cell).
+  - `join` has two inputs (`left`, `right`) and the same result shape for
+    `inner`, `left`, `right` and `full`: every left column, then the right
+    columns that are not keys (a clashing name gets `right_suffix`). For
+    `right` and `full` the key columns also take the right side's value where
+    no left row matched. Key types are never converted and an empty key never
+    matches. Rows keep the left input's order (`right`: the right input's);
+    `full` appends the unmatched right rows.
 - A pipeline is a named graph saved as immutable revisions
   (`app/services/transformations.py`). Running a revision compiles the graph
   (`app/domain/graph.py`: ports, cycles, topological order, schema inference),
   reads only published dataset versions, and publishes the result as a new
   immutable version with the same pending -> load -> ready sequence as an
   import. The run records the revision and the exact input versions.
+  - Runs are executed by one background thread, one at a time
+    (`app/workers/jobs.py`; see `docs/decisions/ADR-008-pipeline-run-execution.md`).
+    `POST /pipelines/{id}/run` validates the graph, queues the run and
+    answers 202; `GET /pipeline-runs/{id}` reports `status`
+    (`queued`, `running`, `succeeded`, `failed`, `cancelled`, `interrupted`),
+    `progress`, `warnings` and the error. A pipeline has at most one
+    unfinished run (409 otherwise).
+  - `POST /pipeline-runs/{id}/cancel` ends a queued run at once and stops a
+    running one, including a Polars query in mid-flight. A cancellation that
+    arrives after the result started being stored has no effect. A cancelled
+    run publishes nothing.
+  - Nothing is retried automatically: the engine is deterministic, so the
+    same revision on the same inputs fails the same way.
+    `POST /pipeline-runs/{id}/retry` queues a new run of the same revision
+    for a `failed`, `interrupted` or `cancelled` run (`retry_of` links them).
+  - Limits: a run longer than `DATACRAFT_PIPELINE_TIMEOUT_SECONDS` is stopped
+    (`RESOURCE_LIMIT`). The exact row count of a join is computed before the
+    join is built; above `DATACRAFT_PIPELINE_MAX_JOIN_ROWS` the run fails,
+    and a join that returns more rows than either input succeeds with a
+    warning that names the node.
+  - On shutdown unfinished runs are recorded as `interrupted`; after a crash
+    startup does the same and removes any unpublished version and table.
   - The output goes to the active dataset with the output node's name (next
     version) or creates it. A result equal to that dataset's latest version is
     not stored again; the run points at the existing version.
@@ -121,14 +157,15 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `INVALID_FILENAME` | 400 | The file name carries a path or unsafe characters |
 | `INVALID_FORMAT` | 400 / 415 | Unsupported type, or content that does not match / cannot be parsed |
 | `EMPTY_FILE` | 400 | No bytes, no columns or no data rows |
-| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit |
+| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time |
 | `DUPLICATE_DATA` | 409 | The same data is already stored (`details` names the dataset) |
-| `CONFLICT` | 409 | A dataset with that name already exists |
+| `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, or the run cannot be retried |
 | `NOT_FOUND` | 404 | Unknown, unpublished or archived item |
 | `METHOD_NOT_ALLOWED` | 405 | Wrong HTTP method |
 | `FORBIDDEN_ORIGIN` | 403 | Rejected by the Host / Origin / CSRF guard |
 | `PIPELINE_INVALID` | 422 | The graph is incomplete or a node does not fit its input (`details` lists nodes) |
 | `PIPELINE_CYCLE` | 422 | The graph contains a cycle |
-| `PIPELINE_FAILED` | 422 | The run failed while processing data (for example an integer overflow) |
-| `INTERRUPTED` | — | Job or run only: the app stopped before it finished |
+| `PIPELINE_FAILED` | — | Run only: it failed while processing data (for example an integer overflow) |
+| `INTERRUPTED` | — / 503 | Job or run: the app stopped before it finished |
+| `CANCELLED` | — | Run only: it was cancelled on request |
 | `INTERNAL_ERROR` | 500 | Unexpected failure; details are in the server log only |

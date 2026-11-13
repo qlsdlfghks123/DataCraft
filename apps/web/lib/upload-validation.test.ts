@@ -14,6 +14,8 @@ const LIMITS: Limits = {
   allowed_extensions: ["csv", "json", "jsonl", "ndjson", "parquet", "xlsx"],
   csv_encodings: ["utf-8", "cp949"],
   max_import_rows: 100,
+  pipeline_timeout_seconds: 600,
+  pipeline_max_join_rows: 10_000_000,
   max_import_columns: 10,
   preview_max_rows: 100,
   default_page_size: 50,

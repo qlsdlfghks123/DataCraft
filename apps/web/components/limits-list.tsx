@@ -33,6 +33,8 @@ export function LimitsList() {
     ["데이터셋 최대 행 수", `${formatNumber(data.max_import_rows)}행`],
     ["데이터셋 최대 열 수", `${formatNumber(data.max_import_columns)}열`],
     ["미리보기 한 번에 표시하는 최대 행 수", `${formatNumber(data.preview_max_rows)}행`],
+    ["파이프라인 최대 실행 시간", `${formatNumber(data.pipeline_timeout_seconds)}초`],
+    ["파이프라인 결합 결과 최대 행 수", `${formatNumber(data.pipeline_max_join_rows)}행`],
     [
       "SQL 결과 행 수",
       `기본 ${formatNumber(data.sql_default_rows)}행, 최대 ${formatNumber(data.sql_max_rows)}행`,

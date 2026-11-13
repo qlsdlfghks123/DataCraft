@@ -3,19 +3,32 @@ import type {
   GraphNode,
   GraphNodeType,
   GraphSettings,
+  JoinType,
   PipelineGraph,
   SchemaColumn,
 } from "@/lib/types/api";
 
 export const INPUT_HANDLE = "input";
 
+export const LEFT_HANDLE = "left";
+export const RIGHT_HANDLE = "right";
+
+/** One input of a node. Each input takes exactly one connection. */
+export type InputPort = { handle: string; label: string };
+
 export type NodeTypeInfo = {
   type: GraphNodeType;
   label: string;
   description: string;
-  hasInput: boolean;
+  inputs: readonly InputPort[];
   hasOutput: boolean;
 };
+
+const SINGLE_INPUT: readonly InputPort[] = [{ handle: INPUT_HANDLE, label: "입력" }];
+const JOIN_INPUTS: readonly InputPort[] = [
+  { handle: LEFT_HANDLE, label: "왼쪽 입력" },
+  { handle: RIGHT_HANDLE, label: "오른쪽 입력" },
+];
 
 /** The closed set of node types, in palette order. */
 export const NODE_TYPES: readonly NodeTypeInfo[] = [
@@ -23,49 +36,77 @@ export const NODE_TYPES: readonly NodeTypeInfo[] = [
     type: "source",
     label: "데이터 원본",
     description: "데이터셋의 한 버전을 읽습니다.",
-    hasInput: false,
+    inputs: [],
     hasOutput: true,
   },
   {
     type: "select",
     label: "열 선택",
     description: "필요한 열만 남깁니다.",
-    hasInput: true,
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
+    type: "rename",
+    label: "열 이름 바꾸기",
+    description: "열의 이름을 바꿉니다.",
+    inputs: SINGLE_INPUT,
     hasOutput: true,
   },
   {
     type: "filter",
     label: "행 필터",
     description: "조건에 맞는 행만 남깁니다.",
-    hasInput: true,
+    inputs: SINGLE_INPUT,
     hasOutput: true,
   },
   {
     type: "fill_null",
     label: "빈 값 채우기",
     description: "빈 값을 지정한 값으로 바꿉니다.",
-    hasInput: true,
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
+    type: "drop_null",
+    label: "빈 값 행 제거",
+    description: "빈 값이 있는 행을 지웁니다.",
+    inputs: SINGLE_INPUT,
     hasOutput: true,
   },
   {
     type: "drop_duplicates",
     label: "중복 제거",
     description: "같은 행은 처음 것만 남깁니다.",
-    hasInput: true,
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
+    type: "sort",
+    label: "정렬",
+    description: "기준 열의 값 순서대로 행을 늘어놓습니다.",
+    inputs: SINGLE_INPUT,
     hasOutput: true,
   },
   {
     type: "group_by",
     label: "묶어서 집계",
     description: "기준 열로 묶어 합계 등을 구합니다.",
-    hasInput: true,
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
+    type: "join",
+    label: "결합",
+    description: "두 입력을 키 열이 같은 행끼리 옆으로 붙입니다.",
+    inputs: JOIN_INPUTS,
     hasOutput: true,
   },
   {
     type: "output",
     label: "결과 저장",
     description: "결과를 새 데이터셋 버전으로 저장합니다.",
-    hasInput: true,
+    inputs: SINGLE_INPUT,
     hasOutput: false,
   },
 ];
@@ -99,6 +140,22 @@ export const AGGREGATE_LABELS: Record<string, string> = {
   max: "최댓값",
   count: "개수",
 };
+
+export const JOIN_TYPE_LABELS: Record<JoinType, string> = {
+  inner: "양쪽에 모두 있는 행만",
+  left: "왼쪽 행은 모두",
+  right: "오른쪽 행은 모두",
+  full: "양쪽 행 모두",
+};
+
+export const JOIN_TYPE_SHORT_LABELS: Record<JoinType, string> = {
+  inner: "안쪽 결합",
+  left: "왼쪽 결합",
+  right: "오른쪽 결합",
+  full: "전체 결합",
+};
+
+export const DEFAULT_RIGHT_SUFFIX = "_right";
 
 export const EMPTY_GRAPH: PipelineGraph = {
   schema_version: 1,
@@ -134,6 +191,18 @@ export function createNode(
       return { ...base, type, params: { subset: null } };
     case "group_by":
       return { ...base, type, params: { keys: [], aggregations: [] } };
+    case "rename":
+      return { ...base, type, params: { renames: [] } };
+    case "sort":
+      return { ...base, type, params: { keys: [], nulls: "last" } };
+    case "join":
+      return {
+        ...base,
+        type,
+        params: { how: "inner", keys: [], right_suffix: DEFAULT_RIGHT_SUFFIX },
+      };
+    case "drop_null":
+      return { ...base, type, params: { subset: null } };
     case "output":
       return { ...base, type, params: { dataset_name: "" } };
   }
@@ -209,14 +278,37 @@ export function inputOf(
   return edge ? edge.source : null;
 }
 
-/** Columns arriving at a node: the output schema of the node feeding it. */
+/** Columns arriving at one input of a node: the output schema of the node feeding it. */
 export function inputColumns(
   nodeId: string,
   edges: readonly GraphEdge[],
   nodeSchemas: Record<string, SchemaColumn[]>,
+  handle: string = INPUT_HANDLE,
 ): SchemaColumn[] | null {
-  const source = inputOf(edges, nodeId);
+  const source = inputOf(edges, nodeId, handle);
   return source === null ? null : (nodeSchemas[source] ?? null);
+}
+
+/**
+ * Nodes that may be connected to an input of `target`: anything with an
+ * output whose connection would not close a loop. The input's current
+ * connection is ignored, because choosing another node replaces it.
+ */
+export function connectableSources(
+  graph: PipelineGraph,
+  target: string,
+  handle: string = INPUT_HANDLE,
+): GraphNode[] {
+  const others = graph.edges.filter(
+    (edge) =>
+      !(edge.target === target && (edge.target_handle ?? INPUT_HANDLE) === handle),
+  );
+  return graph.nodes.filter(
+    (candidate) =>
+      candidate.id !== target &&
+      nodeTypeInfo(candidate.type).hasOutput &&
+      !wouldCreateCycle(others, candidate.id, target),
+  );
 }
 
 /** Removes a node and every edge touching it. */
@@ -232,6 +324,31 @@ export function removeNode(graph: PipelineGraph, nodeId: string): PipelineGraph 
 
 const COLUMN_GAP = 260;
 const ROW_GAP = 130;
+
+/**
+ * Where a node added from the palette goes. A source is stacked under the
+ * sources already there, so its connection does not run across another
+ * source; any other node goes one column to the right of the rightmost node.
+ */
+export function nextNodePosition(
+  type: GraphNodeType,
+  placed: readonly { type: GraphNodeType; position: Point }[],
+): Point {
+  if (placed.length === 0) {
+    return { x: 0, y: 0 };
+  }
+  const sources = placed.filter((node) => node.type === "source");
+  if (type === "source" && sources.length > 0) {
+    return {
+      x: Math.min(...sources.map((node) => node.position.x)),
+      y: Math.max(...sources.map((node) => node.position.y)) + ROW_GAP,
+    };
+  }
+  const rightmost = placed.reduce((best, node) =>
+    node.position.x > best.position.x ? node : best,
+  );
+  return { x: rightmost.position.x + COLUMN_GAP, y: rightmost.position.y };
+}
 
 /**
  * Positions for nodes that have none: each node is placed one column to the
@@ -286,11 +403,27 @@ export function normalizeSettings(settings: GraphSettings | undefined): GraphSet
   return { on_null_comparison: settings?.on_null_comparison ?? "exclude" };
 }
 
-/** One line describing what a node is set up to do, for its card. */
-export function nodeSummary(node: GraphNode): string {
+/** Dataset name by dataset version id, for the versions the editor knows. */
+export type SourceNames = ReadonlyMap<string, string>;
+
+const NO_SOURCE_NAMES: SourceNames = new Map();
+
+/**
+ * One line describing what a node is set up to do, for its card. A source
+ * shows the name of its dataset when `sourceNames` knows the chosen version.
+ */
+export function nodeSummary(
+  node: GraphNode,
+  sourceNames: SourceNames = NO_SOURCE_NAMES,
+): string {
   switch (node.type) {
-    case "source":
-      return node.params.dataset_version_id ? "데이터셋 선택됨" : "데이터셋을 선택하세요";
+    case "source": {
+      const versionId = node.params.dataset_version_id;
+      if (!versionId) {
+        return "데이터셋을 선택하세요";
+      }
+      return sourceNames.get(versionId) ?? "데이터셋 선택됨";
+    }
     case "select": {
       const count = node.params.columns?.length ?? 0;
       return count > 0 ? `열 ${count}개` : "열을 선택하세요";
@@ -322,6 +455,34 @@ export function nodeSummary(node: GraphNode): string {
         ? `${keys.join(", ")} · 집계 ${aggregations.length}개`
         : "기준 열을 선택하세요";
     }
+    case "rename": {
+      const renames = node.params.renames ?? [];
+      return renames.length > 0
+        ? renames.map((item) => `${item.column} → ${item.new_name}`).join(", ")
+        : "바꿀 열을 추가하세요";
+    }
+    case "sort": {
+      const keys = node.params.keys ?? [];
+      return keys.length > 0
+        ? keys
+            .map((key) => `${key.column} ${key.descending ? "내림차순" : "오름차순"}`)
+            .join(", ")
+        : "정렬 기준을 추가하세요";
+    }
+    case "join": {
+      const keys = node.params.keys ?? [];
+      if (keys.length === 0) {
+        return "키 열을 추가하세요";
+      }
+      const pairs = keys.map((key) =>
+        key.left === key.right ? key.left : `${key.left} = ${key.right}`,
+      );
+      return `${JOIN_TYPE_SHORT_LABELS[node.params.how ?? "inner"]} · ${pairs.join(", ")}`;
+    }
+    case "drop_null":
+      return node.params.subset && node.params.subset.length > 0
+        ? `기준 열 ${node.params.subset.length}개`
+        : "모든 열 기준";
     case "output":
       return node.params.dataset_name || "이름을 입력하세요";
   }

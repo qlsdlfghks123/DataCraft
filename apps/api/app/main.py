@@ -27,6 +27,7 @@ from app.db.sqlite import (
     run_migrations,
 )
 from app.services.recovery import reconcile_unpublished
+from app.workers.jobs import JobRunner
 
 logger = get_logger("main")
 
@@ -59,13 +60,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         raise
     app.state.analytics_store = store
 
+    runner = JobRunner()
+    app.state.job_runner = runner
     try:
         # Remove anything a previous run left unpublished before serving requests.
         with app.state.session_factory() as session:
             app.state.reconcile_report = reconcile_unpublished(session, store, settings)
+        # Started only now: nothing may run while the stores are being reconciled.
+        runner.start()
         logger.info("api started", extra={"version": __version__})
         yield
     finally:
+        # Jobs stop first (a running pipeline is recorded as interrupted) so
+        # nothing touches the stores while they close.
+        if not runner.stop():
+            logger.error("background jobs did not stop in time")
         store.close()
         engine.dispose()
         logger.info("api stopped")

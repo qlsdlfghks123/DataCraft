@@ -483,29 +483,51 @@ PASS_THROUGH: dict[str, dict[str, Any]] = {
         "keys": ["id", "region", "amount"],
         "aggregations": [{"function": "count", "alias": "n"}],
     },
+    "sort": {"keys": [{"column": "id"}, {"column": "amount", "descending": True}]},
+    "drop_null": {},
+    "join": {"how": "full", "keys": [{"left": "id", "right": "id"}]},
     "output": {"dataset_name": "결과"},
 }
-MIDDLE_TYPES = sorted(set(PASS_THROUGH) - {"source", "output"})
-HANDLES = ["input", "input", "input", "left", "other"]
+#: Types with the single port "input" that keep the ``SALES`` columns.
+MIDDLE_TYPES = sorted(set(PASS_THROUGH) - {"source", "output", "join"})
+HANDLES = ["input", "input", "input", "left", "right", "other"]
+
+
+def node_doc(node_id: str, node_type: str) -> dict[str, Any]:
+    params = dict(PASS_THROUGH[node_type])
+    if node_type == "join":
+        # A suffix of its own, so joins can be nested without name clashes.
+        params["right_suffix"] = f"_{node_id}"
+    return {"id": node_id, "type": node_type, "params": params}
 
 
 @st.composite
 def documents(draw: st.DrawFn) -> dict[str, Any]:
-    """A correct chain with a few random edits, so both valid and broken graphs occur.
+    """A correct graph with a few random edits, so both valid and broken graphs occur.
 
-    Every node's parameters fit the ``SALES`` columns and keep them, so whether
-    the document is valid depends on its structure alone.
+    The base is a chain, optionally with a second source joined in. Every
+    node's parameters fit the ``SALES`` columns and keep them, so whether the
+    document is valid depends on its structure alone.
     """
     middle = draw(st.lists(st.sampled_from(MIDDLE_TYPES), max_size=5))
     types = ["source", *middle, "output"]
     nodes: list[dict[str, Any]] = [
-        {"id": f"n{index}", "type": node_type, "params": PASS_THROUGH[node_type]}
-        for index, node_type in enumerate(types)
+        node_doc(f"n{index}", node_type) for index, node_type in enumerate(types)
     ]
     edges = [
         {"source": f"n{index}", "target": f"n{index + 1}", "target_handle": "input"}
         for index in range(len(types) - 1)
     ]
+    if draw(st.booleans()):
+        # Splice a join into one connection and feed its other side from a new source.
+        spliced = edges[draw(st.integers(0, len(edges) - 1))]
+        left, right = draw(st.permutations(["left", "right"]))
+        nodes += [node_doc("j0", "join"), node_doc("s1", "source")]
+        edges += [
+            {"source": spliced["source"], "target": "j0", "target_handle": left},
+            {"source": "s1", "target": "j0", "target_handle": right},
+        ]
+        spliced["source"] = "j0"
     for _ in range(draw(st.integers(0, 3))):
         ids: list[str] = [node["id"] for node in nodes]
         edit = draw(st.sampled_from(["add_edge", "drop_edge", "add_node", "retarget", "repeat_id"]))
@@ -521,9 +543,7 @@ def documents(draw: st.DrawFn) -> dict[str, Any]:
             edges.pop(draw(st.integers(0, len(edges) - 1)))
         elif edit == "add_node":
             node_type = draw(st.sampled_from(sorted(PASS_THROUGH)))
-            nodes.append(
-                {"id": f"n{len(nodes)}", "type": node_type, "params": PASS_THROUGH[node_type]}
-            )
+            nodes.append(node_doc(f"n{len(nodes)}", node_type))
         elif edit == "retarget" and edges:
             edges[draw(st.integers(0, len(edges) - 1))]["target"] = draw(st.sampled_from(ids))
         elif edit == "repeat_id":
@@ -701,6 +721,10 @@ def table_schema(frame: pl.DataFrame) -> TableSchema:
     )
 
 
+#: Every type with the single port "input", for the random chains below.
+CHAIN_TYPES = [*MIDDLE_TYPES, "rename"]
+
+
 def draw_params(draw: st.DrawFn, node_type: str, schema: TableSchema, tag: str) -> dict[str, Any]:
     """Parameters that fit ``schema``."""
     names = schema.names
@@ -722,8 +746,20 @@ def draw_params(draw: st.DrawFn, node_type: str, schema: TableSchema, tag: str) 
         return params
     if node_type == "fill_null":
         return {"column": column.name, "value": as_literal(draw(VALUES[column.type]))}
-    if node_type == "drop_duplicates":
+    if node_type in {"drop_duplicates", "drop_null"}:
         return {"subset": draw(st.none() | subset)}
+    if node_type == "sort":
+        return {
+            "keys": [{"column": name, "descending": draw(st.booleans())} for name in draw(subset)],
+            "nulls": draw(st.sampled_from(["first", "last"])),
+        }
+    if node_type == "rename":
+        chosen = draw(subset)
+        return {
+            "renames": [
+                {"column": name, "new_name": f"r{tag}_{index}"} for index, name in enumerate(chosen)
+            ]
+        }
     aggregations = []
     for index in range(draw(st.integers(1, 3))):
         target = draw(st.sampled_from(schema.columns))
@@ -752,7 +788,7 @@ def pipelines(draw: st.DrawFn) -> tuple[pl.DataFrame, dict[str, Any]]:
     graph_settings = GraphSettings(on_null_comparison=draw(st.sampled_from(["exclude", "include"])))
     nodes = [src("n0")]
     for index in range(1, draw(st.integers(0, 5)) + 1):
-        node_type = draw(st.sampled_from(MIDDLE_TYPES))
+        node_type = draw(st.sampled_from(CHAIN_TYPES))
         node = {
             "id": f"n{index}",
             "type": node_type,
@@ -821,7 +857,7 @@ def test_property_every_node_produces_exactly_its_inferred_schema(
             continue
         before = results[item.inputs[INPUT_PORT]].height
         after = results[item.node.id].height
-        if item.node.type in {"select", "fill_null", "output"}:
+        if item.node.type in {"select", "fill_null", "rename", "sort", "output"}:
             assert after == before
         else:
             assert after <= before
@@ -893,7 +929,8 @@ def test_property_breaking_a_valid_graph_is_caught_before_execution(
     uses_columns = [
         node["id"]
         for node in nodes[1:-1]
-        if node["type"] != "drop_duplicates" or node["params"]["subset"] is not None
+        if node["type"] not in {"drop_duplicates", "drop_null"}
+        or node["params"]["subset"] is not None
     ]
     if uses_columns:
         assert not analysis.valid

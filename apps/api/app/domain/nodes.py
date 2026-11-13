@@ -15,11 +15,13 @@ of node types is the closed registry at the bottom of this module.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import math
 import re
+import time
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,19 +30,25 @@ import polars as pl
 from app.domain.pipeline import (
     MAX_TEXT_LITERAL_LENGTH,
     DropDuplicatesNode,
+    DropNullNode,
     FillNullNode,
     FilterNode,
     GraphSettings,
     GroupByNode,
+    JoinNode,
     Node,
     OutputNode,
+    RenameNode,
     Scalar,
     SelectNode,
+    SortNode,
     SourceNode,
 )
 from app.services.parsing import LogicalType
 
 INPUT_PORT = "input"
+LEFT_PORT = "left"
+RIGHT_PORT = "right"
 MAX_OUTPUT_NAME_LENGTH = 200
 MAX_COLUMN_NAME_LENGTH = 128
 INT64_MIN, INT64_MAX = -(2**63), 2**63 - 1
@@ -457,6 +465,291 @@ def _build_group_by(
     return inputs[INPUT_PORT].group_by(node.params.keys, maintain_order=True).agg(expressions)
 
 
+# --- rename -----------------------------------------------------------------
+
+
+def _infer_rename(
+    node: RenameNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    schema = inputs[INPUT_PORT]
+    if not node.params.renames:
+        raise NodeValidationError(node.id, "renames", "이름을 바꿀 열을 하나 이상 추가해 주세요.")
+    mapping: dict[str, str] = {}
+    for index, item in enumerate(node.params.renames):
+        field = f"renames.{index}"
+        _require_column(schema, item.column, node.id, f"{field}.column")
+        if item.column in mapping:
+            raise NodeValidationError(
+                node.id, f"{field}.column", f"‘{item.column}’ 열을 두 번 지정했습니다."
+            )
+        if not item.new_name:
+            raise NodeValidationError(node.id, f"{field}.new_name", "새 이름을 입력해 주세요.")
+        validate_new_column_name(item.new_name, node.id, f"{field}.new_name")
+        if item.new_name == item.column:
+            raise NodeValidationError(
+                node.id, f"{field}.new_name", "새 이름이 지금 이름과 같습니다."
+            )
+        mapping[item.column] = item.new_name
+
+    # All renames apply at once, so two columns may swap names. What must not
+    # happen is two columns ending up with the same name (in any letter case).
+    columns = [ColumnSchema(mapping.get(c.name, c.name), c.type) for c in schema.columns]
+    taken: set[str] = set()
+    for column in columns:
+        key = column.name.casefold()
+        if key in taken:
+            index = next(
+                (
+                    position
+                    for position, item in enumerate(node.params.renames)
+                    if item.new_name.casefold() == key
+                ),
+                0,
+            )
+            raise NodeValidationError(
+                node.id,
+                f"renames.{index}.new_name",
+                f"바꾼 뒤 열 이름 ‘{column.name}’이(가) 겹칩니다.",
+            )
+        taken.add(key)
+    return TableSchema(tuple(columns))
+
+
+def _build_rename(
+    node: RenameNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    mapping = {item.column: item.new_name for item in node.params.renames}
+    return inputs[INPUT_PORT].rename(mapping, strict=True)
+
+
+# --- sort -------------------------------------------------------------------
+
+
+def _infer_sort(
+    node: SortNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    schema = inputs[INPUT_PORT]
+    if not node.params.keys:
+        raise NodeValidationError(node.id, "keys", "정렬 기준 열을 하나 이상 추가해 주세요.")
+    seen: set[str] = set()
+    for index, key in enumerate(node.params.keys):
+        field = f"keys.{index}.column"
+        _require_column(schema, key.column, node.id, field)
+        if key.column in seen:
+            raise NodeValidationError(node.id, field, f"‘{key.column}’ 열을 두 번 지정했습니다.")
+        seen.add(key.column)
+    return schema
+
+
+def _build_sort(
+    node: SortNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    # Stable: rows equal on every key keep their input order, so the result is
+    # repeatable. Empty values go where ``nulls`` says for every key; a float
+    # NaN is a value and sorts above every number.
+    return inputs[INPUT_PORT].sort(
+        [key.column for key in node.params.keys],
+        descending=[key.descending for key in node.params.keys],
+        nulls_last=node.params.nulls == "last",
+        maintain_order=True,
+    )
+
+
+# --- drop_null --------------------------------------------------------------
+
+
+def _infer_drop_null(
+    node: DropNullNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    schema = inputs[INPUT_PORT]
+    if node.params.subset is not None:
+        if not node.params.subset:
+            raise NodeValidationError(
+                node.id, "subset", "빈 값을 확인할 열을 선택하거나 모든 열 기준으로 바꿔 주세요."
+            )
+        _require_unique(node.params.subset, node.id, "subset")
+        for name in node.params.subset:
+            _require_column(schema, name, node.id, "subset")
+    return schema
+
+
+def _build_drop_null(
+    node: DropNullNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    # Removes a row when any checked column is empty; the other rows keep
+    # their order. A float NaN is a value, not an empty cell.
+    return inputs[INPUT_PORT].drop_nulls(subset=node.params.subset)
+
+
+# --- join -------------------------------------------------------------------
+
+
+def _join_right_names(node: JoinNode, left: TableSchema, right: TableSchema) -> dict[str, str]:
+    """Output name of every right column that is kept (the right keys are not).
+
+    A right column whose name the left input already uses gets the suffix.
+    """
+    right_keys = {key.right for key in node.params.keys}
+    used = {name.casefold() for name in left.names}
+    names: dict[str, str] = {}
+    for column in right.columns:
+        if column.name in right_keys:
+            continue
+        name = column.name
+        if name.casefold() in used:
+            name = f"{name}{node.params.right_suffix}"
+            if not node.params.right_suffix:
+                raise NodeValidationError(
+                    node.id,
+                    "right_suffix",
+                    f"양쪽에 ‘{column.name}’ 열이 있습니다. 구분할 접미사를 입력해 주세요.",
+                )
+            validate_new_column_name(name, node.id, "right_suffix")
+        if name.casefold() in used:
+            raise NodeValidationError(
+                node.id,
+                "right_suffix",
+                f"결합한 뒤 열 이름 ‘{name}’이(가) 겹칩니다. 접미사를 바꾸거나 "
+                "결합 전에 열 이름을 바꿔 주세요.",
+            )
+        used.add(name.casefold())
+        names[column.name] = name
+    return names
+
+
+def _infer_join(
+    node: JoinNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    left, right = inputs[LEFT_PORT], inputs[RIGHT_PORT]
+    if not node.params.keys:
+        raise NodeValidationError(node.id, "keys", "결합할 키 열을 하나 이상 추가해 주세요.")
+    left_seen: set[str] = set()
+    right_seen: set[str] = set()
+    for index, key in enumerate(node.params.keys):
+        left_field, right_field = f"keys.{index}.left", f"keys.{index}.right"
+        left_type = _require_column(left, key.left, node.id, left_field)
+        right_type = _require_column(right, key.right, node.id, right_field)
+        if key.left in left_seen:
+            raise NodeValidationError(node.id, left_field, f"‘{key.left}’ 열을 두 번 지정했습니다.")
+        if key.right in right_seen:
+            raise NodeValidationError(
+                node.id, right_field, f"‘{key.right}’ 열을 두 번 지정했습니다."
+            )
+        left_seen.add(key.left)
+        right_seen.add(key.right)
+        # Keys are never converted: 1 and "1", or 1 and 1.0, are different kinds.
+        if left_type != right_type:
+            raise NodeValidationError(
+                node.id,
+                right_field,
+                f"키의 자료형이 다릅니다. 왼쪽 ‘{key.left}’은(는) {TYPE_LABELS[left_type]}, "
+                f"오른쪽 ‘{key.right}’은(는) {TYPE_LABELS[right_type]}입니다.",
+            )
+    right_names = _join_right_names(node, left, right)
+    kept = [
+        ColumnSchema(right_names[c.name], c.type) for c in right.columns if c.name in right_names
+    ]
+    return TableSchema((*left.columns, *kept))
+
+
+def _build_join(
+    node: JoinNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    """Join with a fixed, documented result shape for every join type.
+
+    Columns: all left columns, then the right columns that are not keys. For
+    ``right`` and ``full`` the key columns also take the right side's values
+    where the left side has no row. An empty key never matches (as in SQL).
+    Rows: left input order (``right``: right input order); a ``full`` join
+    appends the unmatched right rows last. Polars names and orders the columns
+    differently per join type, so the result is assembled explicitly here.
+    """
+    left_schema, right_schema = schemas[LEFT_PORT], schemas[RIGHT_PORT]
+    right_names = _join_right_names(node, left_schema, right_schema)
+    left_keys = [key.left for key in node.params.keys]
+    taken = set(left_schema.names) | set(right_names.values())
+    # The right keys travel under names no column uses and are dropped again.
+    temporary: list[str] = []
+    for index in range(len(left_keys)):
+        name = f"__join_key_{index}"
+        while name in taken:
+            name += "_"
+        taken.add(name)
+        temporary.append(name)
+
+    left = inputs[LEFT_PORT]
+    right = inputs[RIGHT_PORT].select(
+        [
+            pl.col(key.right).alias(alias)
+            for key, alias in zip(node.params.keys, temporary, strict=True)
+        ]
+        + [pl.col(name).alias(alias) for name, alias in right_names.items()]
+    )
+    how = node.params.how
+    if how == "right":
+        joined = right.join(
+            left,
+            left_on=temporary,
+            right_on=left_keys,
+            how="left",
+            coalesce=False,
+            nulls_equal=False,
+            maintain_order="left_right",
+        )
+    else:
+        joined = left.join(
+            right,
+            left_on=left_keys,
+            right_on=temporary,
+            how=how,
+            coalesce=False,
+            nulls_equal=False,
+            maintain_order="left_right",
+        )
+    if how in {"right", "full"}:
+        joined = joined.with_columns(
+            [
+                pl.coalesce(pl.col(name), pl.col(alias)).alias(name)
+                for name, alias in zip(left_keys, temporary, strict=True)
+            ]
+        )
+    return joined.select([*left_schema.names, *right_names.values()])
+
+
+def join_row_count(node: JoinNode, left: pl.DataFrame, right: pl.DataFrame) -> int:
+    """Exactly how many rows the join produces, without building them.
+
+    Counts rows per key on each side and multiplies the matching counts, so a
+    join that repeated keys would blow up is found before any memory is spent.
+    """
+    names = [f"k{index}" for index in range(len(node.params.keys))]
+
+    def counts(frame: pl.DataFrame, columns: list[str], label: str) -> pl.LazyFrame:
+        keys = [pl.col(column).alias(name) for column, name in zip(columns, names, strict=True)]
+        return frame.lazy().select(keys).group_by(names).agg(pl.len().cast(pl.Int64).alias(label))
+
+    pairs = counts(left, [key.left for key in node.params.keys], "n_left").join(
+        counts(right, [key.right for key in node.params.keys], "n_right"),
+        on=names,
+        how="full",
+        coalesce=True,
+        nulls_equal=False,
+    )
+    n_left, n_right = pl.col("n_left"), pl.col("n_right")
+    how = node.params.how
+    totals = pairs.select(
+        (n_left * n_right).sum().alias("matched"),
+        n_left.filter(n_right.is_null()).sum().alias("left_only"),
+        n_right.filter(n_left.is_null()).sum().alias("right_only"),
+    ).collect()
+    matched, left_only, right_only = (int(value or 0) for value in totals.row(0))
+    return (
+        matched
+        + (left_only if how in {"left", "full"} else 0)
+        + (right_only if how in {"right", "full"} else 0)
+    )
+
+
 # --- output -----------------------------------------------------------------
 
 
@@ -495,6 +788,10 @@ NODE_INPUT_PORTS: dict[str, tuple[str, ...]] = {
     "fill_null": (INPUT_PORT,),
     "drop_duplicates": (INPUT_PORT,),
     "group_by": (INPUT_PORT,),
+    "rename": (INPUT_PORT,),
+    "sort": (INPUT_PORT,),
+    "join": (LEFT_PORT, RIGHT_PORT),
+    "drop_null": (INPUT_PORT,),
     "output": (INPUT_PORT,),
 }
 
@@ -518,6 +815,14 @@ def infer_schema(
         return _infer_drop_duplicates(node, inputs, settings)
     if isinstance(node, GroupByNode):
         return _infer_group_by(node, inputs, settings)
+    if isinstance(node, RenameNode):
+        return _infer_rename(node, inputs, settings)
+    if isinstance(node, SortNode):
+        return _infer_sort(node, inputs, settings)
+    if isinstance(node, JoinNode):
+        return _infer_join(node, inputs, settings)
+    if isinstance(node, DropNullNode):
+        return _infer_drop_null(node, inputs, settings)
     return _infer_output(node, inputs, settings)
 
 
@@ -543,13 +848,47 @@ def build(
         return _build_drop_duplicates(node, inputs, schemas)
     if isinstance(node, GroupByNode):
         return _build_group_by(node, inputs, schemas)
+    if isinstance(node, RenameNode):
+        return _build_rename(node, inputs, schemas)
+    if isinstance(node, SortNode):
+        return _build_sort(node, inputs, schemas)
+    if isinstance(node, JoinNode):
+        return _build_join(node, inputs, schemas)
+    if isinstance(node, DropNullNode):
+        return _build_drop_null(node, inputs, schemas)
     return _build_output(node, inputs, schemas)
 
 
-def collect(frame: pl.LazyFrame, expected: TableSchema) -> pl.DataFrame:
-    """Materialize a LazyFrame and verify it has exactly the inferred schema."""
+_POLL_SECONDS = 0.02
+
+
+def collect(
+    frame: pl.LazyFrame, expected: TableSchema, checkpoint: Callable[[], None] | None = None
+) -> pl.DataFrame:
+    """Materialize a LazyFrame and verify it has exactly the inferred schema.
+
+    With a ``checkpoint`` the query runs in the background and ``checkpoint``
+    is called while it does. If it raises (cancelled, out of time), the query
+    is stopped and the exception passes through.
+    """
     try:
-        result = frame.collect()
+        if checkpoint is None:
+            result = frame.collect()
+        else:
+            query = frame.collect(background=True)
+            while (finished := query.fetch()) is None:
+                try:
+                    checkpoint()
+                except BaseException:
+                    query.cancel()
+                    # Wait for the worker to hand over its (interrupted) result
+                    # before letting go of the query; dropping it earlier makes
+                    # the Polars worker thread panic with nowhere to send it.
+                    with contextlib.suppress(pl.exceptions.PolarsError):
+                        query.fetch_blocking()
+                    raise
+                time.sleep(_POLL_SECONDS)
+            result = finished
     except pl.exceptions.PolarsError as exc:
         raise NodeExecutionError(
             "데이터를 처리하는 중 오류가 발생했습니다. 정수 합계가 표현 범위를 넘었을 수 있습니다."

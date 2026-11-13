@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/table";
 import type { ApiQuery } from "@/lib/api/use-api-query";
 import { COLUMN_TYPE_LABELS } from "@/lib/format";
-import { nodeSummary, nodeTypeInfo } from "@/lib/pipeline/model";
+import { nodeSummary, nodeTypeInfo, type SourceNames } from "@/lib/pipeline/model";
 import {
   graphLevelIssues,
   nodeChecks,
@@ -27,6 +27,8 @@ const MAX_COLUMNS_SHOWN = 6;
 type ValidationPanelProps = {
   graph: PipelineGraph;
   validation: ApiQuery<GraphValidation>;
+  /** Dataset names for source nodes (see `nodeSummary`). */
+  sourceNames?: SourceNames;
   onSelectNode: (nodeId: string) => void;
 };
 
@@ -82,7 +84,12 @@ function ColumnsCell({ check }: { check: NodeCheck }) {
  * The result of checking the graph before it runs: one row per node in
  * execution order, with what is wrong or which columns the node produces.
  */
-export function ValidationPanel({ graph, validation, onSelectNode }: ValidationPanelProps) {
+export function ValidationPanel({
+  graph,
+  validation,
+  sourceNames,
+  onSelectNode,
+}: ValidationPanelProps) {
   const result = validation.data;
   const checks = result ? nodeChecks(graph, result) : [];
   const wholeGraph = result ? graphLevelIssues(result) : [];
@@ -159,7 +166,7 @@ export function ValidationPanel({ graph, validation, onSelectNode }: ValidationP
                         {nodeTypeInfo(check.node.type).label}
                       </span>
                       <span className="ml-2 text-muted-foreground">
-                        {nodeSummary(check.node)}
+                        {nodeSummary(check.node, sourceNames)}
                       </span>
                     </button>
                   </TableCell>

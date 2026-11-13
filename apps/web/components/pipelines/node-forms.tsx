@@ -8,7 +8,12 @@ import { Label } from "@/components/ui/label";
 import { getDataset, listDatasets } from "@/lib/api/datasets";
 import { useApiQuery } from "@/lib/api/use-api-query";
 import { COLUMN_TYPE_LABELS } from "@/lib/format";
-import { AGGREGATE_LABELS, OPERATOR_LABELS } from "@/lib/pipeline/model";
+import {
+  AGGREGATE_LABELS,
+  DEFAULT_RIGHT_SUFFIX,
+  JOIN_TYPE_LABELS,
+  OPERATOR_LABELS,
+} from "@/lib/pipeline/model";
 import {
   formatLiteral,
   literalHint,
@@ -20,8 +25,13 @@ import type {
   ColumnType,
   FilterOperator,
   GraphNode,
+  JoinKey,
+  JoinType,
+  NullPlacement,
+  Rename,
   Scalar,
   SchemaColumn,
+  SortKey,
 } from "@/lib/types/api";
 
 const SELECT_CLASS =
@@ -568,6 +578,380 @@ export function GroupByForm({
         집계 추가
       </Button>
     </div>
+  );
+}
+
+// --- rename -----------------------------------------------------------------
+
+export function RenameForm({
+  node,
+  columns,
+  onChange,
+}: FormProps<Extract<GraphNode, { type: "rename" }>>) {
+  if (columns === null) {
+    return <NeedsInput />;
+  }
+  const renames = node.params.renames ?? [];
+  const update = (next: Rename[]) => onChange({ renames: next });
+  return (
+    <div className="flex flex-col gap-3">
+      {renames.map((item, index) => (
+        <RenameRow
+          key={index}
+          index={index}
+          item={item}
+          columns={columns}
+          onChange={(next) =>
+            update(renames.map((current, position) => (position === index ? next : current)))
+          }
+          onRemove={() => update(renames.filter((_, position) => position !== index))}
+        />
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => update([...renames, { column: "", new_name: "" }])}
+      >
+        바꿀 열 추가
+      </Button>
+      <p className="text-xs text-muted-foreground">
+        새 이름에는 글자, 숫자, 밑줄만 쓸 수 있고 숫자로 시작할 수 없습니다. 값과
+        자료형은 바뀌지 않습니다.
+      </p>
+    </div>
+  );
+}
+
+function RenameRow({
+  index,
+  item,
+  columns,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  item: Rename;
+  columns: SchemaColumn[];
+  onChange: (next: Rename) => void;
+  onRemove: () => void;
+}) {
+  const columnId = useId();
+  const nameId = useId();
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-2">
+      <legend className="px-1 text-xs text-muted-foreground">이름 변경 {index + 1}</legend>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={columnId}>지금 이름</Label>
+        <ColumnSelect
+          id={columnId}
+          value={item.column ?? ""}
+          columns={columns}
+          onChange={(name) => onChange({ ...item, column: name })}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={nameId}>새 이름</Label>
+        <Input
+          id={nameId}
+          value={item.new_name ?? ""}
+          maxLength={128}
+          onChange={(event) => onChange({ ...item, new_name: event.target.value })}
+        />
+      </div>
+      <Button type="button" variant="ghost" size="sm" className="self-end" onClick={onRemove}>
+        이 변경 삭제
+      </Button>
+    </fieldset>
+  );
+}
+
+// --- sort -------------------------------------------------------------------
+
+export function SortForm({
+  node,
+  columns,
+  onChange,
+}: FormProps<Extract<GraphNode, { type: "sort" }>>) {
+  const nullsId = useId();
+  if (columns === null) {
+    return <NeedsInput />;
+  }
+  const keys = node.params.keys ?? [];
+  const nulls: NullPlacement = node.params.nulls ?? "last";
+  const update = (next: SortKey[]) => onChange({ keys: next, nulls });
+  return (
+    <div className="flex flex-col gap-3">
+      {keys.map((key, index) => (
+        <SortKeyRow
+          key={index}
+          index={index}
+          sortKey={key}
+          columns={columns}
+          onChange={(next) =>
+            update(keys.map((current, position) => (position === index ? next : current)))
+          }
+          onRemove={() => update(keys.filter((_, position) => position !== index))}
+        />
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => update([...keys, { column: "", descending: false }])}
+      >
+        정렬 기준 추가
+      </Button>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={nullsId}>빈 값의 위치</Label>
+        <select
+          id={nullsId}
+          value={nulls}
+          className={SELECT_CLASS}
+          onChange={(event) =>
+            onChange({ keys, nulls: event.target.value as NullPlacement })
+          }
+        >
+          <option value="last">맨 뒤에</option>
+          <option value="first">맨 앞에</option>
+        </select>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        위에 있는 기준이 먼저 적용됩니다. 기준 값이 모두 같은 행은 원래 순서를
+        유지합니다.
+      </p>
+    </div>
+  );
+}
+
+function SortKeyRow({
+  index,
+  sortKey,
+  columns,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  sortKey: SortKey;
+  columns: SchemaColumn[];
+  onChange: (next: SortKey) => void;
+  onRemove: () => void;
+}) {
+  const columnId = useId();
+  const directionId = useId();
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-2">
+      <legend className="px-1 text-xs text-muted-foreground">정렬 기준 {index + 1}</legend>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={columnId}>기준 열</Label>
+          <ColumnSelect
+            id={columnId}
+            value={sortKey.column ?? ""}
+            columns={columns}
+            onChange={(name) => onChange({ ...sortKey, column: name })}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={directionId}>방향</Label>
+          <select
+            id={directionId}
+            value={sortKey.descending ? "desc" : "asc"}
+            className={SELECT_CLASS}
+            onChange={(event) =>
+              onChange({ ...sortKey, descending: event.target.value === "desc" })
+            }
+          >
+            <option value="asc">오름차순 (작은 값부터)</option>
+            <option value="desc">내림차순 (큰 값부터)</option>
+          </select>
+        </div>
+      </div>
+      <Button type="button" variant="ghost" size="sm" className="self-end" onClick={onRemove}>
+        이 기준 삭제
+      </Button>
+    </fieldset>
+  );
+}
+
+// --- drop_null --------------------------------------------------------------
+
+export function DropNullForm({
+  node,
+  columns,
+  onChange,
+}: FormProps<Extract<GraphNode, { type: "drop_null" }>>) {
+  const allColumns = node.params.subset === null || node.params.subset === undefined;
+  return (
+    <div className="flex flex-col gap-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={allColumns}
+          onChange={(event) => onChange({ subset: event.target.checked ? null : [] })}
+        />
+        어느 열이든 빈 값이 있으면 그 행을 지웁니다
+      </label>
+      {allColumns ? null : columns === null ? (
+        <NeedsInput />
+      ) : (
+        <ColumnChecklist
+          legend="빈 값을 확인할 열"
+          selected={node.params.subset ?? []}
+          columns={columns}
+          onChange={(names) => onChange({ subset: names })}
+        />
+      )}
+      <p className="text-xs text-muted-foreground">
+        확인하는 열 중 하나라도 비어 있는 행을 지우고, 남은 행은 원래 순서를
+        유지합니다.
+      </p>
+    </div>
+  );
+}
+
+// --- join -------------------------------------------------------------------
+
+type JoinNode = Extract<GraphNode, { type: "join" }>;
+
+export function JoinForm({
+  node,
+  leftColumns,
+  rightColumns,
+  onChange,
+}: {
+  node: JoinNode;
+  /** Columns of each input, or null while that input is not typed yet. */
+  leftColumns: SchemaColumn[] | null;
+  rightColumns: SchemaColumn[] | null;
+  onChange: (params: JoinNode["params"]) => void;
+}) {
+  const howId = useId();
+  const suffixId = useId();
+  const how: JoinType = node.params.how ?? "inner";
+  const keys = node.params.keys ?? [];
+  const suffix = node.params.right_suffix ?? DEFAULT_RIGHT_SUFFIX;
+  const update = (changes: Partial<JoinNode["params"]>) =>
+    onChange({ how, keys, right_suffix: suffix, ...changes });
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={howId}>남길 행</Label>
+        <select
+          id={howId}
+          value={how}
+          className={SELECT_CLASS}
+          onChange={(event) => update({ how: event.target.value as JoinType })}
+        >
+          {Object.entries(JOIN_TYPE_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {leftColumns === null || rightColumns === null ? (
+        <p className="text-sm text-muted-foreground">
+          왼쪽과 오른쪽 입력을 모두 연결하고 앞 단계의 문제를 해결하면 키 열을 선택할
+          수 있습니다.
+        </p>
+      ) : (
+        <>
+          {keys.map((key, index) => (
+            <JoinKeyRow
+              key={index}
+              index={index}
+              joinKey={key}
+              leftColumns={leftColumns}
+              rightColumns={rightColumns}
+              onChange={(next) =>
+                update({
+                  keys: keys.map((current, position) =>
+                    position === index ? next : current,
+                  ),
+                })
+              }
+              onRemove={() =>
+                update({ keys: keys.filter((_, position) => position !== index) })
+              }
+            />
+          ))}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => update({ keys: [...keys, { left: "", right: "" }] })}
+          >
+            키 추가
+          </Button>
+        </>
+      )}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={suffixId}>이름이 겹치는 오른쪽 열에 붙일 말</Label>
+        <Input
+          id={suffixId}
+          value={suffix}
+          maxLength={32}
+          onChange={(event) => update({ right_suffix: event.target.value })}
+        />
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        키 열의 값이 같은 행끼리 붙입니다. 두 키의 자료형이 같아야 하고, 빈 값인
+        키는 어떤 행과도 맞지 않습니다. 결과에는 왼쪽 열 전부와 키가 아닌 오른쪽
+        열이 들어갑니다. 같은 키 값이 양쪽에 여러 번 있으면 행이 늘어납니다.
+      </p>
+    </div>
+  );
+}
+
+function JoinKeyRow({
+  index,
+  joinKey,
+  leftColumns,
+  rightColumns,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  joinKey: JoinKey;
+  leftColumns: SchemaColumn[];
+  rightColumns: SchemaColumn[];
+  onChange: (next: JoinKey) => void;
+  onRemove: () => void;
+}) {
+  const leftId = useId();
+  const rightId = useId();
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-2">
+      <legend className="px-1 text-xs text-muted-foreground">키 {index + 1}</legend>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={leftId}>왼쪽 열</Label>
+        <ColumnSelect
+          id={leftId}
+          value={joinKey.left ?? ""}
+          columns={leftColumns}
+          onChange={(name) => {
+            // The usual case: the key has the same name on both sides.
+            const sameName =
+              !joinKey.right && rightColumns.some((column) => column.name === name);
+            onChange({ left: name, right: sameName ? name : (joinKey.right ?? "") });
+          }}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={rightId}>오른쪽 열</Label>
+        <ColumnSelect
+          id={rightId}
+          value={joinKey.right ?? ""}
+          columns={rightColumns}
+          onChange={(name) => onChange({ left: joinKey.left ?? "", right: name })}
+        />
+      </div>
+      <Button type="button" variant="ghost" size="sm" className="self-end" onClick={onRemove}>
+        이 키 삭제
+      </Button>
+    </fieldset>
   );
 }
 

@@ -375,7 +375,9 @@ def analyze_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> Graph
         except NodeValidationError as exc:
             issues.append(GraphIssue(INVALID_CODE, exc.message, exc.node_id, exc.field))
             continue
-        compiled[node_id] = CompiledNode(node=node, inputs=dict(wiring[node_id]), schema=schema)
+        compiled[node_id] = CompiledNode(
+            node=node, inputs={port: wiring[node_id][port] for port in ports}, schema=schema
+        )
     return GraphAnalysis(
         issues=issues,
         order=None if has_cycle else order_ids,

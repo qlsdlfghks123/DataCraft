@@ -12,7 +12,7 @@ import {
   useNodesState,
   type Connection,
 } from "@xyflow/react";
-import { ChevronLeft, CircleCheck } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 
 import "@xyflow/react/dist/style.css";
 
@@ -22,52 +22,69 @@ import {
   fromFlow,
   toFlowEdges,
   toFlowNodes,
-  toGraphEdges,
   type FlowEdge,
   type FlowNode,
 } from "@/components/pipelines/flow";
-import { NodeCard, NodeIssuesContext } from "@/components/pipelines/node-card";
+import {
+  NodeCard,
+  NodeIssuesContext,
+  SourceNamesContext,
+} from "@/components/pipelines/node-card";
 import {
   DropDuplicatesForm,
+  DropNullForm,
   FillNullForm,
   FilterForm,
   GroupByForm,
+  JoinForm,
   OutputForm,
+  RenameForm,
   SelectForm,
+  SortForm,
   SourceForm,
 } from "@/components/pipelines/node-forms";
+import { RunPanel } from "@/components/pipelines/run-panel";
 import { ValidationPanel } from "@/components/pipelines/validation-panel";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, toApiError } from "@/lib/api/client";
 import {
+  cancelRun,
   getPipeline,
+  listRuns,
+  retryRun,
   runPipeline,
   updatePipeline,
   validateGraph,
 } from "@/lib/api/pipelines";
+import { listDatasets } from "@/lib/api/datasets";
 import { useApiQuery } from "@/lib/api/use-api-query";
-import { formatNumber } from "@/lib/format";
 import {
+  INPUT_HANDLE,
+  LEFT_HANDLE,
   NODE_TYPES,
+  RIGHT_HANDLE,
+  connectableSources,
   createNode,
   inputColumns,
   inputOf,
+  nextNodePosition,
   nodeSummary,
   nodeTypeInfo,
   semanticKey,
   setNodeInput,
   wouldCreateCycle,
 } from "@/lib/pipeline/model";
+import { RUN_POLL_INTERVAL_MS, activeRun } from "@/lib/pipeline/runs";
 import type {
   GraphIssue,
   GraphNode,
   GraphNodeType,
   NullComparisonPolicy,
   Pipeline,
-  PipelineRun,
+  PipelineGraph,
+  SchemaColumn,
 } from "@/lib/types/api";
 
 const NODE_COMPONENTS = { [FLOW_NODE_TYPE]: NodeCard };
@@ -116,12 +133,6 @@ export function PipelineEditorScreen() {
   );
 }
 
-type RunState =
-  | { kind: "idle" }
-  | { kind: "running" }
-  | { kind: "done"; run: PipelineRun }
-  | { kind: "failed"; error: ApiError };
-
 function PipelineEditor({ initial }: { initial: Pipeline }) {
   const nameId = useId();
   const policyId = useId();
@@ -143,7 +154,11 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<ApiError | null>(null);
-  const [runState, setRunState] = useState<RunState>({ kind: "idle" });
+  // Runs: the one this screen started is shown in full; a request in flight
+  // (start, cancel, retry) blocks the buttons that would send another.
+  const [focusRunId, setFocusRunId] = useState<string | null>(null);
+  const [runRequest, setRunRequest] = useState<"start" | "cancel" | "retry" | null>(null);
+  const [runError, setRunError] = useState<ApiError | null>(null);
 
   const graph = useMemo(
     () => fromFlow(nodes, edges, { on_null_comparison: policy }),
@@ -178,6 +193,33 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   }, [issues]);
   const valid = validation.data?.valid === true && !validation.isLoading;
 
+  const runs = useApiQuery(`runs:${initial.id}`, (signal) => listRuns(initial.id, signal));
+  const reloadRuns = runs.reload;
+  const unfinishedRun = runs.data ? activeRun(runs.data.items) : null;
+  useEffect(() => {
+    // While a run is unfinished, ask again shortly after each answer arrives.
+    if (unfinishedRun === null) {
+      return;
+    }
+    const timer = setTimeout(reloadRuns, RUN_POLL_INTERVAL_MS);
+    return () => clearTimeout(timer);
+  }, [runs.data, unfinishedRun, reloadRuns]);
+
+  // Names for source nodes, so two sources can be told apart. Only the latest
+  // version of each dataset is listed; an older version keeps a generic label.
+  const datasets = useApiQuery("pipeline-dataset-names", (signal) =>
+    listDatasets({ limit: 1000 }, signal),
+  );
+  const sourceNames = useMemo(
+    () =>
+      new Map(
+        (datasets.data?.items ?? []).flatMap((item) =>
+          item.latest_version ? [[item.latest_version.id, item.name] as const] : [],
+        ),
+      ),
+    [datasets.data],
+  );
+
   const selected = nodes.find((node) => node.selected)?.data.node ?? null;
 
   useEffect(() => {
@@ -198,13 +240,10 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   );
 
   function addNode(type: GraphNodeType) {
-    const rightmost = nodes.reduce<FlowNode | null>(
-      (best, node) => (best === null || node.position.x > best.position.x ? node : best),
-      null,
+    const position = nextNodePosition(
+      type,
+      nodes.map((item) => ({ type: item.data.node.type, position: item.position })),
     );
-    const position = rightmost
-      ? { x: rightmost.position.x + 260, y: rightmost.position.y }
-      : { x: 0, y: 0 };
     const node = createNode(
       type,
       nodes.map((item) => item.id),
@@ -233,13 +272,17 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
     );
   }
 
-  function connect(source: string | null, target: string) {
-    setEdges(toFlowEdges(setNodeInput(graphEdges, target, source)));
+  function connect(source: string | null, target: string, handle: string) {
+    setEdges(toFlowEdges(setNodeInput(graphEdges, target, source, handle)));
   }
 
   function onConnect(connection: Connection) {
     if (connection.source && connection.target) {
-      connect(connection.source, connection.target);
+      connect(
+        connection.source,
+        connection.target,
+        connection.targetHandle ?? INPUT_HANDLE,
+      );
     }
   }
 
@@ -260,256 +303,287 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
     }
   }
 
-  async function run() {
-    setRunState({ kind: "running" });
-    if (dirty && !(await save())) {
-      setRunState({ kind: "idle" });
-      return;
-    }
+  /** Sends one run request; the run list then shows what became of it. */
+  async function requestRun(
+    kind: "start" | "cancel" | "retry",
+    send: () => Promise<{ id: string }>,
+  ) {
+    setRunRequest(kind);
+    setRunError(null);
     try {
-      setRunState({ kind: "done", run: await runPipeline(initial.id) });
+      const run = await send();
+      if (kind !== "cancel") {
+        setFocusRunId(run.id);
+      }
     } catch (error) {
-      setRunState({ kind: "failed", error: toApiError(error) });
+      setRunError(toApiError(error));
+    } finally {
+      setRunRequest(null);
+      reloadRuns();
     }
   }
 
-  const busy = saving || runState.kind === "running";
+  async function run() {
+    if (dirty && !(await save())) {
+      return;
+    }
+    await requestRun("start", () => runPipeline(initial.id));
+  }
+
+  const busy = saving || runRequest !== null;
+  const runBlocked = !valid || busy || unfinishedRun !== null;
 
   return (
     <NodeIssuesContext.Provider value={issuesByNode}>
-      <Link
-        href="/pipelines"
-        className="inline-flex w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <ChevronLeft aria-hidden="true" className="size-4" />
-        파이프라인 목록
-      </Link>
+      <SourceNamesContext.Provider value={sourceNames}>
+      {/* Wider than the page column: the canvas needs the room (see layout.tsx). */}
+      <div className="flex w-[calc(100cqw-4rem)] max-w-[104rem] flex-col gap-6 self-center">
+        <Link
+          href="/pipelines"
+          className="inline-flex w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <ChevronLeft aria-hidden="true" className="size-4" />
+          파이프라인 목록
+        </Link>
 
-      <header className="flex flex-wrap items-end gap-4 border-b border-border pb-5">
-        <div className="flex min-w-64 flex-1 flex-col gap-1.5">
-          <Label htmlFor={nameId}>파이프라인 이름</Label>
-          <Input
-            id={nameId}
-            value={name}
-            maxLength={200}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-        <div className="flex w-56 flex-col gap-1.5">
-          <Label htmlFor={policyId}>빈 값과의 비교</Label>
-          <select
-            id={policyId}
-            value={policy}
-            className={SELECT_CLASS}
-            onChange={(event) => setPolicy(event.target.value as NullComparisonPolicy)}
-          >
-            <option value="exclude">빈 값인 행은 제외</option>
-            <option value="include">빈 값인 행은 유지</option>
-          </select>
-        </div>
-        <p className="pb-1.5 text-sm text-muted-foreground" aria-live="polite">
-          리비전 {revisionNumber}
-          {dirty ? " · 저장하지 않은 변경 있음" : " · 저장됨"}
-        </p>
-        <div className="flex gap-2">
-          <Button variant="outline" disabled={!dirty || busy} onClick={() => void save()}>
-            {saving ? "저장 중…" : "저장"}
-          </Button>
-          <Button disabled={!valid || busy} onClick={() => void run()}>
-            {runState.kind === "running" ? "실행 중…" : dirty ? "저장 후 실행" : "실행"}
-          </Button>
-        </div>
-      </header>
-
-      {saveError ? (
-        <ErrorNotice title="파이프라인을 저장하지 못했습니다" error={saveError} />
-      ) : null}
-
-      <section aria-labelledby="palette-heading" className="flex flex-col gap-2">
-        <h2 id="palette-heading" className="text-sm font-semibold">
-          노드 추가
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {NODE_TYPES.map((info) => (
-            <Button
-              key={info.type}
-              variant="outline"
-              size="sm"
-              title={info.description}
-              onClick={() => addNode(info.type)}
+        <header className="flex flex-wrap items-end gap-4 border-b border-border pb-5">
+          <div className="flex min-w-64 flex-1 flex-col gap-1.5">
+            <Label htmlFor={nameId}>파이프라인 이름</Label>
+            <Input
+              id={nameId}
+              value={name}
+              maxLength={200}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <div className="flex w-56 flex-col gap-1.5">
+            <Label htmlFor={policyId}>빈 값과의 비교</Label>
+            <select
+              id={policyId}
+              value={policy}
+              className={SELECT_CLASS}
+              onChange={(event) => setPolicy(event.target.value as NullComparisonPolicy)}
             >
-              {info.label}
+              <option value="exclude">빈 값인 행은 제외</option>
+              <option value="include">빈 값인 행은 유지</option>
+            </select>
+          </div>
+          <p className="pb-1.5 text-sm text-muted-foreground" aria-live="polite">
+            리비전 {revisionNumber}
+            {dirty ? " · 저장하지 않은 변경 있음" : " · 저장됨"}
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={!dirty || busy} onClick={() => void save()}>
+              {saving ? "저장 중…" : "저장"}
             </Button>
-          ))}
-        </div>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          노드의 오른쪽 점을 다음 노드의 왼쪽 점으로 끌어 연결합니다. 키보드로는
-          노드를 선택한 뒤 ‘노드 설정’의 ‘입력 연결’에서 고를 수 있습니다.
-        </p>
-      </section>
+            <Button disabled={runBlocked} onClick={() => void run()}>
+              {runRequest === "start" || unfinishedRun !== null
+                ? "실행 중…"
+                : dirty
+                  ? "저장 후 실행"
+                  : "실행"}
+            </Button>
+          </div>
+        </header>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_20rem] gap-4">
-        <section
-          aria-label="파이프라인 캔버스"
-          className="h-[34rem] overflow-hidden rounded-xl border border-border"
-        >
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={NODE_COMPONENTS}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            isValidConnection={(connection) =>
-              Boolean(connection.source && connection.target) &&
-              !wouldCreateCycle(
-                graphEdges.filter(
-                  (edge) =>
-                    !(
-                      edge.target === connection.target &&
-                      (edge.target_handle ?? "input") ===
-                        (connection.targetHandle ?? "input")
-                    ),
-                ),
-                connection.source as string,
-                connection.target as string,
-              )
-            }
-            deleteKeyCode={["Backspace", "Delete"]}
-            fitView
-            fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
-          >
-            <Background />
-            <Controls showInteractive={false} />
-          </ReactFlow>
-        </section>
+        {saveError ? (
+          <ErrorNotice title="파이프라인을 저장하지 못했습니다" error={saveError} />
+        ) : null}
 
-        <section
-          aria-labelledby="properties-heading"
-          className="flex max-h-[34rem] flex-col gap-3 overflow-y-auto"
-        >
-          <h2 id="properties-heading" className="text-sm font-semibold">
-            노드 설정
+        <section aria-labelledby="palette-heading" className="flex flex-col gap-2">
+          <h2 id="palette-heading" className="text-sm font-semibold">
+            노드 추가
           </h2>
-          {selected === null ? (
-            <p className="text-sm text-muted-foreground">
-              캔버스에서 노드를 선택하면 여기에서 설정할 수 있습니다.
-            </p>
-          ) : (
-            <>
-              <p className="text-sm">
-                <span className="font-medium">{nodeTypeInfo(selected.type).label}</span>
-                <span className="ml-2 text-xs text-muted-foreground">{selected.id}</span>
-              </p>
-              {nodeTypeInfo(selected.type).hasInput ? (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={inputSelectId}>입력 연결</Label>
-                  <select
-                    id={inputSelectId}
-                    value={inputOf(graphEdges, selected.id) ?? ""}
-                    className={SELECT_CLASS}
-                    onChange={(event) => connect(event.target.value || null, selected.id)}
-                  >
-                    <option value="">연결 안 함</option>
-                    {graph.nodes
-                      .filter(
-                        (candidate) =>
-                          candidate.id !== selected.id &&
-                          nodeTypeInfo(candidate.type).hasOutput &&
-                          !wouldCreateCycle(
-                            toGraphEdges(edges).filter(
-                              (edge) => edge.target !== selected.id,
-                            ),
-                            candidate.id,
-                            selected.id,
-                          ),
-                      )
-                      .map((candidate) => (
-                        <option key={candidate.id} value={candidate.id}>
-                          {nodeTypeInfo(candidate.type).label} · {nodeSummary(candidate)}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              ) : null}
-              <NodeForm
-                key={selected.id}
-                node={selected}
-                columns={inputColumns(selected.id, graphEdges, nodeSchemas)}
-                onChange={(params) => updateParams(selected.id, params)}
-              />
-              {(issuesByNode.get(selected.id) ?? []).map((issue, index) => (
-                <p key={index} role="alert" className="text-sm text-destructive">
-                  {issue.message}
-                </p>
-              ))}
+          <div className="flex flex-wrap gap-2">
+            {NODE_TYPES.map((info) => (
               <Button
-                variant="destructive"
+                key={info.type}
+                variant="outline"
                 size="sm"
-                className="self-start"
-                onClick={() => deleteNode(selected.id)}
+                title={info.description}
+                onClick={() => addNode(info.type)}
               >
-                노드 삭제
+                {info.label}
               </Button>
-            </>
-          )}
+            ))}
+          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            노드의 오른쪽 점을 다음 노드의 왼쪽 점으로 끌어 연결합니다. 키보드로는
+            노드를 선택한 뒤 ‘노드 설정’의 ‘입력 연결’에서 고를 수 있습니다. 결합
+            노드는 왼쪽 점이 두 개입니다(위: 왼쪽 입력, 아래: 오른쪽 입력).
+          </p>
         </section>
+
+        <div className="grid grid-cols-[minmax(0,1fr)_22rem] gap-4">
+          <section
+            aria-label="파이프라인 캔버스"
+            className="h-[36rem] overflow-hidden rounded-xl border border-border"
+          >
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={NODE_COMPONENTS}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              isValidConnection={(connection) =>
+                Boolean(connection.source && connection.target) &&
+                !wouldCreateCycle(
+                  graphEdges.filter(
+                    (edge) =>
+                      !(
+                        edge.target === connection.target &&
+                        (edge.target_handle ?? INPUT_HANDLE) ===
+                          (connection.targetHandle ?? INPUT_HANDLE)
+                      ),
+                  ),
+                  connection.source as string,
+                  connection.target as string,
+                )
+              }
+              deleteKeyCode={["Backspace", "Delete"]}
+              fitView
+              fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+            >
+              <Background />
+              <Controls showInteractive={false} />
+            </ReactFlow>
+          </section>
+
+          <section
+            aria-labelledby="properties-heading"
+            className="flex max-h-[36rem] flex-col gap-3 overflow-y-auto pr-1"
+          >
+            <h2 id="properties-heading" className="text-sm font-semibold">
+              노드 설정
+            </h2>
+            {selected === null ? (
+              <p className="text-sm text-muted-foreground">
+                캔버스에서 노드를 선택하면 여기에서 설정할 수 있습니다.
+              </p>
+            ) : (
+              <>
+                <p className="text-sm">
+                  <span className="font-medium">{nodeTypeInfo(selected.type).label}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">{selected.id}</span>
+                </p>
+                {nodeTypeInfo(selected.type).inputs.map((port) => {
+                  const single = nodeTypeInfo(selected.type).inputs.length === 1;
+                  const selectId = `${inputSelectId}-${port.handle}`;
+                  return (
+                    <div key={port.handle} className="flex flex-col gap-1.5">
+                      <Label htmlFor={selectId}>
+                        {single ? "입력 연결" : `${port.label} 연결`}
+                      </Label>
+                      <select
+                        id={selectId}
+                        value={inputOf(graphEdges, selected.id, port.handle) ?? ""}
+                        className={SELECT_CLASS}
+                        onChange={(event) =>
+                          connect(event.target.value || null, selected.id, port.handle)
+                        }
+                      >
+                        <option value="">연결 안 함</option>
+                        {connectableSources(graph, selected.id, port.handle).map(
+                          (candidate) => (
+                            <option key={candidate.id} value={candidate.id}>
+                              {nodeTypeInfo(candidate.type).label} ·{" "}
+                              {nodeSummary(candidate, sourceNames)}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                    </div>
+                  );
+                })}
+                <NodeForm
+                  key={selected.id}
+                  node={selected}
+                  graph={graph}
+                  nodeSchemas={nodeSchemas}
+                  onChange={(params) => updateParams(selected.id, params)}
+                />
+                {(issuesByNode.get(selected.id) ?? []).map((issue, index) => (
+                  <p key={index} role="alert" className="text-sm text-destructive">
+                    {issue.message}
+                  </p>
+                ))}
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="self-start"
+                  onClick={() => deleteNode(selected.id)}
+                >
+                  노드 삭제
+                </Button>
+              </>
+            )}
+          </section>
+        </div>
+
+        <ValidationPanel
+          graph={graph}
+          validation={validation}
+          sourceNames={sourceNames}
+          onSelectNode={selectNode}
+        />
+
+        <RunPanel
+          runs={runs}
+          focusRunId={focusRunId}
+          busy={busy}
+          actionError={runError}
+          onCancel={(runId) => void requestRun("cancel", () => cancelRun(runId))}
+          onRetry={(runId) => void requestRun("retry", () => retryRun(runId))}
+        />
       </div>
-
-      <ValidationPanel graph={graph} validation={validation} onSelectNode={selectNode} />
-
-      {runState.kind === "failed" ? (
-        <ErrorNotice title="파이프라인을 실행하지 못했습니다" error={runState.error} />
-      ) : null}
-      {runState.kind === "done" ? (
-        <Alert role="status">
-          <CircleCheck aria-hidden="true" />
-          <AlertTitle>실행을 마쳤습니다</AlertTitle>
-          <AlertDescription>
-            <p>
-              결과 {formatNumber(runState.run.row_count ?? 0)}행 · 리비전{" "}
-              {runState.run.revision_number}
-              {runState.run.reused_existing_version
-                ? " · 이전 결과와 같아 새 버전을 만들지 않았습니다"
-                : " · 새 버전으로 저장했습니다"}
-            </p>
-            {runState.run.output_dataset_id ? (
-              <Link
-                href={`/datasets/${runState.run.output_dataset_id}`}
-                className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-2`}
-              >
-                결과 데이터셋 열기
-              </Link>
-            ) : null}
-          </AlertDescription>
-        </Alert>
-      ) : null}
+      </SourceNamesContext.Provider>
     </NodeIssuesContext.Provider>
   );
 }
 
 function NodeForm({
   node,
-  columns,
+  graph,
+  nodeSchemas,
   onChange,
 }: {
   node: GraphNode;
-  columns: ReturnType<typeof inputColumns>;
+  graph: PipelineGraph;
+  nodeSchemas: Record<string, SchemaColumn[]>;
   onChange: (params: GraphNode["params"]) => void;
 }) {
+  const columnsOf = (handle: string) =>
+    inputColumns(node.id, graph.edges, nodeSchemas, handle);
+  const columns = columnsOf(INPUT_HANDLE);
   switch (node.type) {
     case "source":
       return <SourceForm node={node} columns={columns} onChange={onChange} />;
     case "select":
       return <SelectForm node={node} columns={columns} onChange={onChange} />;
+    case "rename":
+      return <RenameForm node={node} columns={columns} onChange={onChange} />;
     case "filter":
       return <FilterForm node={node} columns={columns} onChange={onChange} />;
     case "fill_null":
       return <FillNullForm node={node} columns={columns} onChange={onChange} />;
+    case "drop_null":
+      return <DropNullForm node={node} columns={columns} onChange={onChange} />;
     case "drop_duplicates":
       return <DropDuplicatesForm node={node} columns={columns} onChange={onChange} />;
+    case "sort":
+      return <SortForm node={node} columns={columns} onChange={onChange} />;
     case "group_by":
       return <GroupByForm node={node} columns={columns} onChange={onChange} />;
+    case "join":
+      return (
+        <JoinForm
+          node={node}
+          leftColumns={columnsOf(LEFT_HANDLE)}
+          rightColumns={columnsOf(RIGHT_HANDLE)}
+          onChange={onChange}
+        />
+      );
     case "output":
       return <OutputForm node={node} columns={columns} onChange={onChange} />;
   }

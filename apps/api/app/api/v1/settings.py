@@ -22,6 +22,8 @@ class LimitsOut(ApiModel):
     preview_max_rows: int
     default_page_size: int
     api_max_rows: int
+    pipeline_timeout_seconds: float
+    pipeline_max_join_rows: int
     sql_default_rows: int
     sql_max_rows: int
     sql_timeout_seconds: float
@@ -40,6 +42,8 @@ def get_limits(settings: SettingsDep) -> LimitsOut:
         preview_max_rows=settings.preview_max_rows,
         default_page_size=settings.default_page_size,
         api_max_rows=settings.api_max_rows,
+        pipeline_timeout_seconds=settings.pipeline_timeout_seconds,
+        pipeline_max_join_rows=settings.pipeline_max_join_rows,
         sql_default_rows=settings.sql_default_rows,
         sql_max_rows=settings.sql_max_rows,
         sql_timeout_seconds=settings.sql_timeout_seconds,

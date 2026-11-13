@@ -8,16 +8,18 @@ from typing import Annotated, Literal
 from pydantic import Field
 from sqlalchemy.orm import Session
 
-from app.db.models import DatasetVersion, Pipeline, PipelineRevision, PipelineRun
+from app.db.models import DatasetVersion, JobStatus, Pipeline, PipelineRevision, PipelineRun
 from app.domain.graph import GraphIssue
 from app.domain.nodes import ColumnSchema
 from app.domain.pipeline import PipelineGraph, UuidText
 from app.schemas.common import ApiModel
 from app.schemas.datasets import ColumnType
+from app.workers.jobs import JobRunner
 
 PipelineName = Annotated[str, Field(min_length=1, max_length=200)]
 Description = Annotated[str, Field(max_length=2000)]
 RunStatus = Literal["queued", "running", "succeeded", "failed", "interrupted", "cancelled"]
+RunStage = Literal["queued", "reading", "computing", "storing"]
 
 
 class PipelineCreate(ApiModel):
@@ -55,6 +57,15 @@ class RunInputOut(ApiModel):
     dataset_version_id: str
 
 
+class RunProgressOut(ApiModel):
+    """How far a run has got. Steps: read each input, prepare each join, compute, store."""
+
+    stage: RunStage
+    completed_steps: int
+    total_steps: int
+    percent: int
+
+
 class RunOut(ApiModel):
     """One execution: what ran, on which inputs, and what it produced."""
 
@@ -62,7 +73,17 @@ class RunOut(ApiModel):
     pipeline_id: str
     revision_id: str
     revision_number: int
+    # queued -> running -> succeeded | failed | cancelled | interrupted.
     status: RunStatus
+    # Null for a run that was refused before it was queued.
+    progress: RunProgressOut | None
+    # True from the moment a running run was asked to stop until it has stopped.
+    cancel_requested: bool
+    # The run this one repeats, when it was started with "retry".
+    retry_of: str | None
+    # Things worth knowing about a result that is still correct (for example
+    # a join that multiplied rows).
+    warnings: list[str]
     inputs: list[RunInputOut]
     output_dataset_id: str | None
     output_version_id: str | None
@@ -153,7 +174,22 @@ def pipeline_out(pipeline: Pipeline, revision: PipelineRevision) -> PipelineOut:
     )
 
 
-def run_out(session: Session, run: PipelineRun) -> RunOut:
+def _progress_out(run: PipelineRun) -> RunProgressOut | None:
+    progress = (run.details_json or {}).get("progress")
+    if not progress:
+        return None
+    completed, total = int(progress["completed_steps"]), int(progress["total_steps"])
+    if run.status == JobStatus.SUCCEEDED.value:
+        percent = 100
+    else:
+        # Never shows 100 % for a run that has not succeeded.
+        percent = min(99, completed * 100 // total) if total > 0 else 0
+    return RunProgressOut(
+        stage=progress["stage"], completed_steps=completed, total_steps=total, percent=percent
+    )
+
+
+def run_out(session: Session, run: PipelineRun, runner: JobRunner | None = None) -> RunOut:
     revision = session.get(PipelineRevision, run.revision_id)
     if revision is None:  # pragma: no cover - protected by a foreign key
         raise RuntimeError("revision missing")
@@ -165,6 +201,14 @@ def run_out(session: Session, run: PipelineRun) -> RunOut:
         revision_id=revision.id,
         revision_number=revision.revision_number,
         status=run.status,
+        progress=_progress_out(run),
+        cancel_requested=(
+            runner is not None
+            and run.status == JobStatus.RUNNING.value
+            and runner.cancel_requested(run.id)
+        ),
+        retry_of=details.get("retry_of"),
+        warnings=list(details.get("warnings") or []),
         inputs=[RunInputOut.model_validate(item) for item in (run.inputs_json or [])],
         output_dataset_id=output.dataset_id if output else None,
         output_version_id=run.output_version_id,

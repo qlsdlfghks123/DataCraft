@@ -87,7 +87,7 @@
   - 수용 기준: 사이클/누락 입력/열 불일치를 실행 전에 거부.
   - 테스트: 그래프 unit + property-based tests where practical.
 
-- [ ] **T14 — 전체 DAG 실행과 확장 노드**
+- [x] **T14 — 전체 DAG 실행과 확장 노드**
   - rename/sort/join/drop_null, 실행 이력·진행 상태·재시도 정책 완성.
   - 수용 기준: 다중 입력 join, 실행 결과·에러 조회, 작업 취소/중단 대응.
   - 테스트: cross-dataset join, crash recovery, run E2E.
