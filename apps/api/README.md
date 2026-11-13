@@ -126,6 +126,36 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
       derandomized): any cycle is rejected, the execution order satisfies
       every connection, and every node of a valid graph produces exactly the
       schema inferred for it.
+- SQL Studio never executes the text a user types
+  (`app/services/sql_guard.py`, `docs/decisions/ADR-009-sql-sandbox.md`).
+  The HTTP endpoints and the screen arrive with T16; until then this is
+  reachable from tests only.
+  - `approve` parses the query with sqlglot, checks the whole tree against
+    allowlists (node types, the arguments each type may carry, a closed list
+    of functions and cast types), binds every table, and returns SQL
+    generated from the checked tree. Anything not on a list is refused,
+    including whatever a future sqlglot version adds.
+  - Tables are written as dataset names (`FROM orders`, `FROM "주문 상세"`).
+    Each is replaced by a subquery over the latest published version that
+    selects only its visible columns, so `ds_<uuidhex>` names and the row
+    index never appear. Qualified names, physical names, strings and
+    functions in place of a table are refused. CTE names are replaced by
+    generated ones so a scoping mistake cannot reach a system table.
+  - Below the gate, independently: the generated text must be exactly one
+    SELECT for DuckDB's own parser; `AnalyticsStore.run_approved_select` runs
+    it in a read-only transaction that is always rolled back; the instance
+    has external access, extension loading and Python replacement scans
+    disabled and its configuration locked.
+  - Limits: rows (`DATACRAFT_SQL_DEFAULT_ROWS` / `_MAX_ROWS`; the outermost
+    `LIMIT` is capped and a cut-off result says so), time
+    (`DATACRAFT_SQL_TIMEOUT_SECONDS`), memory (`DATACRAFT_SQL_MEMORY_LIMIT_MB`,
+    instance-wide), temporary disk (`DATACRAFT_ANALYTICS_MAX_TEMP_MB`) and
+    concurrent queries (`DATACRAFT_SQL_MAX_CONCURRENT`). A running query can
+    be cancelled by its id; a cancellation that arrives before the statement
+    has started is not lost.
+  - Query text and values are never logged - only row counts and timing.
+  - `tests/sql_corpus.py` lists the SQL that must be refused. Add a case there
+    whenever the allowlists change.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
@@ -157,15 +187,17 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `INVALID_FILENAME` | 400 | The file name carries a path or unsafe characters |
 | `INVALID_FORMAT` | 400 / 415 | Unsupported type, or content that does not match / cannot be parsed |
 | `EMPTY_FILE` | 400 | No bytes, no columns or no data rows |
-| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time |
+| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429) |
 | `DUPLICATE_DATA` | 409 | The same data is already stored (`details` names the dataset) |
 | `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, or the run cannot be retried |
 | `NOT_FOUND` | 404 | Unknown, unpublished or archived item |
 | `METHOD_NOT_ALLOWED` | 405 | Wrong HTTP method |
 | `FORBIDDEN_ORIGIN` | 403 | Rejected by the Host / Origin / CSRF guard |
+| `QUERY_DENIED` | 422 | SQL Studio refused the query (`details` carries the reason code) |
+| `QUERY_FAILED` | 400 | The query was allowed but failed (for example an unknown column) |
 | `PIPELINE_INVALID` | 422 | The graph is incomplete or a node does not fit its input (`details` lists nodes) |
 | `PIPELINE_CYCLE` | 422 | The graph contains a cycle |
 | `PIPELINE_FAILED` | — | Run only: it failed while processing data (for example an integer overflow) |
 | `INTERRUPTED` | — / 503 | Job or run: the app stopped before it finished |
-| `CANCELLED` | — | Run only: it was cancelled on request |
+| `CANCELLED` | — / 409 | A run or a query was cancelled on request |
 | `INTERNAL_ERROR` | 500 | Unexpected failure; details are in the server log only |

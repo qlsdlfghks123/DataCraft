@@ -10,9 +10,11 @@ write files, attach databases or reach the network.
 
 from __future__ import annotations
 
+import contextlib
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -39,14 +41,34 @@ _REQUIRED_SETTINGS = {
     "enable_external_access": "false",
     "autoinstall_known_extensions": "false",
     "autoload_known_extensions": "false",
+    "allow_community_extensions": "false",
+    # A table name must never resolve to a Python variable of this process.
+    "python_enable_replacements": "false",
     "lock_configuration": "true",
 }
+
+_INTERRUPT_INTERVAL_SECONDS = 0.02
 
 logger = get_logger("analytics")
 
 
 class AnalyticsStoreError(Exception):
     """An analytics operation was refused or failed."""
+
+
+class QueryInterrupted(AnalyticsStoreError):
+    """A query was stopped: it ran out of time, or it was cancelled."""
+
+    def __init__(self, *, timed_out: bool) -> None:
+        super().__init__("query interrupted")
+        self.timed_out = timed_out
+
+
+@dataclass(frozen=True)
+class SelectResult:
+    #: ``(column name, DuckDB type name)`` in result order.
+    columns: list[tuple[str, str]]
+    rows: list[tuple[Any, ...]]
 
 
 def quote_identifier(name: str) -> str:
@@ -64,7 +86,14 @@ def require_table_name(table_name: str) -> str:
 
 
 class AnalyticsStore:
-    def __init__(self, db_path: Path, *, memory_limit_mb: int, temp_dir: Path) -> None:
+    def __init__(
+        self,
+        db_path: Path,
+        *,
+        memory_limit_mb: int,
+        temp_dir: Path,
+        max_temp_mb: int = 2048,
+    ) -> None:
         temp_dir.mkdir(parents=True, exist_ok=True)
         self._write_lock = threading.RLock()
         self._closed = False
@@ -74,8 +103,12 @@ class AnalyticsStore:
                 "enable_external_access": False,
                 "autoinstall_known_extensions": False,
                 "autoload_known_extensions": False,
+                "allow_community_extensions": False,
+                "python_enable_replacements": False,
                 "memory_limit": f"{memory_limit_mb}MB",
                 "temp_directory": str(temp_dir),
+                # A query that spills to disk cannot fill the volume.
+                "max_temp_directory_size": f"{max_temp_mb}MiB",
             },
         )
         try:
@@ -243,6 +276,80 @@ class AnalyticsStore:
                 f"ORDER BY {quote_identifier(ROW_INDEX_COLUMN)} LIMIT ? OFFSET ?",
                 [limit, offset],
             ).fetchall()
+
+    def run_approved_select(
+        self,
+        sql: str,
+        *,
+        max_rows: int,
+        timeout_seconds: float,
+        on_start: Callable[[Callable[[], None]], None] | None = None,
+    ) -> SelectResult:
+        """Run one SELECT that ``app.services.sql_guard`` approved and generated.
+
+        This is the only entry point that executes SQL text it did not build
+        itself, so it does not rely on the caller alone:
+
+        * the text must be exactly one SELECT statement for DuckDB's parser;
+        * it runs in a read-only transaction that is always rolled back, so
+          even a statement that slipped through could not change anything;
+        * at most ``max_rows + 1`` rows are fetched;
+        * after ``timeout_seconds`` the query is interrupted.
+
+        ``on_start`` receives a function that stops the query, for
+        cancellation from another thread. It may be called at any moment, also
+        before the statement has started. Raises ``QueryInterrupted`` when the
+        query was stopped and ``duckdb.Error`` when it failed.
+        """
+        if max_rows < 0 or timeout_seconds <= 0:
+            raise AnalyticsStoreError("invalid query limits")
+        try:
+            statements = duckdb.extract_statements(sql)
+        except duckdb.Error as exc:
+            raise AnalyticsStoreError("not a single SELECT statement") from exc
+        if (
+            len(statements) != 1
+            or statements[0].type != duckdb.StatementType.SELECT
+            or statements[0].named_parameters
+        ):
+            raise AnalyticsStoreError("not a single SELECT statement")
+
+        # Stopping is a state, not a single signal: an interrupt that reaches
+        # DuckDB before the statement has started is simply lost. So once the
+        # query is to stop (cancelled, or out of time) the watchdog keeps
+        # interrupting until the query has ended.
+        stop = threading.Event()
+        ended = threading.Event()
+        timed_out = threading.Event()
+        with self._cursor() as cursor:
+
+            def watchdog() -> None:
+                if not stop.wait(timeout_seconds):
+                    timed_out.set()
+                while not ended.wait(_INTERRUPT_INTERVAL_SECONDS):
+                    cursor.interrupt()
+
+            watcher = threading.Thread(target=watchdog, name="query-watchdog", daemon=True)
+            cursor.execute("BEGIN TRANSACTION READ ONLY")
+            try:
+                if on_start is not None:
+                    on_start(stop.set)
+                watcher.start()
+                cursor.execute(sql)
+                columns = [(str(item[0]), str(item[1])) for item in cursor.description or []]
+                rows = cursor.fetchmany(max_rows + 1)
+            except duckdb.InterruptException as exc:
+                raise QueryInterrupted(timed_out=timed_out.is_set()) from exc
+            finally:
+                # Release the watchdog first so it cannot interrupt the rollback.
+                ended.set()
+                stop.set()
+                if watcher.is_alive():
+                    watcher.join()
+                # Nothing a query does is ever committed.
+                with contextlib.suppress(duckdb.Error):
+                    cursor.execute("ROLLBACK")
+        return SelectResult(columns=columns, rows=rows)
 
     def read_frame(self, table_name: str, columns: Sequence[str] | None = None) -> pl.DataFrame:
         """The whole table (without the row index) as a Polars frame, in original order."""

@@ -94,7 +94,7 @@
 
 ## Phase 4 — SQL 및 시각화
 
-- [ ] **T15 — SQL AST 보안 게이트**
+- [x] **T15 — SQL AST 보안 게이트**
   - sqlglot allowlist, 단일 read-only SELECT, 승인된 테이블/함수, 외부 접근 비활성화.
   - 수용 기준: 악성 SQL 회귀 케이스 모두 거부; 안전 SELECT, CTE, 집계만 성공.
   - 테스트: malicious corpus, parser bypass cases, SQL query cap/timeout tests.

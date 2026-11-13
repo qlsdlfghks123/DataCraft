@@ -54,6 +54,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             storage.analytics_db,
             memory_limit_mb=settings.sql_memory_limit_mb,
             temp_dir=storage.analytics_temp,
+            max_temp_mb=settings.analytics_max_temp_mb,
         )
     except BaseException:
         engine.dispose()

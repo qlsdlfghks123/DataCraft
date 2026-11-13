@@ -10,6 +10,7 @@
 - **ADR-006 / Safe SQL:** 읽기 전용 쿼리만 허용. SQL AST·함수·테이블 allowlist와 DuckDB 외부 접근 비활성화를 조합한다. 검사 실패 시 거부한다.
 - **ADR-007 / No operational Redis dependency:** MVP는 SQLite 기반 작업 이력과 로컬 단일 프로세스 실행기를 사용한다. 작업이 장시간 이어질 때 안전한 취소·재시작 정책을 구현하고 재시작 시 `running` 작업을 `interrupted`로 처리한다.
 - **ADR-008 / Pipeline runs:** 파이프라인 실행은 API 프로세스 안의 단일 백그라운드 실행기가 순서대로 처리한다. 실행 요청은 즉시 응답하고 진행 상태·취소·수동 재시도를 제공하며, 자동 재시도는 하지 않는다. 상세: `docs/decisions/ADR-008-pipeline-run-execution.md`.
+- **ADR-009 / SQL sandbox:** 사용자가 쓴 SQL 텍스트는 실행하지 않는다. 검증한 AST에서 다시 생성한 SQL만 읽기 전용 트랜잭션에서 실행하고, 테이블은 데이터셋 이름으로 쓰면 서버가 물리 테이블로 바꿔 넣는다. 상세: `docs/decisions/ADR-009-sql-sandbox.md`.
 
 ## 2. 시스템 구조
 
@@ -211,7 +212,7 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 2. `sqlglot`(DuckDB dialect)로 파싱하고 반드시 **하나의 statement**만 허용한다.
 3. 최상위가 `SELECT`/`WITH ... SELECT` 또는 해당 SELECT들의 안전한 UNION인지 확인한다.
 4. 모든 AST node, function, table reference를 allowlist로 검증한다. SQL 주석·CTE alias·스키마/quoted identifier를 우회 수단으로 사용하지 못하게 처리한다. 미지원 구문은 차단한다.
-5. 쿼리에서 참조하는 원본 테이블은 앱에 등록된 `ds_<uuidhex>`만 허용하며, CTE의 스코프는 별도 검사한다.
+5. 쿼리의 테이블은 **데이터셋 이름**으로 쓴다. 서버가 등록된 데이터셋의 최신 게시 버전(`ds_<uuidhex>`)으로 바꿔 넣으며, 물리 이름을 직접 쓰는 것은 거부한다. CTE는 범위를 따로 해석하고 서버가 만든 이름으로 바꾼다(ADR-009).
 6. 파일/URL 읽기 함수, extension, pragma, attach, copy, 변경문 및 임의 사용자 정의 함수는 모두 거부한다.
 7. DuckDB 연결은 `enable_external_access=false`, `autoload_known_extensions=false`, `autoinstall_known_extensions=false` 등 지원되는 보안 설정으로 초기화하고, 설정 성공을 확인한다. 연결 구성과 DuckDB 버전의 실제 동작을 테스트한다.
 8. 결과 반환 상한 및 메모리 제한을 적용하고, 실행 시간 제한 시 쿼리 interrupt/cancel을 요청한다. 인터럽트 불가 시 해당 작업을 실패 처리하고 서비스 가용성을 보존한다.

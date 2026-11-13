@@ -269,21 +269,52 @@ def test_security_settings_are_active_and_locked(store: AnalyticsStore) -> None:
             cursor.execute(
                 "SELECT name, lower(value) FROM duckdb_settings() WHERE name IN "
                 "('enable_external_access', 'autoinstall_known_extensions', "
-                "'autoload_known_extensions', 'lock_configuration')"
+                "'autoload_known_extensions', 'allow_community_extensions', "
+                "'python_enable_replacements', 'lock_configuration')"
             ).fetchall()
         )
     assert settings == {
         "enable_external_access": "false",
         "autoinstall_known_extensions": "false",
         "autoload_known_extensions": "false",
+        "allow_community_extensions": "false",
+        "python_enable_replacements": "false",
         "lock_configuration": "true",
     }
+
+
+def test_temporary_disk_use_is_bounded(tmp_path: Path) -> None:
+    store = AnalyticsStore(
+        tmp_path / "analytics.duckdb",
+        memory_limit_mb=256,
+        temp_dir=tmp_path / "duckdb-tmp",
+        max_temp_mb=64,
+    )
+    try:
+        with store._cursor() as cursor:
+            row = cursor.execute(
+                "SELECT value FROM duckdb_settings() WHERE name = 'max_temp_directory_size'"
+            ).fetchone()
+        assert row == ("64.0 MiB",)
+    finally:
+        store.close()
+
+
+def test_a_table_name_never_resolves_to_a_python_variable(store: AnalyticsStore) -> None:
+    leaked_frame = pl.DataFrame({"secret": [1]})
+
+    with store._cursor() as cursor, pytest.raises(duckdb.Error):
+        cursor.execute("SELECT * FROM leaked_frame")
+    assert leaked_frame.height == 1
 
 
 @pytest.mark.parametrize(
     "statement",
     [
         "SET enable_external_access = true",
+        "SET python_enable_replacements = true",
+        "SET allow_community_extensions = true",
+        "SET max_temp_directory_size = '100GB'",
         "SET autoload_known_extensions = true",
         "SET autoinstall_known_extensions = true",
         "SET lock_configuration = false",

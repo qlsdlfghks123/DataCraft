@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     sql_max_rows: int = Field(default=1000, gt=0)
     sql_timeout_seconds: float = Field(default=15.0, gt=0)
     sql_memory_limit_mb: int = Field(default=512, gt=0)
+    # SQL Studio queries allowed to run at the same time; more are refused.
+    sql_max_concurrent: int = Field(default=2, gt=0)
+    # Disk space the analytics engine may use for data that does not fit in memory.
+    analytics_max_temp_mb: int = Field(default=2048, gt=0)
 
     @property
     def allowed_host_list(self) -> list[str]:
