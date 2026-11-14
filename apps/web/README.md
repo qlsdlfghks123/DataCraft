@@ -48,6 +48,16 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
   without running; "실행 취소" calls the cancel endpoint with the id the
   screen generated for that run. A refusal shows the server's message and
   reason code; a result that was cut off says so and names the limit.
+- Charts (`components/charts/`, `lib/charts/`) use Apache ECharts, bundled
+  with only the modules the four chart types need and drawn as SVG. The
+  builder form is one draft record (`lib/charts/model.ts`) converted to the
+  API configuration; the server computes the data. `lib/charts/option.ts`
+  turns that data into an ECharts option, a table and notes about what was
+  cut off or left out. Every chart has one series in one color, a text
+  description as its accessible name, and a "표로 보기" table of the same
+  numbers. Tooltips use `renderMode: "richText"`, so dataset values are
+  never inserted as HTML. In unit tests `chart-canvas.tsx` is mocked; the
+  real drawing is checked by Playwright.
 - End-to-end tests live in `tests/e2e` (Playwright) and run against a
   disposable stack: `powershell -File scripts/e2e.ps1` from the repo root.
 - Data values are always rendered as React text nodes. Never use

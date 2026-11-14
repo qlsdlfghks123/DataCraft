@@ -1,6 +1,41 @@
 {
   "components": {
     "schemas": {
+      "Aggregate": {
+        "additionalProperties": false,
+        "description": "The value of each group. ``count`` without a column counts rows.",
+        "properties": {
+          "column": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "function": {
+            "enum": [
+              "count",
+              "sum",
+              "mean",
+              "min",
+              "max"
+            ],
+            "title": "Function",
+            "type": "string"
+          }
+        },
+        "required": [
+          "function"
+        ],
+        "title": "Aggregate",
+        "type": "object"
+      },
       "Aggregation": {
         "additionalProperties": false,
         "properties": {
@@ -45,6 +80,433 @@
           "function"
         ],
         "title": "Aggregation",
+        "type": "object"
+      },
+      "BarConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "chart_type": {
+            "const": "bar",
+            "title": "Chart Type",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "sort": {
+            "default": "value_desc",
+            "enum": [
+              "value_desc",
+              "value_asc",
+              "x_asc",
+              "x_desc"
+            ],
+            "title": "Sort",
+            "type": "string"
+          },
+          "time_bucket": {
+            "default": "none",
+            "enum": [
+              "none",
+              "year",
+              "month",
+              "day"
+            ],
+            "title": "Time Bucket",
+            "type": "string"
+          },
+          "x": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "X",
+            "type": "string"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Aggregate"
+          }
+        },
+        "required": [
+          "chart_type",
+          "x",
+          "y"
+        ],
+        "title": "BarConfig",
+        "type": "object"
+      },
+      "BinOut": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "end": {
+            "title": "End",
+            "type": "number"
+          },
+          "start": {
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "count"
+        ],
+        "title": "BinOut",
+        "type": "object"
+      },
+      "BinsDataOut": {
+        "additionalProperties": false,
+        "description": "Row counts per value range (histograms). The last range includes its end.",
+        "properties": {
+          "bins": {
+            "items": {
+              "$ref": "#/components/schemas/BinOut"
+            },
+            "title": "Bins",
+            "type": "array"
+          },
+          "kind": {
+            "const": "bins",
+            "title": "Kind",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "valid_rows": {
+            "title": "Valid Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "bins",
+          "valid_rows",
+          "row_count"
+        ],
+        "title": "BinsDataOut",
+        "type": "object"
+      },
+      "ChartCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "config": {
+            "discriminator": {
+              "mapping": {
+                "bar": "#/components/schemas/BarConfig",
+                "histogram": "#/components/schemas/HistogramConfig",
+                "line": "#/components/schemas/LineConfig",
+                "scatter": "#/components/schemas/ScatterConfig"
+              },
+              "propertyName": "chart_type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BarConfig"
+              },
+              {
+                "$ref": "#/components/schemas/LineConfig"
+              },
+              {
+                "$ref": "#/components/schemas/ScatterConfig"
+              },
+              {
+                "$ref": "#/components/schemas/HistogramConfig"
+              }
+            ],
+            "title": "Config"
+          },
+          "dataset_version_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Dataset Version Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "dataset_version_id",
+          "config"
+        ],
+        "title": "ChartCreate",
+        "type": "object"
+      },
+      "ChartListOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChartOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "offset",
+          "limit"
+        ],
+        "title": "ChartListOut",
+        "type": "object"
+      },
+      "ChartOut": {
+        "additionalProperties": false,
+        "properties": {
+          "chart_type": {
+            "enum": [
+              "bar",
+              "line",
+              "scatter",
+              "histogram"
+            ],
+            "title": "Chart Type",
+            "type": "string"
+          },
+          "config": {
+            "discriminator": {
+              "mapping": {
+                "bar": "#/components/schemas/BarConfig",
+                "histogram": "#/components/schemas/HistogramConfig",
+                "line": "#/components/schemas/LineConfig",
+                "scatter": "#/components/schemas/ScatterConfig"
+              },
+              "propertyName": "chart_type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BarConfig"
+              },
+              {
+                "$ref": "#/components/schemas/LineConfig"
+              },
+              {
+                "$ref": "#/components/schemas/ScatterConfig"
+              },
+              {
+                "$ref": "#/components/schemas/HistogramConfig"
+              }
+            ],
+            "title": "Config"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ChartSourceOut"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "chart_type",
+          "config",
+          "source",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ChartOut",
+        "type": "object"
+      },
+      "ChartPreviewRequest": {
+        "additionalProperties": false,
+        "description": "A configuration to draw without saving it.",
+        "properties": {
+          "config": {
+            "discriminator": {
+              "mapping": {
+                "bar": "#/components/schemas/BarConfig",
+                "histogram": "#/components/schemas/HistogramConfig",
+                "line": "#/components/schemas/LineConfig",
+                "scatter": "#/components/schemas/ScatterConfig"
+              },
+              "propertyName": "chart_type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BarConfig"
+              },
+              {
+                "$ref": "#/components/schemas/LineConfig"
+              },
+              {
+                "$ref": "#/components/schemas/ScatterConfig"
+              },
+              {
+                "$ref": "#/components/schemas/HistogramConfig"
+              }
+            ],
+            "title": "Config"
+          },
+          "dataset_version_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Dataset Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_version_id",
+          "config"
+        ],
+        "title": "ChartPreviewRequest",
+        "type": "object"
+      },
+      "ChartSourceOut": {
+        "additionalProperties": false,
+        "description": "The dataset version a chart reads. A chart stays on the version it was saved with.",
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_name": {
+            "title": "Dataset Name",
+            "type": "string"
+          },
+          "latest_version_id": {
+            "title": "Latest Version Id",
+            "type": "string"
+          },
+          "latest_version_number": {
+            "title": "Latest Version Number",
+            "type": "integer"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_name",
+          "version_id",
+          "version_number",
+          "row_count",
+          "latest_version_id",
+          "latest_version_number"
+        ],
+        "title": "ChartSourceOut",
+        "type": "object"
+      },
+      "ChartUpdate": {
+        "additionalProperties": false,
+        "description": "Fields left out are not changed.",
+        "properties": {
+          "config": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "bar": "#/components/schemas/BarConfig",
+                    "histogram": "#/components/schemas/HistogramConfig",
+                    "line": "#/components/schemas/LineConfig",
+                    "scatter": "#/components/schemas/ScatterConfig"
+                  },
+                  "propertyName": "chart_type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BarConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LineConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ScatterConfig"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HistogramConfig"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config"
+          },
+          "dataset_version_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Version Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "ChartUpdate",
         "type": "object"
       },
       "ColumnOut": {
@@ -967,6 +1429,35 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "HistogramConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "bins": {
+            "default": 20,
+            "maximum": 100.0,
+            "minimum": 2.0,
+            "title": "Bins",
+            "type": "integer"
+          },
+          "chart_type": {
+            "const": "histogram",
+            "title": "Chart Type",
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chart_type",
+          "column"
+        ],
+        "title": "HistogramConfig",
+        "type": "object"
+      },
       "ImportResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1290,6 +1781,50 @@
           "sql_max_concurrent"
         ],
         "title": "LimitsOut",
+        "type": "object"
+      },
+      "LineConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "chart_type": {
+            "const": "line",
+            "title": "Chart Type",
+            "type": "string"
+          },
+          "limit": {
+            "default": 500,
+            "maximum": 2000.0,
+            "minimum": 2.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "time_bucket": {
+            "default": "none",
+            "enum": [
+              "none",
+              "year",
+              "month",
+              "day"
+            ],
+            "title": "Time Bucket",
+            "type": "string"
+          },
+          "x": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "X",
+            "type": "string"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Aggregate"
+          }
+        },
+        "required": [
+          "chart_type",
+          "x",
+          "y"
+        ],
+        "title": "LineConfig",
         "type": "object"
       },
       "OutputNode": {
@@ -1636,6 +2171,55 @@
           }
         },
         "title": "PipelineUpdate",
+        "type": "object"
+      },
+      "PointsDataOut": {
+        "additionalProperties": false,
+        "description": "``[x, y]`` pairs (scatter plots).",
+        "properties": {
+          "kind": {
+            "const": "points",
+            "title": "Kind",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "sampled": {
+            "title": "Sampled",
+            "type": "boolean"
+          },
+          "valid_rows": {
+            "title": "Valid Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "points",
+          "valid_rows",
+          "sampled",
+          "row_count"
+        ],
+        "title": "PointsDataOut",
         "type": "object"
       },
       "Position": {
@@ -2100,6 +2684,42 @@
         "title": "RunRequest",
         "type": "object"
       },
+      "ScatterConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "chart_type": {
+            "const": "scatter",
+            "title": "Chart Type",
+            "type": "string"
+          },
+          "max_points": {
+            "default": 1000,
+            "maximum": 5000.0,
+            "minimum": 10.0,
+            "title": "Max Points",
+            "type": "integer"
+          },
+          "x": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "X",
+            "type": "string"
+          },
+          "y": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Y",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chart_type",
+          "x",
+          "y"
+        ],
+        "title": "ScatterConfig",
+        "type": "object"
+      },
       "SchemaColumnOut": {
         "additionalProperties": false,
         "properties": {
@@ -2178,6 +2798,63 @@
           }
         },
         "title": "SelectParams",
+        "type": "object"
+      },
+      "SeriesDataOut": {
+        "additionalProperties": false,
+        "description": "One value per group, in display order (bar and line charts).",
+        "properties": {
+          "categories": {
+            "items": {},
+            "title": "Categories",
+            "type": "array"
+          },
+          "excluded_rows": {
+            "title": "Excluded Rows",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "series",
+            "title": "Kind",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "total_groups": {
+            "title": "Total Groups",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "categories",
+          "values",
+          "total_groups",
+          "truncated",
+          "excluded_rows",
+          "row_count"
+        ],
+        "title": "SeriesDataOut",
         "type": "object"
       },
       "SortKey": {
@@ -2712,6 +3389,520 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/charts": {
+      "get": {
+        "description": "Saved charts, most recently changed first.",
+        "operationId": "list_all_api_v1_charts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List All",
+        "tags": [
+          "charts"
+        ]
+      },
+      "post": {
+        "description": "Save a chart. The configuration must fit the columns of the dataset version.",
+        "operationId": "create_api_v1_charts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChartCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Create",
+        "tags": [
+          "charts"
+        ]
+      }
+    },
+    "/api/v1/charts/preview": {
+      "post": {
+        "description": "The data a configuration would draw, without saving anything.",
+        "operationId": "preview_api_v1_charts_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChartPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bins": "#/components/schemas/BinsDataOut",
+                      "points": "#/components/schemas/PointsDataOut",
+                      "series": "#/components/schemas/SeriesDataOut"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SeriesDataOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PointsDataOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BinsDataOut"
+                    }
+                  ],
+                  "title": "Response Preview Api V1 Charts Preview Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "charts"
+        ]
+      }
+    },
+    "/api/v1/charts/{chart_id}": {
+      "delete": {
+        "description": "Delete a saved chart. Its dataset is not affected.",
+        "operationId": "delete_api_v1_charts__chart_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chart_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Chart Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Delete",
+        "tags": [
+          "charts"
+        ]
+      },
+      "get": {
+        "operationId": "get_one_api_v1_charts__chart_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chart_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Chart Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get One",
+        "tags": [
+          "charts"
+        ]
+      },
+      "put": {
+        "description": "Rename a chart, move it to another dataset version, or change its settings.",
+        "operationId": "update_api_v1_charts__chart_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chart_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Chart Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChartUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Update",
+        "tags": [
+          "charts"
+        ]
+      }
+    },
+    "/api/v1/charts/{chart_id}/data": {
+      "get": {
+        "description": "The data of a saved chart, computed from its stored configuration.",
+        "operationId": "get_data_api_v1_charts__chart_id__data_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chart_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Chart Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "bins": "#/components/schemas/BinsDataOut",
+                      "points": "#/components/schemas/PointsDataOut",
+                      "series": "#/components/schemas/SeriesDataOut"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SeriesDataOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PointsDataOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BinsDataOut"
+                    }
+                  ],
+                  "title": "Response Get Data Api V1 Charts  Chart Id  Data Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Data",
+        "tags": [
+          "charts"
+        ]
+      }
+    },
     "/api/v1/datasets": {
       "get": {
         "description": "Datasets with at least one published version, newest first.",

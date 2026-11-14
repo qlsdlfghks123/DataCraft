@@ -4,6 +4,95 @@
  */
 
 export interface paths {
+    "/api/v1/charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All
+         * @description Saved charts, most recently changed first.
+         */
+        get: operations["list_all_api_v1_charts_get"];
+        put?: never;
+        /**
+         * Create
+         * @description Save a chart. The configuration must fit the columns of the dataset version.
+         */
+        post: operations["create_api_v1_charts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview
+         * @description The data a configuration would draw, without saving anything.
+         */
+        post: operations["preview_api_v1_charts_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/{chart_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get One */
+        get: operations["get_one_api_v1_charts__chart_id__get"];
+        /**
+         * Update
+         * @description Rename a chart, move it to another dataset version, or change its settings.
+         */
+        put: operations["update_api_v1_charts__chart_id__put"];
+        post?: never;
+        /**
+         * Delete
+         * @description Delete a saved chart. Its dataset is not affected.
+         */
+        delete: operations["delete_api_v1_charts__chart_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/{chart_id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Data
+         * @description The data of a saved chart, computed from its stored configuration.
+         */
+        get: operations["get_data_api_v1_charts__chart_id__data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets": {
         parameters: {
             query?: never;
@@ -439,6 +528,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Aggregate
+         * @description The value of each group. ``count`` without a column counts rows.
+         */
+        Aggregate: {
+            /** Column */
+            column?: string | null;
+            /**
+             * Function
+             * @enum {string}
+             */
+            function: "count" | "sum" | "mean" | "min" | "max";
+        };
         /** Aggregation */
         Aggregation: {
             /** Alias */
@@ -450,6 +552,147 @@ export interface components {
              * @enum {string}
              */
             function: "sum" | "mean" | "min" | "max" | "count";
+        };
+        /** BarConfig */
+        BarConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            chart_type: "bar";
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+            /**
+             * Sort
+             * @default value_desc
+             * @enum {string}
+             */
+            sort: "value_desc" | "value_asc" | "x_asc" | "x_desc";
+            /**
+             * Time Bucket
+             * @default none
+             * @enum {string}
+             */
+            time_bucket: "none" | "year" | "month" | "day";
+            /** X */
+            x: string;
+            y: components["schemas"]["Aggregate"];
+        };
+        /** BinOut */
+        BinOut: {
+            /** Count */
+            count: number;
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
+        };
+        /**
+         * BinsDataOut
+         * @description Row counts per value range (histograms). The last range includes its end.
+         */
+        BinsDataOut: {
+            /** Bins */
+            bins: components["schemas"]["BinOut"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "bins";
+            /** Row Count */
+            row_count: number;
+            /** Valid Rows */
+            valid_rows: number;
+        };
+        /** ChartCreate */
+        ChartCreate: {
+            /** Config */
+            config: components["schemas"]["BarConfig"] | components["schemas"]["LineConfig"] | components["schemas"]["ScatterConfig"] | components["schemas"]["HistogramConfig"];
+            /** Dataset Version Id */
+            dataset_version_id: string;
+            /** Name */
+            name: string;
+        };
+        /** ChartListOut */
+        ChartListOut: {
+            /** Items */
+            items: components["schemas"]["ChartOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** ChartOut */
+        ChartOut: {
+            /**
+             * Chart Type
+             * @enum {string}
+             */
+            chart_type: "bar" | "line" | "scatter" | "histogram";
+            /** Config */
+            config: components["schemas"]["BarConfig"] | components["schemas"]["LineConfig"] | components["schemas"]["ScatterConfig"] | components["schemas"]["HistogramConfig"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            source: components["schemas"]["ChartSourceOut"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ChartPreviewRequest
+         * @description A configuration to draw without saving it.
+         */
+        ChartPreviewRequest: {
+            /** Config */
+            config: components["schemas"]["BarConfig"] | components["schemas"]["LineConfig"] | components["schemas"]["ScatterConfig"] | components["schemas"]["HistogramConfig"];
+            /** Dataset Version Id */
+            dataset_version_id: string;
+        };
+        /**
+         * ChartSourceOut
+         * @description The dataset version a chart reads. A chart stays on the version it was saved with.
+         */
+        ChartSourceOut: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string;
+            /** Latest Version Id */
+            latest_version_id: string;
+            /** Latest Version Number */
+            latest_version_number: number;
+            /** Row Count */
+            row_count: number;
+            /** Version Id */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /**
+         * ChartUpdate
+         * @description Fields left out are not changed.
+         */
+        ChartUpdate: {
+            /** Config */
+            config?: (components["schemas"]["BarConfig"] | components["schemas"]["LineConfig"] | components["schemas"]["ScatterConfig"] | components["schemas"]["HistogramConfig"]) | null;
+            /** Dataset Version Id */
+            dataset_version_id?: string | null;
+            /** Name */
+            name?: string | null;
         };
         /** ColumnOut */
         ColumnOut: {
@@ -789,6 +1032,21 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** HistogramConfig */
+        HistogramConfig: {
+            /**
+             * Bins
+             * @default 20
+             */
+            bins: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            chart_type: "histogram";
+            /** Column */
+            column: string;
+        };
         /** ImportResponse */
         ImportResponse: {
             dataset: components["schemas"]["DatasetOut"];
@@ -916,6 +1174,28 @@ export interface components {
             /** Sql Timeout Seconds */
             sql_timeout_seconds: number;
         };
+        /** LineConfig */
+        LineConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            chart_type: "line";
+            /**
+             * Limit
+             * @default 500
+             */
+            limit: number;
+            /**
+             * Time Bucket
+             * @default none
+             * @enum {string}
+             */
+            time_bucket: "none" | "year" | "month" | "day";
+            /** X */
+            x: string;
+            y: components["schemas"]["Aggregate"];
+        };
         /** OutputNode */
         OutputNode: {
             /** Id */
@@ -1030,6 +1310,28 @@ export interface components {
             graph?: components["schemas"]["PipelineGraph"] | null;
             /** Name */
             name?: string | null;
+        };
+        /**
+         * PointsDataOut
+         * @description ``[x, y]`` pairs (scatter plots).
+         */
+        PointsDataOut: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "points";
+            /** Points */
+            points: [
+                number,
+                number
+            ][];
+            /** Row Count */
+            row_count: number;
+            /** Sampled */
+            sampled: boolean;
+            /** Valid Rows */
+            valid_rows: number;
         };
         /**
          * Position
@@ -1194,6 +1496,23 @@ export interface components {
             /** Revision Id */
             revision_id?: string | null;
         };
+        /** ScatterConfig */
+        ScatterConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            chart_type: "scatter";
+            /**
+             * Max Points
+             * @default 1000
+             */
+            max_points: number;
+            /** X */
+            x: string;
+            /** Y */
+            y: string;
+        };
         /** SchemaColumnOut */
         SchemaColumnOut: {
             /** Name */
@@ -1220,6 +1539,29 @@ export interface components {
         SelectParams: {
             /** Columns */
             columns?: string[];
+        };
+        /**
+         * SeriesDataOut
+         * @description One value per group, in display order (bar and line charts).
+         */
+        SeriesDataOut: {
+            /** Categories */
+            categories: unknown[];
+            /** Excluded Rows */
+            excluded_rows: number;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "series";
+            /** Row Count */
+            row_count: number;
+            /** Total Groups */
+            total_groups: number;
+            /** Truncated */
+            truncated: boolean;
+            /** Values */
+            values: (number | null)[];
         };
         /** SortKey */
         SortKey: {
@@ -1413,6 +1755,365 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_all_api_v1_charts_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartListOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_api_v1_charts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_api_v1_charts_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesDataOut"] | components["schemas"]["PointsDataOut"] | components["schemas"]["BinsDataOut"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_one_api_v1_charts__chart_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_api_v1_charts__chart_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChartUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_api_v1_charts__chart_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_data_api_v1_charts__chart_id__data_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesDataOut"] | components["schemas"]["PointsDataOut"] | components["schemas"]["BinsDataOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_all_api_v1_datasets_get: {
         parameters: {
             query?: {

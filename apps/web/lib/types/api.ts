@@ -53,6 +53,24 @@ export type SqlDenyReason = NonNullable<SqlValidation["reason"]>;
 export type SqlResult = Schemas["SqlResultOut"];
 export type SqlCancel = Schemas["SqlCancelOut"];
 
+export type Chart = Schemas["ChartOut"];
+export type ChartList = Schemas["ChartListOut"];
+export type ChartSource = Schemas["ChartSourceOut"];
+export type ChartConfig = Chart["config"];
+export type ChartType = Chart["chart_type"];
+export type BarChartConfig = Schemas["BarConfig"];
+export type LineChartConfig = Schemas["LineConfig"];
+export type ScatterChartConfig = Schemas["ScatterConfig"];
+export type HistogramChartConfig = Schemas["HistogramConfig"];
+export type ChartAggregate = Schemas["Aggregate"];
+export type AggregateFunction = ChartAggregate["function"];
+export type TimeBucket = BarChartConfig["time_bucket"];
+export type BarSort = BarChartConfig["sort"];
+export type SeriesData = Schemas["SeriesDataOut"];
+export type PointsData = Schemas["PointsDataOut"];
+export type BinsData = Schemas["BinsDataOut"];
+export type ChartData = SeriesData | PointsData | BinsData;
+
 /** A preview cell: the API sends JSON scalars only. */
 export type Cell = string | number | boolean | null;
 export type CsvEncoding = "utf-8" | "cp949";

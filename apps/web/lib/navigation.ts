@@ -1,4 +1,5 @@
 import {
+  ChartColumn,
   Database,
   House,
   LayoutDashboard,
@@ -40,6 +41,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "SQL",
     description: "읽기 전용 SELECT 쿼리로 데이터를 검증합니다.",
     icon: SquareTerminal,
+  },
+  {
+    href: "/charts",
+    label: "차트",
+    description: "데이터셋의 열을 골라 차트를 만들고 저장합니다.",
+    icon: ChartColumn,
   },
   {
     href: "/dashboards",

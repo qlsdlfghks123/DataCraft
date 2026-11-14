@@ -27,6 +27,7 @@ CATALOG_TABLES = {
     "pipeline",
     "pipeline_revision",
     "pipeline_run",
+    "chart",
 }
 TRIGGERS = {
     "trg_dataset_version_immutable",

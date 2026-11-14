@@ -246,6 +246,36 @@ class PipelineRun(Base):
     ended_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
 
 
+CHART_TYPES = ("bar", "line", "scatter", "histogram")
+
+
+class Chart(Base):
+    """A saved chart: a typed configuration over one published dataset version."""
+
+    __tablename__ = "chart"
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="name_not_blank"),
+        CheckConstraint(
+            "chart_type IN (" + ", ".join(f"'{kind}'" for kind in CHART_TYPES) + ")",
+            name="chart_type_allowed",
+        ),
+        Index("ix_chart_dataset_version_id", "dataset_version_id"),
+        Index("ix_chart_updated_at", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    # A version that a chart shows cannot be removed from the catalog.
+    dataset_version_id: Mapped[str] = mapped_column(
+        ForeignKey("dataset_version.id", ondelete="RESTRICT")
+    )
+    chart_type: Mapped[str] = mapped_column(String(16))
+    # {"schema_version": 1, "config": {...}} - see app.domain.charts.
+    config_json: Mapped[Any] = mapped_column(JSONText)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
 class AuditEvent(Base):
     """Append-only trail of catalog changes. Never stores dataset rows."""
 

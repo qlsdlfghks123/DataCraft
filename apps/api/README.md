@@ -166,6 +166,28 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     query from a second request, and the first one ends with `CANCELLED`.
     `sql` is limited to 20,000 characters by the request model.
   - There is no saved-query or query-history table (ADR-010).
+- A chart (`app/domain/charts.py`, `app/services/charts.py`,
+  `docs/decisions/ADR-011-charts.md`) is a name, one published dataset version
+  and a typed configuration: `bar`, `line`, `scatter` or `histogram`. A
+  configuration names columns and picks from closed lists (aggregate `count` /
+  `sum` / `mean` / `min` / `max`, time unit `year` / `month` / `day`, sort
+  order); it has no expression, filter or SQL field.
+  - Data is computed by `AnalyticsStore.aggregate_groups`, `sample_points`
+    and `histogram`, which build their own statements from checked, quoted
+    column names and run them like an approved query: read-only, row-capped
+    and stopped after `DATACRAFT_SQL_TIMEOUT_SECONDS`.
+  - What comes back is always bounded and says what is missing: a bar chart
+    returns at most `limit` groups after sorting (`total_groups`,
+    `truncated`); a line leaves out rows without an x value
+    (`excluded_rows`); a scatter plot thins the valid rows to every n-th
+    one, deterministically (`sampled`); a histogram counts finite values in
+    equal-width bins, the largest value in the last bin.
+  - A configuration is checked against the columns of its dataset version
+    when it is saved, previewed and drawn (`VALIDATION_ERROR` with the
+    field). A chart stays on the version it was saved with; `PUT` moves it,
+    and the foreign key keeps that version in the catalog.
+  - Endpoints: `GET/POST /charts`, `GET/PUT/DELETE /charts/{id}`,
+    `POST /charts/preview`, `GET /charts/{id}/data`.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
@@ -197,7 +219,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `INVALID_FILENAME` | 400 | The file name carries a path or unsafe characters |
 | `INVALID_FORMAT` | 400 / 415 | Unsupported type, or content that does not match / cannot be parsed |
 | `EMPTY_FILE` | 400 | No bytes, no columns or no data rows |
-| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429) |
+| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429); on chart data: time (408) or memory (413) |
 | `DUPLICATE_DATA` | 409 | The same data is already stored (`details` names the dataset) |
 | `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, the run cannot be retried, or a query with the same id is still running |
 | `NOT_FOUND` | 404 | Unknown, unpublished or archived item |

@@ -71,6 +71,49 @@ class SelectResult:
     rows: list[tuple[Any, ...]]
 
 
+@dataclass(frozen=True)
+class GroupedResult:
+    #: ``(group key, aggregated value)`` in the requested order, at most ``limit``.
+    rows: list[tuple[Any, Any]]
+    #: Groups the data has in total.
+    total_groups: int
+    #: Rows left out because their group key is empty (only when asked to skip them).
+    skipped_rows: int
+
+
+@dataclass(frozen=True)
+class PointSample:
+    #: Evenly spaced ``(x, y)`` pairs in row order.
+    points: list[tuple[float, float]]
+    #: Rows with a finite number in both columns.
+    valid_rows: int
+
+
+@dataclass(frozen=True)
+class HistogramResult:
+    #: ``(start, end, count)`` per bin, in order. The last bin includes its end.
+    bins: list[tuple[float, float, int]]
+    #: Rows with a finite number in the column.
+    valid_rows: int
+
+
+#: Aggregations a chart may ask for: name -> SQL over a quoted column.
+_AGGREGATES: dict[str, str] = {
+    "sum": "sum(CAST({column} AS DOUBLE))",
+    "mean": "avg(CAST({column} AS DOUBLE))",
+    "min": "min({column})",
+    "max": "max({column})",
+}
+#: Calendar periods a date column may be grouped by: name -> label format.
+_TIME_BUCKETS: dict[str, str] = {"year": "%Y", "month": "%Y-%m", "day": "%Y-%m-%d"}
+_GROUP_ORDERS: dict[str, str] = {
+    "value_desc": "v DESC NULLS LAST, k ASC NULLS LAST",
+    "value_asc": "v ASC NULLS LAST, k ASC NULLS LAST",
+    "x_asc": "k ASC NULLS LAST",
+    "x_desc": "k DESC NULLS LAST",
+}
+
+
 def quote_identifier(name: str) -> str:
     """Quote a column identifier for DuckDB. NUL cannot be represented and is refused."""
     if not name or "\x00" in name:
@@ -314,6 +357,26 @@ class AnalyticsStore:
         ):
             raise AnalyticsStoreError("not a single SELECT statement")
 
+        return self._run_bounded(
+            sql, max_rows=max_rows, timeout_seconds=timeout_seconds, on_start=on_start
+        )
+
+    def _run_bounded(
+        self,
+        sql: str,
+        *,
+        parameters: Sequence[Any] | None = None,
+        max_rows: int,
+        timeout_seconds: float,
+        on_start: Callable[[Callable[[], None]], None] | None = None,
+    ) -> SelectResult:
+        """Run one statement read-only, with a row cap and a time limit.
+
+        Used for approved user queries and for the statements this class
+        builds for charts. Nothing it does is ever committed.
+        """
+        if max_rows < 0 or timeout_seconds <= 0:
+            raise AnalyticsStoreError("invalid query limits")
         # Stopping is a state, not a single signal: an interrupt that reaches
         # DuckDB before the statement has started is simply lost. So once the
         # query is to stop (cancelled, or out of time) the watchdog keeps
@@ -335,7 +398,10 @@ class AnalyticsStore:
                 if on_start is not None:
                     on_start(stop.set)
                 watcher.start()
-                cursor.execute(sql)
+                if parameters is None:
+                    cursor.execute(sql)
+                else:
+                    cursor.execute(sql, list(parameters))
                 columns = [(str(item[0]), str(item[1])) for item in cursor.description or []]
                 rows = cursor.fetchmany(max_rows + 1)
             except duckdb.InterruptException as exc:
@@ -350,6 +416,172 @@ class AnalyticsStore:
                 with contextlib.suppress(duckdb.Error):
                     cursor.execute("ROLLBACK")
         return SelectResult(columns=columns, rows=rows)
+
+    # --- chart data ---------------------------------------------------------
+    #
+    # Every statement below is assembled here from a ``ds_<uuidhex>`` table
+    # name, column names that were checked against the table and quoted, and
+    # fixed fragments chosen by key. Numbers travel as parameters.
+
+    def _column(self, table_name: str, name: str) -> str:
+        """``name`` quoted, after confirming it is a user column of the table."""
+        if name not in self.column_names(table_name):
+            raise AnalyticsStoreError("unknown column")
+        return quote_identifier(name)
+
+    def aggregate_groups(
+        self,
+        table_name: str,
+        *,
+        group_column: str,
+        function: str,
+        value_column: str | None,
+        order: str,
+        limit: int,
+        timeout_seconds: float,
+        time_bucket: str | None = None,
+        skip_empty_groups: bool = False,
+    ) -> GroupedResult:
+        """One aggregated value per distinct value of ``group_column``.
+
+        ``function`` is ``count`` (rows, or non-empty values of
+        ``value_column``) or one of sum / mean / min / max over a numeric
+        column. Sums and means are computed as floating point, so they cannot
+        overflow. ``time_bucket`` groups a date column by year, month or day
+        and labels each group with text (``2026-03``). ``order`` is one of
+        ``value_desc``, ``value_asc``, ``x_asc``, ``x_desc``; ties are broken
+        by the group key, so the result is deterministic.
+        """
+        require_table_name(table_name)
+        if limit < 1 or order not in _GROUP_ORDERS:
+            raise AnalyticsStoreError("invalid grouping")
+        group = self._column(table_name, group_column)
+        if time_bucket is None:
+            key = group
+        elif time_bucket in _TIME_BUCKETS:
+            label_format = _TIME_BUCKETS[time_bucket]
+            key = f"strftime(date_trunc('{time_bucket}', {group}), '{label_format}')"
+        else:
+            raise AnalyticsStoreError("invalid time bucket")
+        if function == "count":
+            value = (
+                "count(*)"
+                if value_column is None
+                else f"count({self._column(table_name, value_column)})"
+            )
+        elif function in _AGGREGATES and value_column is not None:
+            value = _AGGREGATES[function].format(column=self._column(table_name, value_column))
+        else:
+            raise AnalyticsStoreError("invalid aggregation")
+        where = f"WHERE {group} IS NOT NULL" if skip_empty_groups else ""
+
+        result = self._run_bounded(
+            f"WITH grouped AS (SELECT {key} AS k, {value} AS v FROM {table_name} {where} "  # noqa: S608
+            f"GROUP BY 1) SELECT k, v, count(*) OVER () AS total FROM grouped "
+            f"ORDER BY {_GROUP_ORDERS[order]} LIMIT ?",
+            parameters=[limit],
+            max_rows=limit,
+            timeout_seconds=timeout_seconds,
+        )
+        skipped = 0
+        if skip_empty_groups:
+            counted = self._run_bounded(
+                f"SELECT count(*) FROM {table_name} WHERE {group} IS NULL",  # noqa: S608
+                max_rows=1,
+                timeout_seconds=timeout_seconds,
+            )
+            skipped = int(counted.rows[0][0])
+        return GroupedResult(
+            rows=[(key_value, number) for key_value, number, _total in result.rows[:limit]],
+            total_groups=int(result.rows[0][2]) if result.rows else 0,
+            skipped_rows=skipped,
+        )
+
+    def sample_points(
+        self,
+        table_name: str,
+        *,
+        x_column: str,
+        y_column: str,
+        max_points: int,
+        timeout_seconds: float,
+    ) -> PointSample:
+        """At most ``max_points`` ``(x, y)`` pairs of two numeric columns.
+
+        Rows where either value is empty or not finite are left out. When more
+        rows remain than fit, every n-th one is taken in row order, so the
+        sample spans the whole table and is the same every time.
+        """
+        require_table_name(table_name)
+        if max_points < 1:
+            raise AnalyticsStoreError("invalid sample size")
+        x = f"CAST({self._column(table_name, x_column)} AS DOUBLE)"
+        y = f"CAST({self._column(table_name, y_column)} AS DOUBLE)"
+        result = self._run_bounded(
+            f"WITH valid AS (SELECT {x} AS x, {y} AS y, "  # noqa: S608
+            f"row_number() OVER (ORDER BY {quote_identifier(ROW_INDEX_COLUMN)}) - 1 AS n "
+            f"FROM {table_name} WHERE isfinite({x}) AND isfinite({y})), "
+            "counted AS (SELECT count(*) AS total FROM valid) "
+            "SELECT x, y, total FROM valid, counted "
+            "WHERE n % greatest(CAST(ceil(total / CAST(? AS DOUBLE)) AS BIGINT), 1) = 0 "
+            "ORDER BY n LIMIT ?",
+            parameters=[max_points, max_points],
+            max_rows=max_points,
+            timeout_seconds=timeout_seconds,
+        )
+        rows = result.rows[:max_points]
+        return PointSample(
+            points=[(float(px), float(py)) for px, py, _total in rows],
+            valid_rows=int(rows[0][2]) if rows else 0,
+        )
+
+    def histogram(
+        self, table_name: str, *, column: str, bins: int, timeout_seconds: float
+    ) -> HistogramResult:
+        """Row counts in ``bins`` equal-width ranges between the smallest and largest value.
+
+        Empty and non-finite values are left out. A column with a single
+        distinct value gives one bin. Bins without rows are returned with a
+        count of zero.
+        """
+        require_table_name(table_name)
+        if bins < 1:
+            raise AnalyticsStoreError("invalid bin count")
+        value = f"CAST({self._column(table_name, column)} AS DOUBLE)"
+        valid = f"(SELECT {value} AS v FROM {table_name} WHERE isfinite({value}))"  # noqa: S608
+        extent = self._run_bounded(
+            f"SELECT min(v), max(v), count(*) FROM {valid}",  # noqa: S608
+            max_rows=1,
+            timeout_seconds=timeout_seconds,
+        )
+        low, high, valid_rows = extent.rows[0]
+        if not valid_rows:
+            return HistogramResult(bins=[], valid_rows=0)
+        low, high = float(low), float(high)
+        if low == high:
+            return HistogramResult(bins=[(low, high, int(valid_rows))], valid_rows=int(valid_rows))
+
+        width = (high - low) / bins
+        counted = self._run_bounded(
+            # The largest value belongs to the last bin, not to one past it.
+            f"SELECT least(CAST(floor((v - ?) / ?) AS BIGINT), ?) AS b, count(*) "  # noqa: S608
+            f"FROM {valid} GROUP BY 1",
+            parameters=[low, width, bins - 1],
+            max_rows=bins,
+            timeout_seconds=timeout_seconds,
+        )
+        counts = {int(index): int(count) for index, count in counted.rows}
+        return HistogramResult(
+            bins=[
+                (
+                    low + index * width,
+                    high if index == bins - 1 else low + (index + 1) * width,
+                    counts.get(index, 0),
+                )
+                for index in range(bins)
+            ],
+            valid_rows=int(valid_rows),
+        )
 
     def read_frame(self, table_name: str, columns: Sequence[str] | None = None) -> pl.DataFrame:
         """The whole table (without the row index) as a Polars frame, in original order."""
