@@ -39,6 +39,10 @@ class StorageLayout:
         return self.root / EXPORTS_DIRNAME
 
     @property
+    def exports_staging(self) -> Path:
+        return self.exports / STAGING_DIRNAME
+
+    @property
     def analytics_db(self) -> Path:
         return self.root / ANALYTICS_FILENAME
 
@@ -47,21 +51,38 @@ class StorageLayout:
         return self.root / ANALYTICS_TEMP_DIRNAME
 
     def ensure(self) -> None:
-        for directory in (self.root, self.uploads, self.staging, self.exports):
+        for directory in (
+            self.root,
+            self.uploads,
+            self.staging,
+            self.exports,
+            self.exports_staging,
+        ):
             directory.mkdir(parents=True, exist_ok=True)
 
     def clear_staging(self) -> int:
-        """Remove partial uploads left behind by an interrupted process."""
+        """Remove partial uploads and exports left behind by an interrupted process."""
         removed = 0
-        if self.staging.is_dir():
-            for leftover in self.staging.iterdir():
-                if leftover.is_file():
-                    leftover.unlink(missing_ok=True)
-                    removed += 1
+        for staging in (self.staging, self.exports_staging):
+            if staging.is_dir():
+                for leftover in staging.iterdir():
+                    if leftover.is_file():
+                        leftover.unlink(missing_ok=True)
+                        removed += 1
         return removed
 
     def new_staging_path(self) -> Path:
         return self.staging / f"{uuid.uuid4().hex}.part"
+
+    def new_export_staging_path(self) -> Path:
+        return self.exports_staging / f"{uuid.uuid4().hex}.part"
+
+    def export_relative_path(self, export_id: str, extension: str) -> str:
+        """Relative path of an export: ``exports/<uuid>.<ext>``."""
+        uuid.UUID(export_id)
+        if not extension.isalnum():
+            raise StoragePathError("invalid extension")
+        return PurePosixPath(EXPORTS_DIRNAME, f"{export_id}.{extension}").as_posix()
 
     def upload_relative_path(self, file_id: str, extension: str) -> str:
         """Relative path of an original upload: ``uploads/<uuid>/original.<ext>``."""

@@ -15,6 +15,7 @@
 - **ADR-011 / Charts:** 차트는 닫힌 타입 설정(열·집계·기간 단위·상한)이며, 데이터는 AnalyticsStore가 그 설정에서 직접 만든 쿼리로 계산하고 반환량을 제한한다. 차트는 데이터셋 버전에 고정된다. 화면은 `/charts`. 상세: `docs/decisions/ADR-011-charts.md`.
 - **ADR-012 / Dashboards and references:** 대시보드 배치는 `dashboard_widget` 행으로 저장해 외래 키가 대시보드에 올라간 차트를 지킨다. 데이터셋·파이프라인은 삭제 대신 보관하며, 차트·파이프라인·실행이 쓰는 데이터셋은 보관할 수 없다. 상세: `docs/decisions/ADR-012-dashboards-and-references.md`.
 - **ADR-013 / Data quality reports:** 품질 진단은 닫힌 규칙(이상치 IQR/Z-점수, 빈 값·형식 혼합 기준)과 고정 정의로 모든 행을 계산하며, 이상치는 오류가 아니라 ‘참고’다. 결과는 버전·규칙별로 `quality_report`에 저장해 다시 계산하지 않는다. 계산은 요청 안에서 한 번에 하나, 시간 예산 하나로 묶고 넓은 표는 열을 나눠 계산한다. 상세: `docs/decisions/ADR-013-data-quality-reports.md`.
+- **ADR-014 / Exports:** 내보내기는 API 프로세스가 DuckDB에서 Arrow 배치로 읽어 Polars/PyArrow로 `exports/.staging`에 쓰고, 완성된 파일만 `exports/<uuid>.<ext>`로 옮겨 `export_file`에 기록한다. CSV는 UTF-8(BOM)이며 수식으로 시작하는 글자 칸(`= + - @`, 탭, CR, 전각 문자) 앞에 작은따옴표를 붙인다. 같은 버전·형식은 다시 쓰지 않는다. SQL Studio 결과 내보내기는 넣지 않았다. 상세: `docs/decisions/ADR-014-exports.md`.
 
 ## 2. 시스템 구조
 
@@ -128,6 +129,7 @@ datacraft-studio/
 | `dashboard` | `id`, `name`, `created_at`, `updated_at` | 대시보드 |
 | `dashboard_widget` | `id`, `dashboard_id`, `chart_id`, `x`, `y`, `w`, `h` | 대시보드의 차트 배치(12칸 격자, ADR-012) |
 | `quality_report` | `id`, `dataset_version_id`, `rules_key`, `rules_json`, `results_json`, `duration_ms`, `created_at` | 품질 결과(버전·규칙별 하나, ADR-013) |
+| `export_file` | `id`, `dataset_version_id`, `format`, `policy_version`, `stored_path`, `file_name`, `size_bytes`, `sha256`, `row_count`, `guarded_cells`, `created_at` | 내보낸 파일(버전·형식별 하나, ADR-014) |
 | `audit_event` | `id`, `event_type`, `target_id`, `metadata_json`, `created_at` | 변경 흔적, 원본 행 제외 |
 
 `physical_table`은 애플리케이션이 생성한 `ds_<uuidhex>`만 저장하며, 정규식 검증 및 실제 카탈로그 검증을 모두 수행한다. 외래 키·인덱스·유일성(예: `(dataset_id, version_number)`)을 마이그레이션에서 구현한다.
@@ -179,8 +181,9 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `POST` | `/quality-reports` | 규칙 기반 점검(같은 버전·규칙이면 저장된 결과, ADR-013) |
 | `GET` | `/quality-reports?dataset_version_id=` | 버전의 저장된 품질 결과 요약(최신순) |
 | `GET` | `/quality-reports/{id}` | 품질 결과 전체 |
-| `GET` | `/exports/{id}` | 준비된 내보내기 다운로드 |
-| `POST` | `/datasets/{id}/versions/{version_id}/export` | CSV/Parquet 내보내기 생성 |
+| `GET` | `/exports/{id}` | 준비된 내보내기 다운로드(첨부, ADR-014) |
+| `GET` | `/exports?dataset_version_id=` | 버전에서 만든 파일 목록(최신순) |
+| `POST` | `/datasets/{id}/versions/{version_id}/export` | CSV/Parquet 내보내기 생성(같은 버전·형식이면 기존 파일) |
 | `GET` | `/jobs/{id}` | 실행 진행 상황 |
 
 모든 엔드포인트는 Pydantic response model, 일관된 오류 코드(`INVALID_FORMAT`, `QUERY_DENIED`, `PIPELINE_CYCLE`, `RESOURCE_LIMIT`, `INTERNAL_ERROR` 등), 요청 ID, 상태코드를 가져야 한다. 오류 응답에 내부 파일 경로와 traceback을 담지 않는다.

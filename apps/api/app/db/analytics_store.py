@@ -20,6 +20,7 @@ from typing import Any
 
 import duckdb
 import polars as pl
+import pyarrow as pa
 
 from app.core.logging import get_logger
 from app.db.types import is_physical_table_name
@@ -96,6 +97,14 @@ class HistogramResult:
     bins: list[tuple[float, float, int]]
     #: Rows with a finite number in the column.
     valid_rows: int
+
+
+@dataclass(frozen=True)
+class BatchStream:
+    """Arrow batches of a table in row order, and the schema they share."""
+
+    schema: pa.Schema
+    batches: Iterator[pa.RecordBatch]
 
 
 @dataclass(frozen=True)
@@ -895,6 +904,68 @@ class AnalyticsStore:
             duplicate_groups=int(rows[0][2]),
             examples=[(int(first), int(count)) for first, count, _groups, _extra in rows],
         )
+
+    @contextmanager
+    def read_batches(
+        self,
+        table_name: str,
+        columns: Sequence[str],
+        *,
+        batch_rows: int,
+        timeout_seconds: float,
+    ) -> Iterator[BatchStream]:
+        """Read a whole table as Arrow batches of at most ``batch_rows`` rows, in row order.
+
+        For exports: the table is never held in memory at once. The read runs
+        in a read-only transaction that is always rolled back, and it is
+        interrupted after ``timeout_seconds`` counted from the start, also
+        while the caller is still consuming batches (``QueryInterrupted``).
+        """
+        require_table_name(table_name)
+        if batch_rows < 1 or timeout_seconds <= 0:
+            raise AnalyticsStoreError("invalid read limits")
+        select_list = self._select_list(table_name, columns)
+        stop = threading.Event()
+        ended = threading.Event()
+        timed_out = threading.Event()
+        with self._cursor() as cursor:
+
+            def watchdog() -> None:
+                if not stop.wait(timeout_seconds):
+                    timed_out.set()
+                while not ended.wait(_INTERRUPT_INTERVAL_SECONDS):
+                    cursor.interrupt()
+
+            watcher = threading.Thread(target=watchdog, name="read-watchdog", daemon=True)
+            cursor.execute("BEGIN TRANSACTION READ ONLY")
+            watcher.start()
+
+            def batches(reader: pa.RecordBatchReader) -> Iterator[pa.RecordBatch]:
+                try:
+                    yield from reader
+                except (duckdb.InterruptException, OSError) as exc:
+                    if timed_out.is_set() or stop.is_set():
+                        raise QueryInterrupted(timed_out=timed_out.is_set()) from exc
+                    raise
+
+            try:
+                try:
+                    reader = cursor.sql(
+                        f"SELECT {select_list} FROM {table_name} "  # noqa: S608
+                        f"ORDER BY {quote_identifier(ROW_INDEX_COLUMN)}"
+                    ).to_arrow_reader(batch_rows)
+                except duckdb.InterruptException as exc:
+                    raise QueryInterrupted(timed_out=timed_out.is_set()) from exc
+                yield BatchStream(schema=reader.schema, batches=batches(reader))
+                if timed_out.is_set():
+                    raise QueryInterrupted(timed_out=True)
+            finally:
+                ended.set()
+                stop.set()
+                if watcher.is_alive():
+                    watcher.join()
+                with contextlib.suppress(duckdb.Error):
+                    cursor.execute("ROLLBACK")
 
     def read_frame(self, table_name: str, columns: Sequence[str] | None = None) -> pl.DataFrame:
         """The whole table (without the row index) as a Polars frame, in original order."""

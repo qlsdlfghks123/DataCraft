@@ -86,6 +86,10 @@ export type QualityColumn = Schemas["ColumnProfileOut"];
 export type QualityFinding = Schemas["FindingOut"];
 export type QualityDuplicates = Schemas["DuplicatesOut"];
 
+export type ExportFile = Schemas["ExportOut"];
+export type ExportFormat = ExportFile["format"];
+export type ExportList = Schemas["ExportListOut"];
+
 /** A preview cell: the API sends JSON scalars only. */
 export type Cell = string | number | boolean | null;
 export type CsvEncoding = "utf-8" | "cp949";

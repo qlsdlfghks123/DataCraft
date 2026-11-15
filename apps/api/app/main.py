@@ -41,7 +41,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     storage.ensure()
     leftovers = storage.clear_staging()
     if leftovers:
-        logger.info("removed interrupted uploads", extra={"count": leftovers})
+        logger.info("removed interrupted uploads and exports", extra={"count": leftovers})
 
     # The catalog is migrated before the app accepts any request.
     db_path = settings.storage_dir / METADATA_FILENAME

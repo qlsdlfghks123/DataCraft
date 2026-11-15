@@ -31,6 +31,7 @@ CATALOG_TABLES = {
     "dashboard",
     "dashboard_widget",
     "quality_report",
+    "export_file",
 }
 TRIGGERS = {
     "trg_dataset_version_immutable",

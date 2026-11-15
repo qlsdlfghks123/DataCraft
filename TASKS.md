@@ -121,7 +121,7 @@
   - 수용 기준: 기준 데이터셋에 대해 정확한 수치·설명 표시.
   - 테스트: 수학적 기준값 fixture, 통계 규칙 단위 테스트.
 
-- [ ] **T20 — CSV/Parquet 내보내기**
+- [x] **T20 — CSV/Parquet 내보내기**
   - 안전한 다운로드, 원본 데이터 보존, CSV formula injection 방어 정책.
   - 수용 기준: UTF-8 CSV/Parquet 결과 검증, 경로 조작 불가.
   - 테스트: export/import roundtrip, malicious cells.

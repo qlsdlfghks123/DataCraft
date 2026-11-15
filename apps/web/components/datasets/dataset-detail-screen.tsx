@@ -7,6 +7,7 @@ import { ChevronLeft } from "lucide-react";
 
 import { ArchiveDataset } from "@/components/datasets/archive-dataset";
 import { DataPreview } from "@/components/datasets/data-preview";
+import { ExportPanel } from "@/components/datasets/export-panel";
 import { QualityReportPanel } from "@/components/datasets/quality-report";
 import { SchemaTable } from "@/components/datasets/schema-table";
 import { UploadPanel } from "@/components/datasets/upload-panel";
@@ -223,6 +224,14 @@ export function DatasetDetailScreen() {
         key={`quality-${version.id}`}
         versionId={version.id}
         timeoutSeconds={limits.data?.quality_timeout_seconds}
+      />
+
+      <ExportPanel
+        key={`export-${version.id}`}
+        datasetId={id}
+        versionId={version.id}
+        maxBytes={limits.data?.max_export_bytes}
+        timeoutSeconds={limits.data?.export_timeout_seconds}
       />
 
       <ArchiveDataset datasetId={id} name={name} />

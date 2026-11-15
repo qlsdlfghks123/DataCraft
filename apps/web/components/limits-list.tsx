@@ -43,6 +43,8 @@ export function LimitsList() {
     ["동시에 실행할 수 있는 SQL 쿼리 수", `${formatNumber(data.sql_max_concurrent)}개`],
     ["분석 엔진 메모리 한도", `${formatNumber(data.sql_memory_limit_mb)} MiB`],
     ["품질 진단 최대 계산 시간", `${formatNumber(data.quality_timeout_seconds)}초`],
+    ["내보내기 최대 파일 크기", formatBytes(data.max_export_bytes)],
+    ["내보내기 최대 작성 시간", `${formatNumber(data.export_timeout_seconds)}초`],
   ] as const;
 
   return (

@@ -60,5 +60,5 @@ files = ["app", "tests"]
 
 [[tool.mypy.overrides]]
 # Test-only fixture writer that ships without type information.
-module = ["xlsxwriter"]
+module = ["xlsxwriter", "pyarrow", "pyarrow.*"]
 ignore_missing_imports = true

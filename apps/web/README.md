@@ -72,6 +72,10 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
   server measures and judges; the screen shows the newest stored report (or
   any older one from "저장된 진단 결과"), the findings as ‘주의’ / ‘참고’,
   per-column statistics and the definitions and thresholds the report used.
+- The dataset page's "내보내기" card (`components/datasets/export-panel.tsx`)
+  asks the server to write the shown version as CSV or Parquet and lists
+  the files made from it. A download is a plain same-origin link to
+  `/backend/exports/<id>`; the file name comes from the server.
 - Removing things is always a second, explicit step: charts and dashboards
   are deleted, datasets and pipelines are archived ("보관"). When the
   server refuses because something still uses the item, the screen lists

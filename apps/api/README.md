@@ -234,6 +234,28 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     because quartiles hold every value in memory.
   - Endpoints: `POST /quality-reports`, `GET /quality-reports?dataset_version_id=`,
     `GET /quality-reports/{id}`.
+- Exports (`app/services/exports.py`, `app/domain/exports.py`,
+  `docs/decisions/ADR-014-exports.md`) write a published version to CSV or
+  Parquet. `AnalyticsStore.read_batches` reads the table in row order as
+  Arrow batches inside a read-only transaction (DuckDB itself still has no
+  file access); the file is written to `<storage>/exports/.staging/` and only
+  a complete file is moved to `<storage>/exports/<uuid>.<ext>` and recorded in
+  `export_file`. The download name (`<dataset>_v<n>.<ext>`, unsafe
+  characters replaced) is display metadata; requests never carry a path.
+  - CSV: UTF-8 with BOM, header row, empty field = null, `""` = empty text,
+    dates `YYYY-MM-DD`, date-times `YYYY-MM-DD HH:MM:SS[.f]`. Text cells that
+    start with `=`, `+`, `-`, `@`, tab, CR or a full-width `＝＋－＠` get a
+    leading apostrophe (`guarded_cells` counts them); typed columns are never
+    changed. Parquet keeps every value and type as stored.
+  - The same version and format is written once and returned again
+    (`reused`); a file removed outside the app is written again.
+  - Limits: `DATACRAFT_EXPORT_TIMEOUT_SECONDS` (408),
+    `DATACRAFT_MAX_EXPORT_BYTES` (413), the free-disk reserve (507), the
+    analytics memory limit (413). A stopped export leaves no file and no row;
+    half-written files are removed at startup.
+  - Endpoints: `POST /datasets/{id}/versions/{version_id}/export`,
+    `GET /exports?dataset_version_id=`, `GET /exports/{id}` (attachment,
+    `nosniff`, `no-store`).
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
@@ -265,7 +287,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `INVALID_FILENAME` | 400 | The file name carries a path or unsafe characters |
 | `INVALID_FORMAT` | 400 / 415 | Unsupported type, or content that does not match / cannot be parsed |
 | `EMPTY_FILE` | 400 | No bytes, no columns or no data rows |
-| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429); on chart data: time (408) or memory (413); on a quality report: time (408), memory (413) or another report running (429) |
+| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429); on chart data: time (408) or memory (413); on a quality report: time (408), memory (413) or another report running (429); on an export: time (408), file size or memory (413) or free disk space (507) |
 | `DUPLICATE_DATA` | 409 | The same data is already stored (`details` names the dataset) |
 | `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, the run cannot be retried, a query with the same id is still running, or the item is still in use (a chart on a dashboard, a dataset read by charts or pipelines, a pipeline with an unfinished run; `details` lists what uses it) |
 | `NOT_FOUND` | 404 | Unknown, unpublished or archived item |

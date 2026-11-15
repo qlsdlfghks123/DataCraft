@@ -8,6 +8,7 @@ from app.api.v1 import (
     charts,
     dashboards,
     datasets,
+    exports,
     health,
     jobs,
     pipelines,
@@ -27,6 +28,8 @@ api_router = APIRouter(
 )
 api_router.include_router(health.router)
 api_router.include_router(datasets.router)
+api_router.include_router(exports.dataset_router)
+api_router.include_router(exports.router)
 api_router.include_router(pipelines.router)
 api_router.include_router(sql.router)
 api_router.include_router(charts.router)

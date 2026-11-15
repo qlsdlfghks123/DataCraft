@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     # A data quality report that takes longer is stopped and nothing is stored.
     quality_timeout_seconds: float = Field(default=60.0, gt=0)
 
+    # Writing an export file that takes longer is stopped and the file removed.
+    export_timeout_seconds: float = Field(default=120.0, gt=0)
+    # Largest export file; a larger one is stopped and removed.
+    max_export_bytes: int = Field(default=2048 * MIB, gt=0)
+
     @property
     def allowed_host_list(self) -> list[str]:
         return _split_hosts(self.allowed_hosts)

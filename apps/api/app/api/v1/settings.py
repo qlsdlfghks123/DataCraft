@@ -30,6 +30,8 @@ class LimitsOut(ApiModel):
     sql_memory_limit_mb: int
     sql_max_concurrent: int
     quality_timeout_seconds: float
+    export_timeout_seconds: float
+    max_export_bytes: int
 
 
 @router.get("/limits", response_model=LimitsOut)
@@ -52,4 +54,6 @@ def get_limits(settings: SettingsDep) -> LimitsOut:
         sql_memory_limit_mb=settings.sql_memory_limit_mb,
         sql_max_concurrent=settings.sql_max_concurrent,
         quality_timeout_seconds=settings.quality_timeout_seconds,
+        export_timeout_seconds=settings.export_timeout_seconds,
+        max_export_bytes=settings.max_export_bytes,
     )
