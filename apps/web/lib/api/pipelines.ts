@@ -46,6 +46,11 @@ export function updatePipeline(
   });
 }
 
+/** Takes a pipeline out of use. Its runs and the datasets it produced are kept. */
+export function archivePipeline(pipelineId: string): Promise<void> {
+  return apiFetch<void>(`${pipelinePath(pipelineId)}/archive`, { method: "POST" });
+}
+
 /** Validates the given (possibly unsaved) graph without running it. */
 export function validateGraph(
   pipelineId: string,

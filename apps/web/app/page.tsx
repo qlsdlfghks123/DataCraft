@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Database, LayoutDashboard, Workflow } from "lucide-react";
 
+import { RecentDashboards } from "@/components/dashboards/dashboards-screen";
 import { PageHeader } from "@/components/page-header";
 import { RecentDatasets } from "@/components/recent-datasets";
 import { buttonVariants } from "@/components/ui/button";
@@ -19,13 +20,6 @@ const UPCOMING_SECTIONS = [
     href: "/pipelines",
     action: "파이프라인으로 이동",
     icon: Workflow,
-  },
-  {
-    title: "저장된 대시보드",
-    empty: "아직 저장한 대시보드가 없습니다.",
-    href: "/dashboards",
-    action: "대시보드로 이동",
-    icon: LayoutDashboard,
   },
 ] as const;
 
@@ -80,6 +74,27 @@ export default function HomePage() {
             </Card>
           );
         })}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <LayoutDashboard aria-hidden="true" className="size-4" />
+              <h2>저장된 대시보드</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <RecentDashboards />
+            <Link
+              href="/dashboards"
+              className={buttonVariants({
+                variant: "outline",
+                size: "sm",
+                className: "w-fit",
+              })}
+            >
+              대시보드로 이동
+            </Link>
+          </CardContent>
+        </Card>
       </div>
     </>
   );

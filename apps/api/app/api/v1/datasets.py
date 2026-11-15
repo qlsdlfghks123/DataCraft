@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import SettingsDep
@@ -23,7 +23,13 @@ from app.schemas.datasets import (
     dataset_version_out,
     file_asset_out,
 )
-from app.services.datasets import get_dataset, get_ready_version, list_datasets, preview_rows
+from app.services.datasets import (
+    archive_dataset,
+    get_dataset,
+    get_ready_version,
+    list_datasets,
+    preview_rows,
+)
 from app.services.imports import ensure_disk_space, run_import
 from app.services.upload_stream import receive_upload
 
@@ -81,6 +87,22 @@ def get_one(dataset_id: UuidPath, session: SessionDep) -> DatasetDetailOut:
         created_at=dataset.created_at,
         versions=[dataset_version_out(version) for version in versions],
     )
+
+
+@router.post(
+    "/{dataset_id}/archive",
+    status_code=204,
+    responses={**_NOT_FOUND, 409: {"model": ErrorResponse}},
+)
+def archive(dataset_id: UuidPath, session: SessionDep) -> Response:
+    """Take a dataset out of use. Nothing is deleted from storage.
+
+    Refused (409, with the list in ``details``) while a chart, a pipeline's
+    current revision or an unfinished run still reads one of its versions.
+    """
+    dataset, _versions = get_dataset(session, dataset_id)
+    archive_dataset(session, dataset)
+    return Response(status_code=204)
 
 
 @router.get(

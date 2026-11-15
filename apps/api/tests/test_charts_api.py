@@ -488,4 +488,4 @@ def test_an_existing_catalog_gains_charts_on_upgrade(tmp_path: Path) -> None:
         chart = saved(after, version_id, BAR)
 
         assert after.get(f"{CHARTS}/{chart['id']}/data").json()["categories"][0] == "서울"
-    assert list((settings.storage_dir / "backups").glob("metadata-pre-0003-*.sqlite"))
+    assert list((settings.storage_dir / "backups").glob("metadata-pre-*.sqlite"))

@@ -90,9 +90,11 @@ export const TIME_LABELS = {
   millisecond: "{HH}:{mm}:{ss}",
 } as const;
 
-function valueAxis(name: string) {
+function valueAxis(name: string, wholeNumbers = false) {
   return {
     type: "value" as const,
+    // A count has no half steps.
+    ...(wholeNumbers ? { minInterval: 1 } : {}),
     name,
     nameLocation: "end" as const,
     nameGap: 12,
@@ -142,6 +144,13 @@ function tooltip(trigger: "item" | "axis") {
   };
 }
 
+function countsRows(config: ChartConfig): boolean {
+  return (
+    (config.chart_type === "bar" || config.chart_type === "line") &&
+    config.y.function === "count"
+  );
+}
+
 const GRID = { left: 12, right: 20, top: 36, bottom: 40, containLabel: true };
 
 function barOption(config: ChartConfig, data: SeriesData): EChartsCoreOption {
@@ -156,7 +165,7 @@ function barOption(config: ChartConfig, data: SeriesData): EChartsCoreOption {
         `${labels[item.dataIndex]}\n${measure}: ${formatValue(data.values[item.dataIndex] ?? null)}`,
     },
     xAxis: categoryAxis(labels, describeDimension(config)),
-    yAxis: valueAxis(measure),
+    yAxis: valueAxis(measure, countsRows(config)),
     series: [
       {
         type: "bar",
@@ -209,7 +218,7 @@ function lineOption(config: ChartConfig, data: SeriesData): EChartsCoreOption {
       },
     },
     xAxis,
-    yAxis: valueAxis(measure),
+    yAxis: valueAxis(measure, countsRows(config)),
     series: [
       {
         type: "line",
@@ -287,7 +296,7 @@ function histogramOption(config: ChartConfig, data: BinsData): EChartsCoreOption
         `${labels[item.dataIndex]}\n행 수: ${formatNumber(data.bins[item.dataIndex]?.count ?? 0)}`,
     },
     xAxis: categoryAxis(labels, column),
-    yAxis: valueAxis("행 수"),
+    yAxis: valueAxis("행 수", true),
     series: [
       {
         type: "bar",

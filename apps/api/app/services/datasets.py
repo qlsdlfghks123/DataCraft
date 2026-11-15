@@ -16,7 +16,19 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import AppError, ErrorCode
 from app.db.analytics_store import AnalyticsStore
-from app.db.models import Dataset, DatasetVersion, VersionStatus
+from app.db.models import (
+    AuditEvent,
+    Chart,
+    Dataset,
+    DatasetVersion,
+    JobStatus,
+    Pipeline,
+    PipelineRevision,
+    PipelineRun,
+    VersionStatus,
+)
+from app.db.types import utcnow
+from app.schemas.common import ErrorDetail
 
 # Integers beyond this cannot be represented exactly by JavaScript numbers.
 MAX_SAFE_INTEGER = 2**53 - 1
@@ -108,6 +120,88 @@ def get_ready_version(session: Session, dataset_id: str, version_id: str) -> Dat
     ):
         raise _not_found("데이터셋 버전을 찾을 수 없습니다.")
     return version
+
+
+def dataset_references(session: Session, dataset: Dataset) -> list[ErrorDetail]:
+    """Everything that still reads a version of ``dataset``, as user-facing lines.
+
+    Charts are tied to a version by a foreign key. A pipeline counts when its
+    current revision has a source on one of the versions, and a run counts
+    while it is queued or running on one. Finished runs and old revisions are
+    history: they keep pointing at the versions, which stay in the catalog.
+    """
+    version_ids = set(
+        session.execute(
+            select(DatasetVersion.id).where(DatasetVersion.dataset_id == dataset.id)
+        ).scalars()
+    )
+    references = [
+        ErrorDetail(field="chart", message=f"차트 ‘{name}’")
+        for name in session.execute(
+            select(Chart.name)
+            .where(Chart.dataset_version_id.in_(version_ids))
+            .order_by(Chart.name, Chart.id)
+        ).scalars()
+    ]
+
+    def reads(graph: Any) -> bool:
+        nodes = graph.get("nodes", []) if isinstance(graph, dict) else []
+        return any(
+            isinstance(node, dict)
+            and node.get("type") == "source"
+            and (node.get("params") or {}).get("dataset_version_id") in version_ids
+            for node in nodes
+        )
+
+    pipelines = session.execute(
+        select(Pipeline.name, PipelineRevision.graph_json)
+        .join(PipelineRevision, PipelineRevision.id == Pipeline.current_revision_id)
+        .where(Pipeline.archived_at.is_(None))
+        .order_by(Pipeline.name, Pipeline.id)
+    ).all()
+    references.extend(
+        ErrorDetail(field="pipeline", message=f"파이프라인 ‘{name}’")
+        for name, graph in pipelines
+        if reads(graph)
+    )
+
+    unfinished = session.execute(
+        select(Pipeline.name, PipelineRun.inputs_json)
+        .join(PipelineRevision, PipelineRevision.id == PipelineRun.revision_id)
+        .join(Pipeline, Pipeline.id == PipelineRevision.pipeline_id)
+        .where(PipelineRun.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]))
+        .order_by(Pipeline.name, PipelineRun.id)
+    ).all()
+    references.extend(
+        ErrorDetail(field="run", message=f"실행 중인 파이프라인 ‘{name}’")
+        for name, inputs in unfinished
+        if any(
+            isinstance(item, dict) and item.get("dataset_version_id") in version_ids
+            for item in (inputs or [])
+        )
+    )
+    return references
+
+
+def archive_dataset(session: Session, dataset: Dataset) -> None:
+    """Take a dataset out of use without deleting anything.
+
+    An archived dataset no longer appears in lists, cannot be queried, charted
+    or used as a pipeline source, and frees its name. Its versions, tables and
+    original files stay in storage. Refused while anything still reads it.
+    """
+    references = dataset_references(session, dataset)
+    if references:
+        raise AppError(
+            ErrorCode.CONFLICT,
+            "이 데이터셋을 사용하는 항목이 있어 보관할 수 없습니다. "
+            "아래 항목에서 먼저 다른 데이터셋으로 바꾸거나 항목을 정리해 주세요.",
+            status_code=409,
+            details=references,
+        )
+    dataset.archived_at = utcnow()
+    session.add(AuditEvent(event_type="dataset.archived", target_id=dataset.id))
+    session.commit()
 
 
 def to_json_cell(value: Any) -> Any:

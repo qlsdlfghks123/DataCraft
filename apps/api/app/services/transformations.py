@@ -245,6 +245,24 @@ def update_pipeline(
     return revision
 
 
+def archive_pipeline(session: Session, pipeline: Pipeline) -> None:
+    """Take a pipeline out of use. Its revisions, runs and results are kept.
+
+    Refused while one of its runs is queued or running.
+    """
+    with _submit_lock:
+        if _active_run_id(session, pipeline) is not None:
+            raise AppError(
+                ErrorCode.CONFLICT,
+                "실행 중인 파이프라인은 보관할 수 없습니다. 실행이 끝나거나 취소한 뒤 "
+                "다시 시도해 주세요.",
+                status_code=409,
+            )
+        pipeline.archived_at = utcnow()
+        session.add(AuditEvent(event_type="pipeline.archived", target_id=pipeline.id))
+        session.commit()
+
+
 # --- validation -------------------------------------------------------------
 
 

@@ -71,6 +71,12 @@ export type PointsData = Schemas["PointsDataOut"];
 export type BinsData = Schemas["BinsDataOut"];
 export type ChartData = SeriesData | PointsData | BinsData;
 
+export type Dashboard = Schemas["DashboardOut"];
+export type DashboardWidget = Schemas["WidgetOut"];
+export type DashboardWidgetInput = Schemas["WidgetIn"];
+export type DashboardSummary = Schemas["DashboardSummaryOut"];
+export type DashboardList = Schemas["DashboardListOut"];
+
 /** A preview cell: the API sends JSON scalars only. */
 export type Cell = string | number | boolean | null;
 export type CsvEncoding = "utf-8" | "cp949";

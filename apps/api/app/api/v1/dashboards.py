@@ -1,0 +1,96 @@
+"""Dashboard endpoints: named layouts of saved charts."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Path, Query, Response
+from sqlalchemy.orm import Session
+
+from app.core.config import SettingsDep
+from app.db.models import Chart, Dashboard
+from app.db.sqlite import SessionDep
+from app.schemas.charts import chart_out
+from app.schemas.common import UUID_PATTERN, ErrorResponse
+from app.schemas.dashboards import (
+    DashboardCreate,
+    DashboardListOut,
+    DashboardOut,
+    DashboardUpdate,
+    dashboard_out,
+    summary_out,
+    widget_out,
+    widget_specs,
+)
+from app.services import charts, dashboards
+
+router = APIRouter(prefix="/dashboards", tags=["dashboards"])
+
+UuidPath = Annotated[str, Path(pattern=UUID_PATTERN, min_length=36, max_length=36)]
+_NOT_FOUND: dict[int | str, dict[str, object]] = {404: {"model": ErrorResponse}}
+
+
+def _out(session: Session, dashboard: Dashboard) -> DashboardOut:
+    widgets = []
+    for widget in dashboards.widgets_of(session, dashboard):
+        chart = session.get(Chart, widget.chart_id)
+        if chart is None:  # pragma: no cover - a foreign key guarantees the row
+            continue
+        widgets.append(
+            widget_out(
+                widget,
+                chart_out(chart, charts.load_config(chart), charts.chart_source(session, chart)),
+            )
+        )
+    return dashboard_out(dashboard, widgets)
+
+
+@router.get("", response_model=DashboardListOut)
+def list_all(
+    settings: SettingsDep,
+    session: SessionDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1)] = None,
+) -> DashboardListOut:
+    """Dashboards, most recently changed first."""
+    page_size = min(limit or settings.default_page_size, settings.api_max_rows)
+    items, total = dashboards.list_dashboards(session, offset=offset, limit=page_size)
+    return DashboardListOut(
+        items=[summary_out(dashboard, count) for dashboard, count in items],
+        total=total,
+        offset=offset,
+        limit=page_size,
+    )
+
+
+@router.post("", status_code=201, response_model=DashboardOut)
+def create(body: DashboardCreate, session: SessionDep) -> DashboardOut:
+    """Save a dashboard. Widgets must lie on the grid, not overlap, and show saved charts."""
+    dashboard = dashboards.create_dashboard(
+        session, name=body.name, widgets=widget_specs(body.widgets)
+    )
+    return _out(session, dashboard)
+
+
+@router.get("/{dashboard_id}", response_model=DashboardOut, responses=_NOT_FOUND)
+def get_one(dashboard_id: UuidPath, session: SessionDep) -> DashboardOut:
+    return _out(session, dashboards.get_dashboard(session, dashboard_id))
+
+
+@router.put("/{dashboard_id}", response_model=DashboardOut, responses=_NOT_FOUND)
+def update(dashboard_id: UuidPath, body: DashboardUpdate, session: SessionDep) -> DashboardOut:
+    """Rename a dashboard and/or replace its whole layout."""
+    dashboard = dashboards.update_dashboard(
+        session,
+        dashboards.get_dashboard(session, dashboard_id),
+        name=body.name,
+        widgets=widget_specs(body.widgets) if body.widgets is not None else None,
+    )
+    return _out(session, dashboard)
+
+
+@router.delete("/{dashboard_id}", status_code=204, responses=_NOT_FOUND)
+def delete(dashboard_id: UuidPath, session: SessionDep) -> Response:
+    """Delete a dashboard. The charts it showed are kept."""
+    dashboards.delete_dashboard(session, dashboards.get_dashboard(session, dashboard_id))
+    return Response(status_code=204)

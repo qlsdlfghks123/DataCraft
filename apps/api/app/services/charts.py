@@ -259,7 +259,25 @@ def update_chart(
 
 
 def delete_chart(session: Session, chart: Chart) -> None:
-    """Remove a saved chart. The dataset it shows is not touched."""
+    """Remove a saved chart. The dataset it shows is not touched.
+
+    Refused while a dashboard shows the chart: the user removes it from those
+    dashboards first, so a dashboard never loses a widget behind their back.
+    """
+    # Imported here: the dashboard service is built on top of this module's models.
+    from app.services.dashboards import dashboards_showing
+
+    showing = dashboards_showing(session, chart.id)
+    if showing:
+        raise AppError(
+            ErrorCode.CONFLICT,
+            "이 차트를 쓰는 대시보드가 있어 삭제할 수 없습니다. 대시보드에서 먼저 빼 주세요.",
+            status_code=409,
+            details=[
+                ErrorDetail(field="dashboard", message=f"대시보드 ‘{dashboard.name}’")
+                for dashboard in showing
+            ],
+        )
     chart_id = chart.id
     session.delete(chart)
     session.add(AuditEvent(event_type="chart.deleted", target_id=chart_id))

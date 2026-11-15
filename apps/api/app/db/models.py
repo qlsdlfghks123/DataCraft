@@ -276,6 +276,43 @@ class Chart(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
 
+class Dashboard(Base):
+    """A named layout of saved charts. Its widgets are rows of ``dashboard_widget``."""
+
+    __tablename__ = "dashboard"
+    __table_args__ = (
+        CheckConstraint("length(trim(name)) > 0", name="name_not_blank"),
+        Index("ix_dashboard_updated_at", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class DashboardWidget(Base):
+    """One chart placed on a dashboard's 12-column grid (units: columns and rows)."""
+
+    __tablename__ = "dashboard_widget"
+    __table_args__ = (
+        CheckConstraint("x >= 0 AND y >= 0", name="position_non_negative"),
+        CheckConstraint("w >= 1 AND h >= 1", name="size_positive"),
+        CheckConstraint("x + w <= 12", name="within_grid"),
+        Index("ix_dashboard_widget_dashboard_id", "dashboard_id"),
+        Index("ix_dashboard_widget_chart_id", "chart_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    dashboard_id: Mapped[str] = mapped_column(ForeignKey("dashboard.id", ondelete="CASCADE"))
+    # A chart that a dashboard shows cannot be deleted.
+    chart_id: Mapped[str] = mapped_column(ForeignKey("chart.id", ondelete="RESTRICT"))
+    x: Mapped[int] = mapped_column(Integer)
+    y: Mapped[int] = mapped_column(Integer)
+    w: Mapped[int] = mapped_column(Integer)
+    h: Mapped[int] = mapped_column(Integer)
+
+
 class AuditEvent(Base):
     """Append-only trail of catalog changes. Never stores dataset rows."""
 

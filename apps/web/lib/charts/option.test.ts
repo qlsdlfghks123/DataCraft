@@ -99,6 +99,15 @@ describe("buildOption", () => {
     expect(built.yAxis).toMatchObject({ type: "value", name: "amount 합계" });
   });
 
+  it("uses whole-number steps on an axis that counts rows", () => {
+    const counted = { ...BAR, y: { function: "count" } } as ChartConfig;
+
+    expect(option(counted, series()).yAxis.minInterval).toBe(1);
+    expect(option(LINE, series()).yAxis.minInterval).toBe(1);
+    expect(option(HISTOGRAM, BINS).yAxis.minInterval).toBe(1);
+    expect(option(BAR, series()).yAxis).not.toHaveProperty("minInterval");
+  });
+
   it("rounds the data end of a bar, also when the value is negative", () => {
     const built = option(BAR, series({ categories: ["a", "b"], values: [5, -50] }));
 

@@ -1,0 +1,311 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { DashboardEditor } from "@/components/dashboards/dashboard-editor";
+import { DashboardsScreen } from "@/components/dashboards/dashboards-screen";
+import { ApiError } from "@/lib/api/client";
+import type { Chart, ChartData, Dashboard } from "@/lib/types/api";
+
+const api = vi.hoisted(() => ({
+  listCharts: vi.fn(),
+  getChartData: vi.fn(),
+  getDashboard: vi.fn(),
+  updateDashboard: vi.fn(),
+  listDashboards: vi.fn(),
+  createDashboard: vi.fn(),
+  deleteDashboard: vi.fn(),
+  push: vi.fn(),
+}));
+
+vi.mock("@/lib/api/charts", () => ({
+  listCharts: api.listCharts,
+  getChartData: api.getChartData,
+}));
+vi.mock("@/lib/api/dashboards", () => ({
+  getDashboard: api.getDashboard,
+  updateDashboard: api.updateDashboard,
+  listDashboards: api.listDashboards,
+  createDashboard: api.createDashboard,
+  deleteDashboard: api.deleteDashboard,
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: api.push, replace: vi.fn() }),
+  useParams: () => ({ id: "dash-1" }),
+}));
+vi.mock("@/components/charts/chart-canvas", () => ({
+  ChartCanvas: ({ label }: { label: string }) => <div role="img" aria-label={label} />,
+}));
+
+function chart(id: string, name: string): Chart {
+  return {
+    id,
+    name,
+    chart_type: "bar",
+    config: {
+      chart_type: "bar",
+      x: "region",
+      y: { function: "count" },
+      time_bucket: "none",
+      sort: "value_desc",
+      limit: 20,
+    },
+    source: {
+      dataset_id: "d1",
+      dataset_name: "shop",
+      version_id: "v1",
+      version_number: 1,
+      row_count: 6,
+      latest_version_id: "v1",
+      latest_version_number: 1,
+    },
+    created_at: "2026-11-14T00:00:00Z",
+    updated_at: "2026-11-14T00:00:00Z",
+  };
+}
+
+const SALES = chart("c1", "지역별 매출");
+const TREND = chart("c2", "월별 매출");
+const PRICES = chart("c3", "단가 분포");
+const DATA: ChartData = {
+  kind: "series",
+  categories: ["서울"],
+  values: [3],
+  total_groups: 1,
+  truncated: false,
+  excluded_rows: 0,
+  row_count: 6,
+};
+
+function dashboard(widgets: Dashboard["widgets"]): Dashboard {
+  return {
+    id: "dash-1",
+    name: "매출 현황",
+    grid_columns: 12,
+    widgets,
+    created_at: "2026-11-14T00:00:00Z",
+    updated_at: "2026-11-14T00:00:00Z",
+  };
+}
+
+// 지역별 매출 | 월별 매출
+const TWO = dashboard([
+  { id: "w1", chart: SALES, x: 0, y: 0, w: 6, h: 4 },
+  { id: "w2", chart: TREND, x: 6, y: 0, w: 6, h: 4 },
+]);
+
+const tile = (name: string) => screen.getByRole("listitem", { name });
+const layout = (name: string) => tile(name).getAttribute("data-layout");
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^저장/ });
+
+beforeEach(() => {
+  for (const mock of Object.values(api)) {
+    mock.mockReset();
+  }
+  api.listCharts.mockResolvedValue({
+    items: [SALES, TREND, PRICES],
+    total: 3,
+    offset: 0,
+    limit: 1000,
+  });
+  api.getChartData.mockResolvedValue(DATA);
+});
+
+describe("DashboardEditor", () => {
+  it("shows every chart in its saved place", async () => {
+    render(<DashboardEditor dashboard={TWO} />);
+
+    expect(layout("지역별 매출")).toBe("0,0,6,4");
+    expect(layout("월별 매출")).toBe("6,0,6,4");
+    expect(tile("월별 매출").style.gridColumn).toBe("7 / span 6");
+    expect(tile("월별 매출").style.gridRow).toBe("1 / span 4");
+    expect(await screen.findAllByRole("img", { name: "막대 차트: region별 행 수" })).toHaveLength(2);
+    expect(api.getChartData).toHaveBeenCalledWith("c1", expect.anything());
+    // Not in edit mode: the charts link to their editors and nothing can be moved.
+    expect(
+      within(tile("지역별 매출")).getByRole("link", { name: "지역별 매출" }).getAttribute("href"),
+    ).toBe("/charts/c1");
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(screen.getByText("차트 2개")).toBeTruthy();
+  });
+
+  it("moves and resizes tiles with the buttons, keeping the layout free of overlaps", async () => {
+    render(<DashboardEditor dashboard={TWO} />);
+    press("편집");
+
+    press("지역별 매출 너비 늘리기");
+    expect(layout("지역별 매출")).toBe("0,0,7,4");
+    // The neighbour made room by dropping below.
+    expect(layout("월별 매출")).toBe("6,4,6,4");
+
+    press("월별 매출 위로 이동");
+    expect(layout("월별 매출")).toBe("6,0,6,4");
+    expect(layout("지역별 매출")).toBe("0,4,7,4");
+
+    press("월별 매출 왼쪽으로 이동");
+    press("월별 매출 높이 줄이기");
+    expect(layout("월별 매출")).toBe("5,0,6,3");
+    expect(layout("지역별 매출")).toBe("0,3,7,4");
+    expect(within(tile("월별 매출")).getByText("6×3칸")).toBeTruthy();
+    expect(screen.getByText("저장하지 않은 변경 사항이 있습니다")).toBeTruthy();
+  });
+
+  it("adds a saved chart in the first free place and removes one", async () => {
+    render(<DashboardEditor dashboard={TWO} />);
+    press("편집");
+    await screen.findByRole("option", { name: "단가 분포 · 막대" });
+
+    fireEvent.change(screen.getByLabelText("추가할 차트"), { target: { value: "c3" } });
+    press("차트 추가");
+
+    expect(layout("단가 분포")).toBe("0,4,6,4");
+
+    press("지역별 매출 대시보드에서 빼기");
+    expect(screen.queryByRole("listitem", { name: "지역별 매출" })).toBeNull();
+    // The chart below moves up into the freed space.
+    expect(layout("단가 분포")).toBe("0,0,6,4");
+    expect(layout("월별 매출")).toBe("6,0,6,4");
+  });
+
+  it("saves the whole layout and then shows it as saved", async () => {
+    api.updateDashboard.mockImplementation(
+      (_id: string, changes: { name: string; widgets: Dashboard["widgets"] }) =>
+        Promise.resolve({
+          ...TWO,
+          name: changes.name,
+          widgets: [
+            { id: "w9", chart: TREND, x: 0, y: 0, w: 12, h: 4 },
+            { id: "w8", chart: SALES, x: 0, y: 4, w: 6, h: 4 },
+          ],
+        }),
+    );
+    render(<DashboardEditor dashboard={TWO} />);
+    press("편집");
+    expect(saveButton().disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("대시보드 이름"), {
+      target: { value: " 분기 매출 " },
+    });
+    for (let step = 0; step < 6; step += 1) {
+      press("월별 매출 왼쪽으로 이동");
+    }
+    for (let step = 0; step < 6; step += 1) {
+      press("월별 매출 너비 늘리기");
+    }
+    fireEvent.click(saveButton());
+
+    await screen.findByText("저장됨");
+    expect(api.updateDashboard).toHaveBeenCalledWith("dash-1", {
+      name: "분기 매출",
+      widgets: [
+        { chart_id: "c1", x: 0, y: 4, w: 6, h: 4 },
+        { chart_id: "c2", x: 0, y: 0, w: 12, h: 4 },
+      ],
+    });
+    expect(screen.getByRole("heading", { level: 1, name: "분기 매출" })).toBeTruthy();
+    expect(layout("월별 매출")).toBe("0,0,12,4");
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("discards unsaved changes on request", async () => {
+    render(<DashboardEditor dashboard={TWO} />);
+    press("편집");
+    press("지역별 매출 대시보드에서 빼기");
+    press("월별 매출 높이 늘리기");
+
+    press("변경 취소");
+
+    expect(layout("지역별 매출")).toBe("0,0,6,4");
+    expect(layout("월별 매출")).toBe("6,0,6,4");
+    expect(screen.getByText("저장됨")).toBeTruthy();
+    expect(api.updateDashboard).not.toHaveBeenCalled();
+  });
+
+  it("keeps the edited layout and shows the reason when saving fails", async () => {
+    api.updateDashboard.mockRejectedValue(
+      new ApiError({
+        status: 422,
+        code: "VALIDATION_ERROR",
+        message: "대시보드 배치가 올바르지 않습니다.",
+        details: [{ field: "widgets.1.chart_id", message: "차트를 찾을 수 없습니다." }],
+      }),
+    );
+    render(<DashboardEditor dashboard={TWO} />);
+    press("편집");
+    press("월별 매출 높이 늘리기");
+
+    fireEvent.click(saveButton());
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("차트를 찾을 수 없습니다.")).toBeTruthy();
+    expect(layout("월별 매출")).toBe("6,0,6,5");
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("opens an empty dashboard ready for its first chart", async () => {
+    render(<DashboardEditor dashboard={dashboard([])} />);
+
+    expect(screen.getByText("배치한 차트가 없습니다")).toBeTruthy();
+    await screen.findByRole("option", { name: "지역별 매출 · 막대" });
+    fireEvent.change(screen.getByLabelText("추가할 차트"), { target: { value: "c1" } });
+    press("차트 추가");
+
+    expect(layout("지역별 매출")).toBe("0,0,6,4");
+  });
+
+  it("says so when there are no saved charts to add", async () => {
+    api.listCharts.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 1000 });
+    render(<DashboardEditor dashboard={dashboard([])} />);
+
+    expect(await screen.findByText(/저장한 차트가 없습니다/)).toBeTruthy();
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "차트 추가" }).disabled,
+    ).toBe(true);
+  });
+});
+
+describe("DashboardsScreen", () => {
+  it("creates a dashboard and opens it", async () => {
+    api.listDashboards.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 1000 });
+    api.createDashboard.mockResolvedValue(dashboard([]));
+    render(<DashboardsScreen />);
+    expect(await screen.findByText("대시보드가 없습니다")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("대시보드 이름"), {
+      target: { value: " 매출 현황 " },
+    });
+    press("만들기");
+
+    await waitFor(() => expect(api.push).toHaveBeenCalledWith("/dashboards/dash-1"));
+    expect(api.createDashboard).toHaveBeenCalledWith("매출 현황");
+  });
+
+  it("lists dashboards and deletes one only after a second confirmation", async () => {
+    api.listDashboards.mockResolvedValue({
+      items: [
+        {
+          id: "dash-1",
+          name: "매출 현황",
+          widget_count: 3,
+          created_at: "2026-11-14T00:00:00Z",
+          updated_at: "2026-11-14T00:00:00Z",
+        },
+      ],
+      total: 1,
+      offset: 0,
+      limit: 1000,
+    });
+    api.deleteDashboard.mockResolvedValue(undefined);
+    render(<DashboardsScreen />);
+
+    const link = await screen.findByRole("link", { name: "매출 현황" });
+    expect(link.getAttribute("href")).toBe("/dashboards/dash-1");
+
+    press("매출 현황 삭제");
+    expect(api.deleteDashboard).not.toHaveBeenCalled();
+    press("매출 현황 삭제 확인");
+
+    await waitFor(() => expect(api.deleteDashboard).toHaveBeenCalledWith("dash-1"));
+    await waitFor(() => expect(api.listDashboards).toHaveBeenCalledTimes(2));
+  });
+});

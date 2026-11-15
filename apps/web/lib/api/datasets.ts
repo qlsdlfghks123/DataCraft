@@ -59,6 +59,16 @@ export function getPreview(
   return apiFetch<Preview>(`${path}${query(page)}`, { signal });
 }
 
+/**
+ * Takes a dataset out of use; nothing is deleted from storage. Refused with
+ * a CONFLICT error that lists what still reads the dataset.
+ */
+export function archiveDataset(datasetId: string): Promise<void> {
+  return apiFetch<void>(`/datasets/${encodeURIComponent(datasetId)}/archive`, {
+    method: "POST",
+  });
+}
+
 export type ImportRequest = {
   file: File;
   /** Name for a new dataset. Leave empty to use the file name. */

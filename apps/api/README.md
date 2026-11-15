@@ -188,6 +188,26 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     and the foreign key keeps that version in the catalog.
   - Endpoints: `GET/POST /charts`, `GET/PUT/DELETE /charts/{id}`,
     `POST /charts/preview`, `GET /charts/{id}/data`.
+- A dashboard (`app/services/dashboards.py`,
+  `docs/decisions/ADR-012-dashboards-and-references.md`) is a name plus
+  widgets: saved charts placed on a 12-column grid (`x`, `y`, `w`, `h` in
+  grid units; width 2-12, height 2-12, at most 24 widgets). A saved layout
+  has no overlapping widgets; `PUT /dashboards/{id}` replaces the whole
+  layout or changes nothing. Widgets are rows of `dashboard_widget`, so the
+  foreign key itself keeps a chart that a dashboard shows.
+- Nothing in use can be removed from under what uses it:
+  - `DELETE /charts/{id}` is refused (409, dashboards named in `details`)
+    while a dashboard shows the chart. Deleting a dashboard keeps its charts.
+  - `POST /datasets/{id}/archive` takes a dataset out of use without
+    deleting anything: it disappears from lists, SQL, charts and pipeline
+    sources and frees its name, while its versions, tables and files stay in
+    storage. It is refused (409 with the list) while a chart reads any of
+    its versions, a pipeline's current revision has a source on one, or a
+    queued or running run reads one. Finished runs and old revisions are
+    history and do not count.
+  - `POST /pipelines/{id}/archive` is refused while a run of the pipeline is
+    unfinished; revisions, runs and produced datasets are kept.
+  - There is no un-archive endpoint yet.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
@@ -221,7 +241,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `EMPTY_FILE` | 400 | No bytes, no columns or no data rows |
 | `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429); on chart data: time (408) or memory (413) |
 | `DUPLICATE_DATA` | 409 | The same data is already stored (`details` names the dataset) |
-| `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, the run cannot be retried, or a query with the same id is still running |
+| `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, the run cannot be retried, a query with the same id is still running, or the item is still in use (a chart on a dashboard, a dataset read by charts or pipelines, a pipeline with an unfinished run; `details` lists what uses it) |
 | `NOT_FOUND` | 404 | Unknown, unpublished or archived item |
 | `METHOD_NOT_ALLOWED` | 405 | Wrong HTTP method |
 | `FORBIDDEN_ORIGIN` | 403 | Rejected by the Host / Origin / CSRF guard |

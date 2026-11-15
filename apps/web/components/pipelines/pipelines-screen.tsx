@@ -27,12 +27,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError, toApiError } from "@/lib/api/client";
-import { createPipeline, listPipelines } from "@/lib/api/pipelines";
+import { archivePipeline, createPipeline, listPipelines } from "@/lib/api/pipelines";
 import { useApiQuery } from "@/lib/api/use-api-query";
 import { formatDateTime } from "@/lib/format";
 import { EMPTY_GRAPH } from "@/lib/pipeline/model";
 import { RUN_POLL_INTERVAL_MS, isActiveRun } from "@/lib/pipeline/runs";
-import type { PipelineRun } from "@/lib/types/api";
+import type { PipelineRun, PipelineSummary } from "@/lib/types/api";
 
 function RunBadge({ run }: { run: PipelineRun | null }) {
   if (run === null) {
@@ -47,6 +47,9 @@ export function PipelinesScreen() {
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<ApiError | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState<ApiError | null>(null);
   const pipelines = useApiQuery("pipelines", listPipelines);
   const reloadPipelines = pipelines.reload;
   const anyUnfinished =
@@ -74,6 +77,19 @@ export function PipelinesScreen() {
       setCreateError(toApiError(error));
       setCreating(false);
     }
+  }
+
+  async function archive(pipeline: PipelineSummary) {
+    setArchivingId(pipeline.id);
+    setArchiveError(null);
+    try {
+      await archivePipeline(pipeline.id);
+      reloadPipelines();
+    } catch (error) {
+      setArchiveError(toApiError(error));
+    }
+    setArchivingId(null);
+    setConfirmingId(null);
   }
 
   return (
@@ -122,6 +138,9 @@ export function PipelinesScreen() {
         <h2 id="pipeline-list-heading" className="text-lg font-semibold">
           파이프라인 목록
         </h2>
+        {archiveError ? (
+          <ErrorNotice title="파이프라인을 보관하지 못했습니다" error={archiveError} />
+        ) : null}
         {pipelines.error ? (
           <ErrorNotice
             title="파이프라인 목록을 불러오지 못했습니다"
@@ -150,6 +169,9 @@ export function PipelinesScreen() {
                   </TableHead>
                   <TableHead scope="col">최근 실행</TableHead>
                   <TableHead scope="col">수정한 날짜</TableHead>
+                  <TableHead scope="col" className="text-right">
+                    <span className="sr-only">작업</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -171,6 +193,42 @@ export function PipelinesScreen() {
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {formatDateTime(item.updated_at)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {confirmingId === item.id ? (
+                        <span className="flex items-center justify-end gap-1.5">
+                          <span className="text-xs text-muted-foreground">
+                            보관할까요? 실행 기록과 결과는 남습니다.
+                          </span>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            aria-label={`${item.name} 보관 확인`}
+                            disabled={archivingId !== null}
+                            onClick={() => void archive(item)}
+                          >
+                            보관
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={archivingId !== null}
+                            onClick={() => setConfirmingId(null)}
+                          >
+                            취소
+                          </Button>
+                        </span>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`${item.name} 보관`}
+                          disabled={archivingId !== null}
+                          onClick={() => setConfirmingId(item.id)}
+                        >
+                          보관
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

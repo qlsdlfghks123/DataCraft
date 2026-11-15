@@ -1,0 +1,505 @@
+"use client";
+
+import { useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ChevronLeft,
+  GripVertical,
+  LayoutDashboard,
+  X,
+} from "lucide-react";
+
+import { ChartView } from "@/components/charts/chart-view";
+import { EmptyState } from "@/components/empty-state";
+import { ErrorNotice } from "@/components/error-notice";
+import { PageHeader } from "@/components/page-header";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { getChartData, listCharts } from "@/lib/api/charts";
+import { ApiError, toApiError } from "@/lib/api/client";
+import { getDashboard, updateDashboard } from "@/lib/api/dashboards";
+import { useApiQuery } from "@/lib/api/use-api-query";
+import { CHART_TYPE_LABELS } from "@/lib/charts/model";
+import {
+  GRID_COLUMNS,
+  MAX_WIDGETS,
+  changeTile,
+  layoutHeight,
+  moveTile,
+  placeNew,
+  resizeTile,
+  settle,
+  type Tile,
+} from "@/lib/dashboard/layout";
+import type { Chart, Dashboard } from "@/lib/types/api";
+import { cn } from "@/lib/utils";
+
+/** Height of one grid row and the gap between tiles, in pixels. */
+const ROW_HEIGHT = 72;
+const GAP = 12;
+
+const SELECT_CLASS =
+  "h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50";
+
+type EditorTile = Tile & { chart: Chart };
+
+function tilesOf(dashboard: Dashboard): EditorTile[] {
+  return dashboard.widgets.map((widget) => ({
+    key: widget.id,
+    chart: widget.chart,
+    x: widget.x,
+    y: widget.y,
+    w: widget.w,
+    h: widget.h,
+  }));
+}
+
+/** What is saved for a layout: which chart is where, in reading order. */
+function signature(tiles: readonly EditorTile[]): string {
+  return [...tiles]
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+    .map((tile) => `${tile.chart.id}@${tile.x},${tile.y},${tile.w},${tile.h}`)
+    .join("|");
+}
+
+function BackLink() {
+  return (
+    <Link
+      href="/dashboards"
+      className="inline-flex w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <ChevronLeft aria-hidden="true" className="size-4" />
+      대시보드 목록
+    </Link>
+  );
+}
+
+/** The chart of one widget: loads its data and draws it to fill the tile. */
+function WidgetChart({ chart }: { chart: Chart }) {
+  const data = useApiQuery(`chart-data:${chart.id}:${chart.updated_at}`, (signal) =>
+    getChartData(chart.id, signal),
+  );
+  if (data.error) {
+    return (
+      <ErrorNotice
+        title="차트 데이터를 불러오지 못했습니다"
+        error={data.error}
+        onRetry={data.reload}
+      />
+    );
+  }
+  if (data.data === null) {
+    return (
+      <p role="status" className="py-6 text-center text-sm text-muted-foreground">
+        차트 데이터를 불러오는 중입니다…
+      </p>
+    );
+  }
+  return (
+    <ChartView
+      config={chart.config}
+      data={data.data}
+      canvasClassName="min-h-24 w-full flex-1"
+    />
+  );
+}
+
+type Drag = {
+  key: string;
+  mode: "move" | "resize";
+  startX: number;
+  startY: number;
+  /** The layout when the drag began; every step is computed from it. */
+  origin: EditorTile[];
+};
+
+type ToolbarProps = {
+  tile: EditorTile;
+  onMove: (dx: number, dy: number) => void;
+  onResize: (dw: number, dh: number) => void;
+  onRemove: () => void;
+};
+
+/** Keyboard path for everything the mouse can do with a tile. */
+function TileToolbar({ tile, onMove, onResize, onRemove }: ToolbarProps) {
+  const name = tile.chart.name;
+  const icon = (label: string, Icon: typeof ArrowUp, action: () => void) => (
+    <Button variant="ghost" size="icon-xs" aria-label={`${name} ${label}`} onClick={action}>
+      <Icon aria-hidden="true" />
+    </Button>
+  );
+  const text = (label: string, caption: string, action: () => void) => (
+    <Button variant="outline" size="xs" aria-label={`${name} ${label}`} onClick={action}>
+      {caption}
+    </Button>
+  );
+  return (
+    <div
+      role="toolbar"
+      aria-label={`${name} 배치`}
+      // Extra room on the right keeps the buttons clear of the resize corner.
+      className="flex flex-wrap items-center gap-1 border-t border-border bg-muted/40 py-1 pr-6 pl-2"
+    >
+      {icon("왼쪽으로 이동", ArrowLeft, () => onMove(-1, 0))}
+      {icon("오른쪽으로 이동", ArrowRight, () => onMove(1, 0))}
+      {icon("위로 이동", ArrowUp, () => onMove(0, -1))}
+      {icon("아래로 이동", ArrowDown, () => onMove(0, 1))}
+      <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+      {text("너비 줄이기", "너비 −", () => onResize(-1, 0))}
+      {text("너비 늘리기", "너비 +", () => onResize(1, 0))}
+      {text("높이 줄이기", "높이 −", () => onResize(0, -1))}
+      {text("높이 늘리기", "높이 +", () => onResize(0, 1))}
+      <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+        {tile.w}×{tile.h}칸
+      </span>
+      {icon("대시보드에서 빼기", X, onRemove)}
+    </div>
+  );
+}
+
+/**
+ * A dashboard: saved charts on a 12-column grid. In edit mode tiles can be
+ * moved and resized with the mouse (drag the grip, drag the corner) or with
+ * the buttons under each tile; the layout only changes on the server when
+ * "저장" is pressed.
+ */
+export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
+  const nameId = useId();
+  const chartSelectId = useId();
+  const gridRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const nextKey = useRef(0);
+
+  const [saved, setSaved] = useState(dashboard);
+  const [name, setName] = useState(dashboard.name);
+  const [tiles, setTiles] = useState<EditorTile[]>(() => tilesOf(dashboard));
+  const [editing, setEditing] = useState(dashboard.widgets.length === 0);
+  const [pickedChart, setPickedChart] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<ApiError | null>(null);
+
+  const charts = useApiQuery("dashboard-charts", listCharts);
+  const chartItems = charts.data?.items ?? [];
+
+  const isDirty =
+    name.trim() !== saved.name || signature(tiles) !== signature(tilesOf(saved));
+  const canSave = isDirty && name.trim().length > 0 && !saving;
+  const isFull = tiles.length >= MAX_WIDGETS;
+
+  function addChart() {
+    const chart = chartItems.find((item) => item.id === pickedChart);
+    if (chart === undefined || isFull) {
+      return;
+    }
+    nextKey.current += 1;
+    setTiles((current) =>
+      settle([...current, { key: `new-${nextKey.current}`, chart, ...placeNew(current) }]),
+    );
+  }
+
+  function reset() {
+    setName(saved.name);
+    setTiles(tilesOf(saved));
+    setSaveError(null);
+  }
+
+  async function save() {
+    if (!canSave) {
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const updated = await updateDashboard(saved.id, {
+        name: name.trim(),
+        widgets: tiles.map((tile) => ({
+          chart_id: tile.chart.id,
+          x: tile.x,
+          y: tile.y,
+          w: tile.w,
+          h: tile.h,
+        })),
+      });
+      setSaved(updated);
+      setName(updated.name);
+      setTiles(tilesOf(updated));
+    } catch (error) {
+      setSaveError(toApiError(error));
+    }
+    setSaving(false);
+  }
+
+  function beginDrag(
+    event: ReactPointerEvent<HTMLElement>,
+    key: string,
+    mode: Drag["mode"],
+  ) {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      key,
+      mode,
+      startX: event.clientX,
+      startY: event.clientY,
+      origin: tiles,
+    };
+  }
+
+  function continueDrag(event: ReactPointerEvent<HTMLElement>) {
+    const current = drag.current;
+    const grid = gridRef.current;
+    if (current === null || grid === null) {
+      return;
+    }
+    // One column plus its gap; the last column has no gap after it.
+    const columnStep = (grid.clientWidth + GAP) / GRID_COLUMNS;
+    const dx = Math.round((event.clientX - current.startX) / columnStep);
+    const dy = Math.round((event.clientY - current.startY) / (ROW_HEIGHT + GAP));
+    const start = current.origin.find((tile) => tile.key === current.key);
+    if (start === undefined) {
+      return;
+    }
+    setTiles(
+      current.mode === "move"
+        ? changeTile(current.origin, current.key, { x: start.x + dx, y: start.y + dy })
+        : resizeTile(current.origin, current.key, dx, dy),
+    );
+  }
+
+  function endDrag() {
+    drag.current = null;
+  }
+
+  const rows = layoutHeight(tiles);
+
+  return (
+    <>
+      <BackLink />
+      <PageHeader
+        title={saved.name}
+        description={
+          editing
+            ? "차트를 추가하고, 손잡이를 끌거나 아래 버튼으로 옮기고 크기를 바꾼 뒤 저장하세요."
+            : `차트 ${tiles.length}개`
+        }
+        actions={
+          editing ? (
+            <>
+              <p role="status" className="self-center text-sm text-muted-foreground">
+                {isDirty ? "저장하지 않은 변경 사항이 있습니다" : "저장됨"}
+              </p>
+              <Button variant="outline" disabled={!isDirty || saving} onClick={reset}>
+                변경 취소
+              </Button>
+              <Button disabled={!canSave} onClick={() => void save()}>
+                {saving ? "저장 중…" : "저장"}
+              </Button>
+              <Button variant="outline" onClick={() => setEditing(false)}>
+                편집 마치기
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              편집
+            </Button>
+          )
+        }
+      />
+      {saveError ? (
+        <ErrorNotice title="대시보드를 저장하지 못했습니다" error={saveError} />
+      ) : null}
+
+      {editing ? (
+        <section
+          aria-label="대시보드 설정"
+          className="flex flex-wrap items-end gap-4 rounded-lg border border-border px-4 py-3"
+        >
+          <div className="flex w-64 flex-col gap-1.5">
+            <Label htmlFor={nameId}>대시보드 이름</Label>
+            <Input
+              id={nameId}
+              value={name}
+              maxLength={200}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={chartSelectId}>추가할 차트</Label>
+            <div className="flex items-center gap-2">
+              <select
+                id={chartSelectId}
+                value={pickedChart}
+                className={cn(SELECT_CLASS, "w-72")}
+                disabled={charts.data === null || chartItems.length === 0}
+                onChange={(event) => setPickedChart(event.target.value)}
+              >
+                <option value="">차트 선택</option>
+                {chartItems.map((chart) => (
+                  <option key={chart.id} value={chart.id}>
+                    {chart.name} · {CHART_TYPE_LABELS[chart.chart_type]}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="outline"
+                disabled={!pickedChart || isFull}
+                onClick={addChart}
+              >
+                차트 추가
+              </Button>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {charts.error
+              ? charts.error.message
+              : charts.data !== null && chartItems.length === 0
+                ? "저장한 차트가 없습니다. 차트 화면에서 먼저 차트를 만들어 주세요."
+                : isFull
+                  ? `대시보드 하나에 차트를 ${MAX_WIDGETS}개까지 배치할 수 있습니다.`
+                  : `격자는 ${GRID_COLUMNS}칸입니다. 차트는 겹치지 않게 자동으로 정렬됩니다.`}
+          </p>
+        </section>
+      ) : null}
+
+      {tiles.length === 0 ? (
+        <EmptyState
+          icon={LayoutDashboard}
+          title="배치한 차트가 없습니다"
+          description="위에서 저장한 차트를 골라 추가하면 이 대시보드에 배치됩니다."
+        >
+          <Link href="/charts/new" className={buttonVariants({ variant: "outline" })}>
+            새 차트 만들기
+          </Link>
+        </EmptyState>
+      ) : (
+        <div
+          ref={gridRef}
+          role="list"
+          aria-label="대시보드 차트"
+          className="grid grid-cols-12"
+          style={{
+            gap: GAP,
+            gridAutoRows: ROW_HEIGHT,
+            // Reserve the rows so the page does not jump while a tile is dragged.
+            minHeight: rows * ROW_HEIGHT + Math.max(rows - 1, 0) * GAP,
+          }}
+        >
+          {tiles.map((tile) => (
+            <article
+              key={tile.key}
+              role="listitem"
+              aria-label={tile.chart.name}
+              data-layout={`${tile.x},${tile.y},${tile.w},${tile.h}`}
+              className="relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+              style={{
+                gridColumn: `${tile.x + 1} / span ${tile.w}`,
+                gridRow: `${tile.y + 1} / span ${tile.h}`,
+              }}
+            >
+              <header className="flex items-center gap-2 px-3 pt-2.5 pb-1">
+                {editing ? (
+                  <span
+                    aria-hidden="true"
+                    title="끌어서 옮기기"
+                    className="-ml-1 flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing"
+                    onPointerDown={(event) => beginDrag(event, tile.key, "move")}
+                    onPointerMove={continueDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={endDrag}
+                  >
+                    <GripVertical className="size-4" />
+                  </span>
+                ) : null}
+                <h2 className="min-w-0 flex-1 truncate text-sm font-medium">
+                  {editing ? (
+                    tile.chart.name
+                  ) : (
+                    <Link
+                      href={`/charts/${tile.chart.id}`}
+                      className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                      {tile.chart.name}
+                    </Link>
+                  )}
+                </h2>
+                <p className="shrink-0 truncate text-xs text-muted-foreground">
+                  {tile.chart.source.dataset_name} v{tile.chart.source.version_number}
+                </p>
+              </header>
+              <div className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-2">
+                <WidgetChart chart={tile.chart} />
+              </div>
+              {editing ? (
+                <>
+                  <TileToolbar
+                    tile={tile}
+                    onMove={(dx, dy) =>
+                      setTiles((current) => moveTile(current, tile.key, dx, dy))
+                    }
+                    onResize={(dw, dh) =>
+                      setTiles((current) => resizeTile(current, tile.key, dw, dh))
+                    }
+                    onRemove={() =>
+                      setTiles((current) =>
+                        settle(current.filter((item) => item.key !== tile.key)),
+                      )
+                    }
+                  />
+                  <span
+                    aria-hidden="true"
+                    title="끌어서 크기 바꾸기"
+                    className="absolute right-0 bottom-0 size-4 cursor-nwse-resize touch-none rounded-tl-md border-t border-l border-border bg-muted"
+                    onPointerDown={(event) => beginDrag(event, tile.key, "resize")}
+                    onPointerMove={continueDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={endDrag}
+                  />
+                </>
+              ) : null}
+            </article>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** `/dashboards/[id]`: loads the dashboard, then shows it. */
+export function DashboardScreen() {
+  const { id } = useParams<{ id: string }>();
+  const dashboard = useApiQuery(`dashboard:${id}`, (signal) => getDashboard(id, signal));
+
+  if (dashboard.error) {
+    return (
+      <>
+        <BackLink />
+        <ErrorNotice
+          title={
+            dashboard.error.status === 404
+              ? "대시보드를 찾을 수 없습니다"
+              : "대시보드를 불러오지 못했습니다"
+          }
+          error={dashboard.error}
+          onRetry={dashboard.error.status === 404 ? undefined : dashboard.reload}
+        />
+      </>
+    );
+  }
+  if (dashboard.data === null) {
+    return (
+      <p role="status" className="py-16 text-center text-sm text-muted-foreground">
+        대시보드를 불러오는 중입니다…
+      </p>
+    );
+  }
+  return <DashboardEditor key={dashboard.data.id} dashboard={dashboard.data} />;
+}

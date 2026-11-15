@@ -58,6 +58,18 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
   numbers. Tooltips use `renderMode: "richText"`, so dataset values are
   never inserted as HTML. In unit tests `chart-canvas.tsx` is mocked; the
   real drawing is checked by Playwright.
+- Dashboards (`components/dashboards/`) place saved charts on a 12-column
+  CSS grid. `lib/dashboard/layout.ts` holds the arithmetic as pure functions:
+  after a move or resize, overlapped tiles are pushed down and gaps close
+  upwards, so the layout sent to the server never overlaps. In edit mode a
+  tile is moved by dragging its grip and resized by dragging its corner, or
+  with the buttons under it (the keyboard path). Nothing is saved until
+  "저장"; "변경 취소" returns to the saved layout. Each tile draws its
+  chart with `ChartView`, including the table view.
+- Removing things is always a second, explicit step: charts and dashboards
+  are deleted, datasets and pipelines are archived ("보관"). When the
+  server refuses because something still uses the item, the screen lists
+  what does.
 - End-to-end tests live in `tests/e2e` (Playwright) and run against a
   disposable stack: `powershell -File scripts/e2e.ps1` from the repo root.
 - Data values are always rendered as React text nodes. Never use

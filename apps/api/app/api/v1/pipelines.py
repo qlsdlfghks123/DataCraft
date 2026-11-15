@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 
 from app.core.config import SettingsDep
 from app.db.models import PipelineRevision
@@ -110,6 +110,20 @@ def update(pipeline_id: UuidPath, body: PipelineUpdate, session: SessionDep) -> 
         session, pipeline, name=body.name, description=body.description, graph=body.graph
     )
     return pipeline_out(pipeline, revision)
+
+
+@router.post(
+    "/pipelines/{pipeline_id}/archive",
+    status_code=204,
+    responses={**_NOT_FOUND, **_CONFLICT},
+)
+def archive(pipeline_id: UuidPath, session: SessionDep) -> Response:
+    """Take a pipeline out of use. Its runs and the datasets it produced are kept.
+
+    Refused (409) while one of its runs is queued or running.
+    """
+    transformations.archive_pipeline(session, transformations.get_pipeline(session, pipeline_id))
+    return Response(status_code=204)
 
 
 @router.post(
