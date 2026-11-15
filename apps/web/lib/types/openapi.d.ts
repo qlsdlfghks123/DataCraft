@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Archived
+         * @description Archived datasets and pipelines, most recently archived first.
+         */
+        get: operations["list_archived_api_v1_archive_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/charts": {
         parameters: {
             query?: never;
@@ -225,6 +245,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{dataset_id}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare
+         * @description Schema changes and rows only in one of two versions of the same dataset.
+         */
+        get: operations["compare_api_v1_datasets__dataset_id__compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unarchive Dataset
+         * @description Bring an archived dataset back into use (409 when its name is taken).
+         */
+        post: operations["unarchive_dataset_api_v1_datasets__dataset_id__unarchive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets/{dataset_id}/versions/{version_id}/export": {
         parameters: {
             query?: never;
@@ -261,6 +321,26 @@ export interface paths {
          * @description A page of rows in original order. The page size is capped by the server.
          */
         get: operations["get_preview_api_v1_datasets__dataset_id__versions__version_id__preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}/versions/{version_id}/provenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Provenance
+         * @description Where a version came from: its uploaded file, or the pipeline run and exact inputs.
+         */
+        get: operations["get_provenance_api_v1_datasets__dataset_id__versions__version_id__provenance_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -555,6 +635,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipelines/{pipeline_id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unarchive Pipeline
+         * @description Bring an archived pipeline back into use (409 when its name is taken).
+         */
+        post: operations["unarchive_pipeline_api_v1_pipelines__pipeline_id__unarchive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipelines/{pipeline_id}/validate": {
         parameters: {
             query?: never;
@@ -756,6 +856,42 @@ export interface components {
              */
             function: "sum" | "mean" | "min" | "max" | "count";
         };
+        /**
+         * ArchiveOut
+         * @description Archived items, most recently archived first. Nothing in them was deleted.
+         */
+        ArchiveOut: {
+            /** Datasets */
+            datasets: components["schemas"]["ArchivedDatasetOut"][];
+            /** Pipelines */
+            pipelines: components["schemas"]["ArchivedPipelineOut"][];
+        };
+        /** ArchivedDatasetOut */
+        ArchivedDatasetOut: {
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Version Count */
+            version_count: number;
+        };
+        /** ArchivedPipelineOut */
+        ArchivedPipelineOut: {
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** BarConfig */
         BarConfig: {
             /**
@@ -897,6 +1033,24 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** ColumnChangeOut */
+        ColumnChangeOut: {
+            /** Base Null Count */
+            base_null_count: number | null;
+            /** Base Type */
+            base_type: ("integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time") | null;
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "same" | "added" | "removed" | "type_changed";
+            /** Name */
+            name: string;
+            /** Target Null Count */
+            target_null_count: number | null;
+            /** Target Type */
+            target_type: ("integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time") | null;
+        };
         /** ColumnOut */
         ColumnOut: {
             /** Name */
@@ -945,6 +1099,18 @@ export interface components {
              * @enum {string}
              */
             type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
+        };
+        /** ComparisonOut */
+        ComparisonOut: {
+            base: components["schemas"]["VersionSideOut"];
+            /** Columns */
+            columns: components["schemas"]["ColumnChangeOut"][];
+            /** Identical */
+            identical: boolean;
+            /** Row Count Change */
+            row_count_change: number;
+            rows: components["schemas"]["RowComparisonOut"] | null;
+            target: components["schemas"]["VersionSideOut"];
         };
         /** DashboardCreate */
         DashboardCreate: {
@@ -1827,6 +1993,65 @@ export interface components {
             /** Total Rows */
             total_rows: number;
         };
+        /** ProvenanceInputOut */
+        ProvenanceInputOut: {
+            /** Dataset Version Id */
+            dataset_version_id: string;
+            /** Node Id */
+            node_id: string;
+            version: components["schemas"]["VersionRefOut"] | null;
+        };
+        /**
+         * ProvenanceOut
+         * @description How a version was made.
+         */
+        ProvenanceOut: {
+            /** Content Sha256 */
+            content_sha256: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            file: components["schemas"]["FileAssetOut"] | null;
+            /** Inputs */
+            inputs: components["schemas"]["ProvenanceInputOut"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "upload" | "pipeline" | "unknown";
+            /** Parent Version Id */
+            parent_version_id: string | null;
+            pipeline: components["schemas"]["ProvenancePipelineOut"] | null;
+            /** Revision Number */
+            revision_number: number | null;
+            run: components["schemas"]["ProvenanceRunOut"] | null;
+            version: components["schemas"]["VersionRefOut"];
+        };
+        /** ProvenancePipelineOut */
+        ProvenancePipelineOut: {
+            /** Archived */
+            archived: boolean;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** ProvenanceRunOut */
+        ProvenanceRunOut: {
+            /** Ended At */
+            ended_at: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+        };
         /** QualityReportListOut */
         QualityReportListOut: {
             /** Items */
@@ -1979,6 +2204,20 @@ export interface components {
             id: string;
             /** Revision Number */
             revision_number: number;
+        };
+        /**
+         * RowComparisonOut
+         * @description Rows compared as multisets over the columns both versions share with the same type.
+         */
+        RowComparisonOut: {
+            /** Compared Columns */
+            compared_columns: string[];
+            /** In Both */
+            in_both: number;
+            /** Only In Base */
+            only_in_base: number;
+            /** Only In Target */
+            only_in_target: number;
         };
         /** RunInputOut */
         RunInputOut: {
@@ -2322,6 +2561,42 @@ export interface components {
             value: string;
         };
         /**
+         * VersionRefOut
+         * @description A dataset version named for display.
+         */
+        VersionRefOut: {
+            /** Active */
+            active: boolean;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Name */
+            dataset_name: string;
+            /** Row Count */
+            row_count: number;
+            /** Version Id */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /** VersionSideOut */
+        VersionSideOut: {
+            /** Column Count */
+            column_count: number;
+            /** Content Sha256 */
+            content_sha256: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Row Count */
+            row_count: number;
+            /** Version Id */
+            version_id: string;
+            /** Version Number */
+            version_number: number;
+        };
+        /**
          * WidgetIn
          * @description One chart on the grid. ``x`` and ``w`` count columns, ``y`` and ``h`` rows.
          */
@@ -2360,6 +2635,44 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_archived_api_v1_archive_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_all_api_v1_charts_get: {
         parameters: {
             query?: {
@@ -3201,6 +3514,132 @@ export interface operations {
             };
         };
     };
+    compare_api_v1_datasets__dataset_id__compare_get: {
+        parameters: {
+            query: {
+                base: string;
+                target: string;
+            };
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComparisonOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unarchive_dataset_api_v1_datasets__dataset_id__unarchive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     create_api_v1_datasets__dataset_id__versions__version_id__export_post: {
         parameters: {
             query?: never;
@@ -3304,6 +3743,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreviewOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_provenance_api_v1_datasets__dataset_id__versions__version_id__provenance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenanceOut"];
                 };
             };
             /** @description Not Found */
@@ -4113,6 +4602,62 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    unarchive_pipeline_api_v1_pipelines__pipeline_id__unarchive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

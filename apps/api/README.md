@@ -256,6 +256,26 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   - Endpoints: `POST /datasets/{id}/versions/{version_id}/export`,
     `GET /exports?dataset_version_id=`, `GET /exports/{id}` (attachment,
     `nosniff`, `no-store`).
+- History (`app/services/history.py`,
+  `docs/decisions/ADR-015-history-and-backup.md`):
+  - `GET /datasets/{id}/versions/{version_id}/provenance` reads what the
+    catalog already records: the uploaded file of an import, or the
+    pipeline, revision, run and exact input versions of a pipeline result.
+  - `GET /datasets/{id}/compare?base=&target=` compares two published
+    versions of the same dataset: columns by name (`same`, `added`,
+    `removed`, `type_changed`, with null counts), row counts, identical
+    content, and rows only in either version over the columns both have
+    with the same type, as multisets (`EXCEPT ALL`; empty values equal).
+    Bounded like a query (`DATACRAFT_SQL_TIMEOUT_SECONDS`, 408; memory 413).
+  - `GET /archive` lists archived datasets and pipelines;
+    `POST /datasets/{id}/unarchive` and `POST /pipelines/{id}/unarchive`
+    bring one back (409 while an active item has its name). Nothing is ever
+    physically deleted.
+  - `scripts/backup.ps1` / `scripts/restore.ps1` back up and restore the
+    whole storage volume (API stopped during the copy, SHA-256 checked,
+    safe paths only, `-Replace` plus a prior backup to overwrite data);
+    `scripts/backup-restore-check.ps1` proves it on the disposable
+    `datacraft-e2e` stack.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
@@ -289,7 +309,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `EMPTY_FILE` | 400 | No bytes, no columns or no data rows |
 | `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429); on chart data: time (408) or memory (413); on a quality report: time (408), memory (413) or another report running (429); on an export: time (408), file size or memory (413) or free disk space (507) |
 | `DUPLICATE_DATA` | 409 | The same data is already stored (`details` names the dataset) |
-| `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, the run cannot be retried, a query with the same id is still running, or the item is still in use (a chart on a dashboard, a dataset read by charts or pipelines, a pipeline with an unfinished run; `details` lists what uses it) |
+| `CONFLICT` | 409 | A name is already taken (also when bringing back an archived item), the pipeline already has an unfinished run, the run cannot be retried, a query with the same id is still running, or the item is still in use (a chart on a dashboard, a dataset read by charts or pipelines, a pipeline with an unfinished run; `details` lists what uses it) |
 | `NOT_FOUND` | 404 | Unknown, unpublished or archived item |
 | `METHOD_NOT_ALLOWED` | 405 | Wrong HTTP method |
 | `FORBIDDEN_ORIGIN` | 403 | Rejected by the Host / Origin / CSRF guard |

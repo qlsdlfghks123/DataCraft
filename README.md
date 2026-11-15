@@ -80,6 +80,26 @@ docker compose down
 
 **주의:** `docker compose down -v`는 영구 볼륨을 삭제할 수 있으므로 사용하지 않는다. 백업 전에는 `docker volume rm`, DB 파일 삭제, 초기화 스크립트를 실행하지 않는다.
 
+### 백업과 복원
+
+데이터 볼륨 전체를 `backups\` 폴더에 `.tar.gz`와 체크섬(`.sha256`)으로 저장한다. 백업하는 동안 API가 몇 초 멈췄다가 다시 시작된다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/backup.ps1
+```
+
+복원은 체크섬과 내용(상대 경로, 링크 없음, 데이터베이스 파일 포함)을 확인한 뒤 빈 볼륨에만 한다. 데이터가 있는 볼륨을 바꾸려면 `-Replace`를 주며, 그때도 먼저 현재 데이터를 백업한다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\datacraft-datacraft-studio-<시각>.tar.gz
+```
+
+백업·복원 자체의 검증은 일회용 테스트 스택(`datacraft-e2e`, 포트 3100)에서만 한다:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/backup-restore-check.ps1
+```
+
 ## 6. 데이터 저장과 보안
 
 - 애플리케이션의 원본/내보내기/SQLite/DuckDB 파일은 로컬 Docker 볼륨에 저장한다.

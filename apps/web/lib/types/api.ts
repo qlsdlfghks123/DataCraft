@@ -90,6 +90,10 @@ export type ExportFile = Schemas["ExportOut"];
 export type ExportFormat = ExportFile["format"];
 export type ExportList = Schemas["ExportListOut"];
 
+export type Provenance = Schemas["ProvenanceOut"];
+export type VersionComparison = Schemas["ComparisonOut"];
+export type ArchiveList = Schemas["ArchiveOut"];
+
 /** A preview cell: the API sends JSON scalars only. */
 export type Cell = string | number | boolean | null;
 export type CsvEncoding = "utf-8" | "cp949";

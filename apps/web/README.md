@@ -76,6 +76,12 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
   asks the server to write the shown version as CSV or Parquet and lists
   the files made from it. A download is a plain same-origin link to
   `/backend/exports/<id>`; the file name comes from the server.
+- The dataset page shows where the shown version came from ("출처":
+  the uploaded file, or the pipeline run and the exact versions it read)
+  and, with two or more versions, a "버전 비교" card
+  (`components/datasets/version-history.tsx`). Settings lists archived
+  datasets and pipelines with "되돌리기" (`components/archive-list.tsx`) and
+  the backup and restore commands.
 - Removing things is always a second, explicit step: charts and dashboards
   are deleted, datasets and pipelines are archived ("보관"). When the
   server refuses because something still uses the item, the screen lists

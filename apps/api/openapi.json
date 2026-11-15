@@ -82,6 +82,87 @@
         "title": "Aggregation",
         "type": "object"
       },
+      "ArchiveOut": {
+        "additionalProperties": false,
+        "description": "Archived items, most recently archived first. Nothing in them was deleted.",
+        "properties": {
+          "datasets": {
+            "items": {
+              "$ref": "#/components/schemas/ArchivedDatasetOut"
+            },
+            "title": "Datasets",
+            "type": "array"
+          },
+          "pipelines": {
+            "items": {
+              "$ref": "#/components/schemas/ArchivedPipelineOut"
+            },
+            "title": "Pipelines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "datasets",
+          "pipelines"
+        ],
+        "title": "ArchiveOut",
+        "type": "object"
+      },
+      "ArchivedDatasetOut": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "title": "Archived At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version_count": {
+            "title": "Version Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "archived_at",
+          "version_count"
+        ],
+        "title": "ArchivedDatasetOut",
+        "type": "object"
+      },
+      "ArchivedPipelineOut": {
+        "additionalProperties": false,
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "title": "Archived At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "archived_at"
+        ],
+        "title": "ArchivedPipelineOut",
+        "type": "object"
+      },
       "BarConfig": {
         "additionalProperties": false,
         "properties": {
@@ -509,6 +590,97 @@
         "title": "ChartUpdate",
         "type": "object"
       },
+      "ColumnChangeOut": {
+        "additionalProperties": false,
+        "properties": {
+          "base_null_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Null Count"
+          },
+          "base_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "integer",
+                  "float",
+                  "boolean",
+                  "string",
+                  "date",
+                  "datetime",
+                  "time"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Type"
+          },
+          "change": {
+            "enum": [
+              "same",
+              "added",
+              "removed",
+              "type_changed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "target_null_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Null Count"
+          },
+          "target_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "integer",
+                  "float",
+                  "boolean",
+                  "string",
+                  "date",
+                  "datetime",
+                  "time"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Type"
+          }
+        },
+        "required": [
+          "name",
+          "change",
+          "base_type",
+          "target_type",
+          "base_null_count",
+          "target_null_count"
+        ],
+        "title": "ColumnChangeOut",
+        "type": "object"
+      },
       "ColumnOut": {
         "additionalProperties": false,
         "properties": {
@@ -687,6 +859,52 @@
           "mixed_type"
         ],
         "title": "ColumnProfileOut",
+        "type": "object"
+      },
+      "ComparisonOut": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/VersionSideOut"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnChangeOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "identical": {
+            "title": "Identical",
+            "type": "boolean"
+          },
+          "row_count_change": {
+            "title": "Row Count Change",
+            "type": "integer"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RowComparisonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/VersionSideOut"
+          }
+        },
+        "required": [
+          "base",
+          "target",
+          "identical",
+          "row_count_change",
+          "columns",
+          "rows"
+        ],
+        "title": "ComparisonOut",
         "type": "object"
       },
       "DashboardCreate": {
@@ -3065,6 +3283,205 @@
         "title": "PreviewOut",
         "type": "object"
       },
+      "ProvenanceInputOut": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_version_id": {
+            "title": "Dataset Version Id",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "node_id",
+          "dataset_version_id",
+          "version"
+        ],
+        "title": "ProvenanceInputOut",
+        "type": "object"
+      },
+      "ProvenanceOut": {
+        "additionalProperties": false,
+        "description": "How a version was made.",
+        "properties": {
+          "content_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileAssetOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/ProvenanceInputOut"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "upload",
+              "pipeline",
+              "unknown"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "parent_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Version Id"
+          },
+          "pipeline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProvenancePipelineOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Number"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProvenanceRunOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionRefOut"
+          }
+        },
+        "required": [
+          "kind",
+          "version",
+          "created_at",
+          "content_sha256",
+          "parent_version_id",
+          "file",
+          "pipeline",
+          "revision_number",
+          "run",
+          "inputs"
+        ],
+        "title": "ProvenanceOut",
+        "type": "object"
+      },
+      "ProvenancePipelineOut": {
+        "additionalProperties": false,
+        "properties": {
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "archived"
+        ],
+        "title": "ProvenancePipelineOut",
+        "type": "object"
+      },
+      "ProvenanceRunOut": {
+        "additionalProperties": false,
+        "properties": {
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "started_at",
+          "ended_at"
+        ],
+        "title": "ProvenanceRunOut",
+        "type": "object"
+      },
       "QualityReportListOut": {
         "additionalProperties": false,
         "properties": {
@@ -3397,6 +3814,39 @@
           "graph"
         ],
         "title": "RevisionOut",
+        "type": "object"
+      },
+      "RowComparisonOut": {
+        "additionalProperties": false,
+        "description": "Rows compared as multisets over the columns both versions share with the same type.",
+        "properties": {
+          "compared_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Compared Columns",
+            "type": "array"
+          },
+          "in_both": {
+            "title": "In Both",
+            "type": "integer"
+          },
+          "only_in_base": {
+            "title": "Only In Base",
+            "type": "integer"
+          },
+          "only_in_target": {
+            "title": "Only In Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "compared_columns",
+          "only_in_base",
+          "only_in_target",
+          "in_both"
+        ],
+        "title": "RowComparisonOut",
         "type": "object"
       },
       "RunInputOut": {
@@ -4385,6 +4835,93 @@
         "title": "ValueCountOut",
         "type": "object"
       },
+      "VersionRefOut": {
+        "additionalProperties": false,
+        "description": "A dataset version named for display.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_name": {
+            "title": "Dataset Name",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_name",
+          "version_id",
+          "version_number",
+          "row_count",
+          "active"
+        ],
+        "title": "VersionRefOut",
+        "type": "object"
+      },
+      "VersionSideOut": {
+        "additionalProperties": false,
+        "properties": {
+          "column_count": {
+            "title": "Column Count",
+            "type": "integer"
+          },
+          "content_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "version_id": {
+            "title": "Version Id",
+            "type": "string"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version_id",
+          "version_number",
+          "row_count",
+          "column_count",
+          "content_sha256",
+          "created_at"
+        ],
+        "title": "VersionSideOut",
+        "type": "object"
+      },
       "WidgetIn": {
         "additionalProperties": false,
         "description": "One chart on the grid. ``x`` and ``w`` count columns, ``y`` and ``h`` rows.",
@@ -4477,6 +5014,48 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/archive": {
+      "get": {
+        "description": "Archived datasets and pipelines, most recently archived first.",
+        "operationId": "list_archived_api_v1_archive_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List Archived",
+        "tags": [
+          "history"
+        ]
+      }
+    },
     "/api/v1/charts": {
       "get": {
         "description": "Saved charts, most recently changed first.",
@@ -5651,6 +6230,185 @@
         ]
       }
     },
+    "/api/v1/datasets/{dataset_id}/compare": {
+      "get": {
+        "description": "Schema changes and rows only in one of two versions of the same dataset.",
+        "operationId": "compare_api_v1_datasets__dataset_id__compare_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "base",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Base",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Target",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComparisonOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Compare",
+        "tags": [
+          "history"
+        ]
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/unarchive": {
+      "post": {
+        "description": "Bring an archived dataset back into use (409 when its name is taken).",
+        "operationId": "unarchive_dataset_api_v1_datasets__dataset_id__unarchive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Unarchive Dataset",
+        "tags": [
+          "history"
+        ]
+      }
+    },
     "/api/v1/datasets/{dataset_id}/versions/{version_id}/export": {
       "post": {
         "description": "Write the version to a CSV or Parquet file and return its record.\n\nThe file name and location are chosen by the server. CSV text cells that\na spreadsheet would read as a formula get a leading apostrophe. An\nexisting export of the same version and format is returned (``reused``).",
@@ -5872,6 +6630,84 @@
         "summary": "Get Preview",
         "tags": [
           "datasets"
+        ]
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/versions/{version_id}/provenance": {
+      "get": {
+        "description": "Where a version came from: its uploaded file, or the pipeline run and exact inputs.",
+        "operationId": "get_provenance_api_v1_datasets__dataset_id__versions__version_id__provenance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Provenance",
+        "tags": [
+          "history"
         ]
       }
     },
@@ -7000,6 +7836,75 @@
         "summary": "List Pipeline Runs",
         "tags": [
           "pipelines"
+        ]
+      }
+    },
+    "/api/v1/pipelines/{pipeline_id}/unarchive": {
+      "post": {
+        "description": "Bring an archived pipeline back into use (409 when its name is taken).",
+        "operationId": "unarchive_pipeline_api_v1_pipelines__pipeline_id__unarchive_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pipeline_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Pipeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Unarchive Pipeline",
+        "tags": [
+          "history"
         ]
       }
     },

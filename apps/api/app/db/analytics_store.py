@@ -905,6 +905,38 @@ class AnalyticsStore:
             examples=[(int(first), int(count)) for first, count, _groups, _extra in rows],
         )
 
+    # --- version comparison ---------------------------------------------------
+
+    def rows_only_in_each(
+        self,
+        base_table: str,
+        target_table: str,
+        columns: Sequence[str],
+        *,
+        timeout_seconds: float,
+    ) -> tuple[int, int]:
+        """Rows of each table that the other lacks, compared on ``columns`` as multisets.
+
+        ``EXCEPT ALL`` keeps repeats: a row that occurs three times in one
+        table and once in the other counts twice. Empty values equal each
+        other. Both tables must have every column.
+        """
+        require_table_name(base_table)
+        require_table_name(target_table)
+        quoted = self._checked_columns(base_table, columns)
+        self._checked_columns(target_table, columns)
+        select_list = ", ".join(quoted)
+        result = self._run_bounded(
+            f"SELECT (SELECT count(*) FROM (SELECT {select_list} FROM {base_table} "  # noqa: S608
+            f"EXCEPT ALL SELECT {select_list} FROM {target_table})), "
+            f"(SELECT count(*) FROM (SELECT {select_list} FROM {target_table} "
+            f"EXCEPT ALL SELECT {select_list} FROM {base_table}))",
+            max_rows=1,
+            timeout_seconds=timeout_seconds,
+        )
+        only_base, only_target = result.rows[0]
+        return int(only_base), int(only_target)
+
     @contextmanager
     def read_batches(
         self,

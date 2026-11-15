@@ -16,6 +16,7 @@
 - **ADR-012 / Dashboards and references:** 대시보드 배치는 `dashboard_widget` 행으로 저장해 외래 키가 대시보드에 올라간 차트를 지킨다. 데이터셋·파이프라인은 삭제 대신 보관하며, 차트·파이프라인·실행이 쓰는 데이터셋은 보관할 수 없다. 상세: `docs/decisions/ADR-012-dashboards-and-references.md`.
 - **ADR-013 / Data quality reports:** 품질 진단은 닫힌 규칙(이상치 IQR/Z-점수, 빈 값·형식 혼합 기준)과 고정 정의로 모든 행을 계산하며, 이상치는 오류가 아니라 ‘참고’다. 결과는 버전·규칙별로 `quality_report`에 저장해 다시 계산하지 않는다. 계산은 요청 안에서 한 번에 하나, 시간 예산 하나로 묶고 넓은 표는 열을 나눠 계산한다. 상세: `docs/decisions/ADR-013-data-quality-reports.md`.
 - **ADR-014 / Exports:** 내보내기는 API 프로세스가 DuckDB에서 Arrow 배치로 읽어 Polars/PyArrow로 `exports/.staging`에 쓰고, 완성된 파일만 `exports/<uuid>.<ext>`로 옮겨 `export_file`에 기록한다. CSV는 UTF-8(BOM)이며 수식으로 시작하는 글자 칸(`= + - @`, 탭, CR, 전각 문자) 앞에 작은따옴표를 붙인다. 같은 버전·형식은 다시 쓰지 않는다. SQL Studio 결과 내보내기는 넣지 않았다. 상세: `docs/decisions/ADR-014-exports.md`.
+- **ADR-015 / History and backup:** 출처는 이미 있는 기록(원본 파일, 실행·리비전·정확한 입력 버전)에서 읽는다. 버전 비교는 같은 데이터셋의 두 버전 사이에서 열 변화와, 같은 이름·자료형 열 기준의 다중집합 행 차이(`EXCEPT ALL`)를 보여 준다. 보관은 되돌릴 수 있고 물리 삭제는 없다. 백업은 API를 멈춘 상태에서 볼륨 전체를 tar.gz(+SHA-256)로, 복원은 체크섬·경로 검사 후 빈 볼륨에만(교체는 `-Replace`와 사전 백업) 한다. 상세: `docs/decisions/ADR-015-history-and-backup.md`.
 
 ## 2. 시스템 구조
 
@@ -178,6 +179,10 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` / `PUT` / `DELETE` | `/dashboards/{id}` | 대시보드 조회 / 이름·배치 수정 / 삭제 |
 | `POST` | `/datasets/{id}/archive` | 데이터셋 보관(참조가 있으면 409, 데이터는 지우지 않음) |
 | `POST` | `/pipelines/{id}/archive` | 파이프라인 보관(실행 중이면 409) |
+| `GET` | `/datasets/{id}/versions/{version_id}/provenance` | 버전의 출처(원본 파일 또는 파이프라인·리비전·실행·입력 버전, ADR-015) |
+| `GET` | `/datasets/{id}/compare?base=&target=` | 두 버전의 열 변화와 다중집합 행 차이 |
+| `GET` | `/archive` | 보관한 데이터셋·파이프라인 |
+| `POST` | `/datasets/{id}/unarchive`, `/pipelines/{id}/unarchive` | 보관 되돌리기(같은 이름이 있으면 409) |
 | `POST` | `/quality-reports` | 규칙 기반 점검(같은 버전·규칙이면 저장된 결과, ADR-013) |
 | `GET` | `/quality-reports?dataset_version_id=` | 버전의 저장된 품질 결과 요약(최신순) |
 | `GET` | `/quality-reports/{id}` | 품질 결과 전체 |

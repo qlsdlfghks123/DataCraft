@@ -126,7 +126,7 @@
   - 수용 기준: UTF-8 CSV/Parquet 결과 검증, 경로 조작 불가.
   - 테스트: export/import roundtrip, malicious cells.
 
-- [ ] **T21 — 실행 이력·버전 비교·백업 안내**
+- [x] **T21 — 실행 이력·버전 비교·백업 안내**
   - 파이프라인 실행 provenance, 버전 간 행/스키마 요약 비교, 백업/복원 PowerShell 스크립트.
   - 수용 기준: 재시작과 로컬 백업/복원 후 데이터셋/파이프라인/차트 무결성.
   - 테스트: restore on clean test volume, integrity checks.

@@ -9,6 +9,7 @@ import { ArchiveDataset } from "@/components/datasets/archive-dataset";
 import { DataPreview } from "@/components/datasets/data-preview";
 import { ExportPanel } from "@/components/datasets/export-panel";
 import { QualityReportPanel } from "@/components/datasets/quality-report";
+import { ProvenanceCard, VersionCompare } from "@/components/datasets/version-history";
 import { SchemaTable } from "@/components/datasets/schema-table";
 import { UploadPanel } from "@/components/datasets/upload-panel";
 import { ErrorNotice } from "@/components/error-notice";
@@ -187,6 +188,10 @@ export function DatasetDetailScreen() {
           </dl>
         </CardContent>
       </Card>
+
+      <ProvenanceCard key={`provenance-${version.id}`} datasetId={id} versionId={version.id} />
+
+      <VersionCompare key={`compare-${versions.map((item) => item.id).join(",")}`} datasetId={id} versions={versions} />
 
       {version.warnings.length > 0 ? (
         <Alert>
