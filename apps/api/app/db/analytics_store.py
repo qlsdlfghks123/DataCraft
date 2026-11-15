@@ -23,6 +23,7 @@ import polars as pl
 
 from app.core.logging import get_logger
 from app.db.types import is_physical_table_name
+from app.domain.text_types import TEXT_CLASS_PATTERNS
 
 ROW_INDEX_COLUMN = "__row_index"
 
@@ -95,6 +96,59 @@ class HistogramResult:
     bins: list[tuple[float, float, int]]
     #: Rows with a finite number in the column.
     valid_rows: int
+
+
+@dataclass(frozen=True)
+class ColumnCounts:
+    non_null: int
+    #: Every non-empty value is the same (False when there is none).
+    constant: bool
+    #: Text that is empty or only whitespace (0 for other types).
+    blank: int
+    #: Exact extremes of integer and temporal columns, else None.
+    minimum: Any
+    maximum: Any
+
+
+@dataclass(frozen=True)
+class NumericMeasure:
+    #: Finite values; NaN and infinities are only counted.
+    finite: int
+    nan: int
+    infinite: int
+    minimum: float | None
+    maximum: float | None
+    mean: float | None
+    #: Population standard deviation.
+    std: float | None
+    q1: float | None
+    median: float | None
+    q3: float | None
+
+
+@dataclass(frozen=True)
+class DuplicateRows:
+    #: Rows equal to an earlier row.
+    duplicate_rows: int
+    #: Distinct rows that occur more than once.
+    duplicate_groups: int
+    #: ``(row index of the first occurrence, rows in the group)``, earliest first.
+    examples: list[tuple[int, int]]
+
+
+#: Text that is empty or only whitespace.
+_BLANK_TEXT = "'^\\s*$'"
+#: Types whose smallest and largest values are reported exactly.
+_EXACT_RANGE_TYPES = frozenset({"integer", "date", "datetime", "time"})
+
+
+def _sql_text(value: str) -> str:
+    """A fixed string of this module as an SQL literal."""
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _float_or_none(value: Any) -> float | None:
+    return None if value is None else float(value)
 
 
 #: Aggregations a chart may ask for: name -> SQL over a quoted column.
@@ -581,6 +635,265 @@ class AnalyticsStore:
                 for index in range(bins)
             ],
             valid_rows=int(valid_rows),
+        )
+
+    # --- quality profiling --------------------------------------------------
+    #
+    # Built like the chart statements: a checked table name, checked and
+    # quoted column names, fixed fragments chosen by key, numbers as
+    # parameters. Every statement is bounded by ``_run_bounded``. The caller
+    # splits wide tables into batches of columns (ADR-013).
+
+    def _checked_columns(self, table_name: str, names: Sequence[str]) -> list[str]:
+        """``names`` quoted, after confirming each is a user column of the table."""
+        available = set(self.column_names(table_name))
+        if not names or any(name not in available for name in names):
+            raise AnalyticsStoreError("unknown column")
+        return [quote_identifier(name) for name in names]
+
+    def column_counts(
+        self,
+        table_name: str,
+        columns: Sequence[tuple[str, str]],
+        *,
+        timeout_seconds: float,
+    ) -> dict[str, ColumnCounts]:
+        """Non-empty values, blank texts, sameness and exact range of each column.
+
+        ``columns`` lists ``(name, logical type)``. ``blank`` counts text that
+        is empty or only whitespace (text columns). ``minimum``/``maximum``
+        are the exact smallest and largest value of integer, date, datetime
+        and time columns, and None for other types.
+        """
+        require_table_name(table_name)
+        quoted = self._checked_columns(table_name, [name for name, _ in columns])
+        expressions: list[str] = []
+        for (_name, logical_type), column in zip(columns, quoted, strict=True):
+            if logical_type not in DUCKDB_TYPES:
+                raise AnalyticsStoreError("unsupported column type")
+            expressions.append(f"count({column})")
+            expressions.append(f"coalesce(min({column}) = max({column}), false)")
+            expressions.append(
+                f"count(*) FILTER (WHERE regexp_matches({column}, {_BLANK_TEXT}))"
+                if logical_type == "string"
+                else "0"
+            )
+            if logical_type in _EXACT_RANGE_TYPES:
+                expressions.append(f"min({column})")
+                expressions.append(f"max({column})")
+            else:
+                expressions.extend(("NULL", "NULL"))
+        result = self._run_bounded(
+            f"SELECT {', '.join(expressions)} FROM {table_name}",  # noqa: S608
+            max_rows=1,
+            timeout_seconds=timeout_seconds,
+        )
+        row = result.rows[0]
+        counts: dict[str, ColumnCounts] = {}
+        for index, (name, _type) in enumerate(columns):
+            non_null, constant, blank, low, high = row[index * 5 : index * 5 + 5]
+            counts[name] = ColumnCounts(
+                non_null=int(non_null),
+                constant=bool(constant),
+                blank=int(blank),
+                minimum=low,
+                maximum=high,
+            )
+        return counts
+
+    def numeric_summaries(
+        self, table_name: str, columns: Sequence[str], *, timeout_seconds: float
+    ) -> dict[str, NumericMeasure]:
+        """Statistics of the finite values of numeric columns, as floating point.
+
+        NaN and infinite values are counted and left out of every statistic.
+        Quartiles use linear interpolation (``quantile_cont``, Hyndman & Fan
+        type 7); the standard deviation is the population one. Quartiles
+        keep every value in memory, so the caller sizes the batch.
+        """
+        require_table_name(table_name)
+        quoted = self._checked_columns(table_name, columns)
+        expressions: list[str] = []
+        for column in quoted:
+            value = f"CAST({column} AS DOUBLE)"
+            finite = f"FILTER (WHERE isfinite({value}))"
+            expressions.extend(
+                (
+                    f"count(*) {finite}",
+                    f"count(*) FILTER (WHERE isnan({value}))",
+                    f"count(*) FILTER (WHERE isinf({value}))",
+                    f"min({value}) {finite}",
+                    f"max({value}) {finite}",
+                    f"avg({value}) {finite}",
+                    f"stddev_pop({value}) {finite}",
+                    f"quantile_cont({value}, [0.25, 0.5, 0.75]) {finite}",
+                )
+            )
+        result = self._run_bounded(
+            f"SELECT {', '.join(expressions)} FROM {table_name}",  # noqa: S608
+            max_rows=1,
+            timeout_seconds=timeout_seconds,
+        )
+        row = result.rows[0]
+        summaries: dict[str, NumericMeasure] = {}
+        for index, name in enumerate(columns):
+            finite_count, nan, infinite, low, high, mean, std, quartiles = row[
+                index * 8 : index * 8 + 8
+            ]
+            q1, median, q3 = (
+                (float(quartiles[0]), float(quartiles[1]), float(quartiles[2]))
+                if quartiles
+                else (None, None, None)
+            )
+            summaries[name] = NumericMeasure(
+                finite=int(finite_count),
+                nan=int(nan),
+                infinite=int(infinite),
+                minimum=_float_or_none(low),
+                maximum=_float_or_none(high),
+                mean=_float_or_none(mean),
+                std=_float_or_none(std),
+                q1=q1,
+                median=median,
+                q3=q3,
+            )
+        return summaries
+
+    def count_outside(
+        self,
+        table_name: str,
+        bounds: Sequence[tuple[str, float, float]],
+        *,
+        timeout_seconds: float,
+    ) -> dict[str, tuple[int, int]]:
+        """Finite values strictly below ``low`` and strictly above ``high`` per column.
+
+        ``bounds`` lists ``(column, low, high)``. Returns ``{column: (below, above)}``.
+        """
+        require_table_name(table_name)
+        quoted = self._checked_columns(table_name, [name for name, _, _ in bounds])
+        expressions: list[str] = []
+        parameters: list[float] = []
+        for (_name, low, high), column in zip(bounds, quoted, strict=True):
+            value = f"CAST({column} AS DOUBLE)"
+            expressions.append(f"count(*) FILTER (WHERE isfinite({value}) AND {value} < ?)")
+            expressions.append(f"count(*) FILTER (WHERE isfinite({value}) AND {value} > ?)")
+            parameters.extend((float(low), float(high)))
+        result = self._run_bounded(
+            f"SELECT {', '.join(expressions)} FROM {table_name}",  # noqa: S608
+            parameters=parameters,
+            max_rows=1,
+            timeout_seconds=timeout_seconds,
+        )
+        row = result.rows[0]
+        return {
+            name: (int(row[index * 2]), int(row[index * 2 + 1]))
+            for index, (name, _low, _high) in enumerate(bounds)
+        }
+
+    @staticmethod
+    def _text_class(column: str) -> str:
+        """The number of the first class in ``TEXT_CLASS_PATTERNS`` a value matches, or NULL."""
+        branches = " ".join(
+            f"WHEN regexp_matches({column}, {_sql_text(pattern)}) THEN {number}"
+            for number, pattern in enumerate(TEXT_CLASS_PATTERNS.values(), start=1)
+        )
+        return f"CASE {branches} END"
+
+    def text_class_counts(
+        self, table_name: str, columns: Sequence[str], *, timeout_seconds: float
+    ) -> dict[str, dict[str, int]]:
+        """How many values of each text column fall in each ``TEXT_CLASS_PATTERNS`` class.
+
+        Each value is classified once, by the first pattern it matches; empty
+        values and values matching none are not counted.
+        """
+        require_table_name(table_name)
+        quoted = self._checked_columns(table_name, columns)
+        classified = ", ".join(
+            f"{self._text_class(column)} AS k{index}" for index, column in enumerate(quoted)
+        )
+        expressions = [
+            f"count(*) FILTER (WHERE k{index} = {number})"
+            for index in range(len(quoted))
+            for number in range(1, len(TEXT_CLASS_PATTERNS) + 1)
+        ]
+        result = self._run_bounded(
+            f"SELECT {', '.join(expressions)} FROM (SELECT {classified} FROM {table_name})",  # noqa: S608
+            max_rows=1,
+            timeout_seconds=timeout_seconds,
+        )
+        row = result.rows[0]
+        width = len(TEXT_CLASS_PATTERNS)
+        return {
+            name: {
+                class_name: int(row[index * width + offset])
+                for offset, class_name in enumerate(TEXT_CLASS_PATTERNS)
+            }
+            for index, name in enumerate(columns)
+        }
+
+    def text_values_outside(
+        self,
+        table_name: str,
+        column: str,
+        classes: Sequence[str],
+        *,
+        limit: int,
+        timeout_seconds: float,
+    ) -> list[tuple[str, int]]:
+        """The most frequent non-empty values of a text column outside ``classes``.
+
+        Ordered by count (descending), then by value, so the list is stable.
+        """
+        require_table_name(table_name)
+        if limit < 1 or not classes or any(name not in TEXT_CLASS_PATTERNS for name in classes):
+            raise AnalyticsStoreError("invalid text classes")
+        (quoted,) = self._checked_columns(table_name, [column])
+        numbers = ", ".join(
+            str(number)
+            for number, name in enumerate(TEXT_CLASS_PATTERNS, start=1)
+            if name in classes
+        )
+        result = self._run_bounded(
+            f"SELECT v, count(*) AS n FROM (SELECT {quoted} AS v, "  # noqa: S608
+            f"{self._text_class(quoted)} AS k FROM {table_name} WHERE {quoted} IS NOT NULL) "
+            f"WHERE k IS NULL OR k NOT IN ({numbers}) GROUP BY v ORDER BY n DESC, v LIMIT ?",
+            parameters=[limit],
+            max_rows=limit,
+            timeout_seconds=timeout_seconds,
+        )
+        return [(str(value), int(count)) for value, count in result.rows[:limit]]
+
+    def duplicate_rows(
+        self, table_name: str, *, max_examples: int, timeout_seconds: float
+    ) -> DuplicateRows:
+        """Rows equal to an earlier row in every user column.
+
+        Rows are compared like ``GROUP BY``: empty values equal each other, and
+        so do NaN values (as Polars ``unique`` does, so the count is what
+        dropping duplicates removes). Examples are the earliest groups.
+        """
+        require_table_name(table_name)
+        if max_examples < 1:
+            raise AnalyticsStoreError("invalid example count")
+        quoted = self._checked_columns(table_name, self.column_names(table_name))
+        result = self._run_bounded(
+            f"WITH g AS (SELECT min({quote_identifier(ROW_INDEX_COLUMN)}) AS first_row, "  # noqa: S608
+            f"count(*) AS c FROM {table_name} GROUP BY {', '.join(quoted)} HAVING count(*) > 1) "
+            "SELECT first_row, c, count(*) OVER () AS groups, sum(c - 1) OVER () AS extra "
+            "FROM g ORDER BY first_row LIMIT ?",
+            parameters=[max_examples],
+            max_rows=max_examples,
+            timeout_seconds=timeout_seconds,
+        )
+        rows = result.rows[:max_examples]
+        if not rows:
+            return DuplicateRows(duplicate_rows=0, duplicate_groups=0, examples=[])
+        return DuplicateRows(
+            duplicate_rows=int(rows[0][3]),
+            duplicate_groups=int(rows[0][2]),
+            examples=[(int(first), int(count)) for first, count, _groups, _extra in rows],
         )
 
     def read_frame(self, table_name: str, columns: Sequence[str] | None = None) -> pl.DataFrame:

@@ -313,6 +313,34 @@ class DashboardWidget(Base):
     h: Mapped[int] = mapped_column(Integer)
 
 
+class QualityReport(Base):
+    """A stored data quality report of one dataset version under one set of rules.
+
+    A version never changes, so the report of a version under the same rules
+    (``rules_key``) is computed once. It is derived data: removing a version
+    removes its reports.
+    """
+
+    __tablename__ = "quality_report"
+    __table_args__ = (
+        UniqueConstraint("dataset_version_id", "rules_key"),
+        CheckConstraint("length(rules_key) = 64", name="rules_key_length"),
+        CheckConstraint("duration_ms >= 0", name="duration_non_negative"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    dataset_version_id: Mapped[str] = mapped_column(
+        ForeignKey("dataset_version.id", ondelete="CASCADE")
+    )
+    # SHA-256 of the canonical rules document (app.domain.quality.QualityRules.key).
+    rules_key: Mapped[str] = mapped_column(String(64))
+    rules_json: Mapped[Any] = mapped_column(JSONText)
+    # Counts, statistics and messages only; at most a few example values.
+    results_json: Mapped[Any] = mapped_column(JSONText)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class AuditEvent(Base):
     """Append-only trail of catalog changes. Never stores dataset rows."""
 

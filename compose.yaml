@@ -28,6 +28,7 @@ services:
       DATACRAFT_SQL_TIMEOUT_SECONDS: ${DATACRAFT_SQL_TIMEOUT_SECONDS:-15}
       DATACRAFT_SQL_MEMORY_LIMIT_MB: ${DATACRAFT_SQL_MEMORY_LIMIT_MB:-512}
       DATACRAFT_SQL_MAX_CONCURRENT: ${DATACRAFT_SQL_MAX_CONCURRENT:-2}
+      DATACRAFT_QUALITY_TIMEOUT_SECONDS: ${DATACRAFT_QUALITY_TIMEOUT_SECONDS:-60}
     volumes:
       - datacraft_storage:/app/storage
     # No `ports:` on purpose. The API is reachable only from the web service

@@ -26,6 +26,7 @@ from app.db.sqlite import (
     create_sqlite_engine,
     run_migrations,
 )
+from app.services.quality import QualityGate
 from app.services.query_executor import QueryRegistry
 from app.services.recovery import reconcile_unpublished
 from app.workers.jobs import JobRunner
@@ -63,6 +64,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.analytics_store = store
     # SQL Studio queries running now: the concurrency cap and cancellation by id.
     app.state.query_registry = QueryRegistry(settings.sql_max_concurrent)
+    # Data quality reports are computed one at a time.
+    app.state.quality_gate = QualityGate()
 
     runner = JobRunner()
     app.state.job_runner = runner

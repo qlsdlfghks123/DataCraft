@@ -30,6 +30,14 @@ import polars as pl
 
 from app.core.errors import AppError, ErrorCode
 from app.db.models import FileFormat
+from app.domain.text_types import (
+    BOOLEAN_PATTERN,
+    DATE_PATTERN,
+    DATETIME_PATTERN,
+    FLOAT_PATTERN,
+    INTEGER_PATTERN,
+    LEADING_ZERO_PATTERN,
+)
 
 CsvEncoding = Literal["utf-8", "cp949"]
 LogicalType = Literal["integer", "float", "boolean", "string", "date", "datetime", "time"]
@@ -41,13 +49,13 @@ CSV_DELIMITERS = (",", ";", "\t", "|")
 _UTF8_BOM = b"\xef\xbb\xbf"
 
 # --- text typing rules (anchored, applied to every non-null value) ----------
-_INTEGER_RE = r"^[+-]?[0-9]+$"
-_FLOAT_RE = r"^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
-# "007" or "-01.5": identifiers such as postal codes must stay text.
-_LEADING_ZERO_RE = r"^[+-]?0[0-9]"
-_BOOLEAN_RE = r"^(?i:true|false)$"
-_DATE_RE = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-_DATETIME_RE = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?$"
+# Shared with the quality report, which counts the values that match them.
+_INTEGER_RE = INTEGER_PATTERN
+_FLOAT_RE = FLOAT_PATTERN
+_LEADING_ZERO_RE = LEADING_ZERO_PATTERN
+_BOOLEAN_RE = BOOLEAN_PATTERN
+_DATE_RE = DATE_PATTERN
+_DATETIME_RE = DATETIME_PATTERN
 _DATETIME_WITHOUT_SECONDS_RE = r"^([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2})$"
 
 _INTEGER_DTYPES = (pl.Int8, pl.Int16, pl.Int32, pl.Int64, pl.UInt8, pl.UInt16, pl.UInt32)

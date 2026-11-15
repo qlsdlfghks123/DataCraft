@@ -14,6 +14,7 @@
 - **ADR-010 / SQL Studio API:** 쿼리는 요청 안에서 동기로 실행하고, 클라이언트가 만든 `query_id`로 다른 요청이 취소한다. 검사 엔드포인트는 거부를 정상 응답으로 돌려준다. `saved_query`·`query_history` 테이블은 보류. 상세: `docs/decisions/ADR-010-sql-studio-api.md`.
 - **ADR-011 / Charts:** 차트는 닫힌 타입 설정(열·집계·기간 단위·상한)이며, 데이터는 AnalyticsStore가 그 설정에서 직접 만든 쿼리로 계산하고 반환량을 제한한다. 차트는 데이터셋 버전에 고정된다. 화면은 `/charts`. 상세: `docs/decisions/ADR-011-charts.md`.
 - **ADR-012 / Dashboards and references:** 대시보드 배치는 `dashboard_widget` 행으로 저장해 외래 키가 대시보드에 올라간 차트를 지킨다. 데이터셋·파이프라인은 삭제 대신 보관하며, 차트·파이프라인·실행이 쓰는 데이터셋은 보관할 수 없다. 상세: `docs/decisions/ADR-012-dashboards-and-references.md`.
+- **ADR-013 / Data quality reports:** 품질 진단은 닫힌 규칙(이상치 IQR/Z-점수, 빈 값·형식 혼합 기준)과 고정 정의로 모든 행을 계산하며, 이상치는 오류가 아니라 ‘참고’다. 결과는 버전·규칙별로 `quality_report`에 저장해 다시 계산하지 않는다. 계산은 요청 안에서 한 번에 하나, 시간 예산 하나로 묶고 넓은 표는 열을 나눠 계산한다. 상세: `docs/decisions/ADR-013-data-quality-reports.md`.
 
 ## 2. 시스템 구조
 
@@ -126,7 +127,7 @@ datacraft-studio/
 | `chart` | `id`, `name`, `dataset_version_id`, `chart_type`, `config_json`, `created_at`, `updated_at` | 차트 설정 |
 | `dashboard` | `id`, `name`, `created_at`, `updated_at` | 대시보드 |
 | `dashboard_widget` | `id`, `dashboard_id`, `chart_id`, `x`, `y`, `w`, `h` | 대시보드의 차트 배치(12칸 격자, ADR-012) |
-| `quality_report` | `id`, `dataset_version_id`, `rules_json`, `results_json`, `created_at` | 품질 결과 |
+| `quality_report` | `id`, `dataset_version_id`, `rules_key`, `rules_json`, `results_json`, `duration_ms`, `created_at` | 품질 결과(버전·규칙별 하나, ADR-013) |
 | `audit_event` | `id`, `event_type`, `target_id`, `metadata_json`, `created_at` | 변경 흔적, 원본 행 제외 |
 
 `physical_table`은 애플리케이션이 생성한 `ds_<uuidhex>`만 저장하며, 정규식 검증 및 실제 카탈로그 검증을 모두 수행한다. 외래 키·인덱스·유일성(예: `(dataset_id, version_number)`)을 마이그레이션에서 구현한다.
@@ -175,7 +176,9 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` / `PUT` / `DELETE` | `/dashboards/{id}` | 대시보드 조회 / 이름·배치 수정 / 삭제 |
 | `POST` | `/datasets/{id}/archive` | 데이터셋 보관(참조가 있으면 409, 데이터는 지우지 않음) |
 | `POST` | `/pipelines/{id}/archive` | 파이프라인 보관(실행 중이면 409) |
-| `POST` | `/quality-reports` | 규칙 기반 점검 |
+| `POST` | `/quality-reports` | 규칙 기반 점검(같은 버전·규칙이면 저장된 결과, ADR-013) |
+| `GET` | `/quality-reports?dataset_version_id=` | 버전의 저장된 품질 결과 요약(최신순) |
+| `GET` | `/quality-reports/{id}` | 품질 결과 전체 |
 | `GET` | `/exports/{id}` | 준비된 내보내기 다운로드 |
 | `POST` | `/datasets/{id}/versions/{version_id}/export` | CSV/Parquet 내보내기 생성 |
 | `GET` | `/jobs/{id}` | 실행 진행 상황 |

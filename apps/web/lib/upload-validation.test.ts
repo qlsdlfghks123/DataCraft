@@ -25,6 +25,7 @@ const LIMITS: Limits = {
   sql_timeout_seconds: 15,
   sql_memory_limit_mb: 512,
   sql_max_concurrent: 2,
+  quality_timeout_seconds: 60,
 };
 
 describe("fileExtension", () => {

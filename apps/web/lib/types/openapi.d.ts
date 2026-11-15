@@ -511,6 +511,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quality-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List For Version
+         * @description Stored reports of one published dataset version, newest first.
+         */
+        get: operations["list_for_version_api_v1_quality_reports_get"];
+        put?: never;
+        /**
+         * Run
+         * @description The report of a version under the given rules.
+         *
+         *     A version never changes, so a report that was stored for the same rules
+         *     is returned as it is; otherwise every row is measured now, within the
+         *     quality time limit, and the result is stored.
+         */
+        post: operations["run_api_v1_quality_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality-reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get One */
+        get: operations["get_one_api_v1_quality_reports__report_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/limits": {
         parameters: {
             query?: never;
@@ -804,6 +849,39 @@ export interface components {
              */
             type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
         };
+        /** ColumnProfileOut */
+        ColumnProfileOut: {
+            /** Blank Count */
+            blank_count: number;
+            /** Constant */
+            constant: boolean;
+            /** Infinite Count */
+            infinite_count: number;
+            /** Maximum */
+            maximum: number | string | null;
+            /** Minimum */
+            minimum: number | string | null;
+            mixed_type: components["schemas"]["MixedTypeOut"] | null;
+            /** Name */
+            name: string;
+            /** Nan Count */
+            nan_count: number;
+            /** Non Null Count */
+            non_null_count: number;
+            /** Null Count */
+            null_count: number;
+            /** Null Ratio */
+            null_ratio: number;
+            numeric: components["schemas"]["NumericSummaryOut"] | null;
+            outliers: components["schemas"]["OutliersOut"] | null;
+            /** Position */
+            position: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
+        };
         /** DashboardCreate */
         DashboardCreate: {
             /** Name */
@@ -1007,6 +1085,24 @@ export interface components {
             /** Subset */
             subset?: string[] | null;
         };
+        /** DuplicateGroupOut */
+        DuplicateGroupOut: {
+            /** Count */
+            count: number;
+            /** First Row */
+            first_row: number;
+        };
+        /** DuplicatesOut */
+        DuplicatesOut: {
+            /** Duplicate Groups */
+            duplicate_groups: number;
+            /** Duplicate Rows */
+            duplicate_rows: number;
+            /** Examples */
+            examples: components["schemas"]["DuplicateGroupOut"][];
+            /** Ratio */
+            ratio: number;
+        };
         /** Edge */
         Edge: {
             /** Source */
@@ -1114,6 +1210,25 @@ export interface components {
             operator: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "in" | "is_null" | "not_null";
             /** Value */
             value?: boolean | number | string | (boolean | number | string)[] | null;
+        };
+        /** FindingOut */
+        FindingOut: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "DUPLICATE_ROWS" | "ALL_MISSING" | "MISSING_VALUES" | "MIXED_TYPES" | "NON_FINITE" | "BLANK_TEXT" | "CONSTANT_COLUMN" | "OUTLIERS";
+            /** Column */
+            column: string | null;
+            /** Count */
+            count: number | null;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "warning" | "info";
+            /** Message */
+            message: string;
         };
         /** GraphIssueOut */
         GraphIssueOut: {
@@ -1328,6 +1443,8 @@ export interface components {
             pipeline_timeout_seconds: number;
             /** Preview Max Rows */
             preview_max_rows: number;
+            /** Quality Timeout Seconds */
+            quality_timeout_seconds: number;
             /** Sql Default Rows */
             sql_default_rows: number;
             /** Sql Max Concurrent */
@@ -1360,6 +1477,65 @@ export interface components {
             /** X */
             x: string;
             y: components["schemas"]["Aggregate"];
+        };
+        /**
+         * MixedTypeOut
+         * @description A text column whose values mostly follow one type.
+         */
+        MixedTypeOut: {
+            /**
+             * Dominant Type
+             * @enum {string}
+             */
+            dominant_type: "integer" | "float" | "boolean" | "date" | "datetime";
+            /** Examples */
+            examples: components["schemas"]["ValueCountOut"][];
+            /** Matching */
+            matching: number;
+            /** Non Matching */
+            non_matching: number;
+        };
+        /**
+         * NumericSummaryOut
+         * @description Statistics of the finite values (NaN and infinity left out).
+         */
+        NumericSummaryOut: {
+            /** Count */
+            count: number;
+            /** Iqr */
+            iqr: number | null;
+            /** Mean */
+            mean: number | null;
+            /** Median */
+            median: number | null;
+            /** Q1 */
+            q1: number | null;
+            /** Q3 */
+            q3: number | null;
+            /** Std */
+            std: number | null;
+        };
+        /** OutliersOut */
+        OutliersOut: {
+            /** Above */
+            above: number;
+            /** Below */
+            below: number;
+            /** Count */
+            count: number;
+            /** Evaluated */
+            evaluated: boolean;
+            /** Lower Bound */
+            lower_bound: number | null;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "iqr" | "zscore";
+            /** Skipped Reason */
+            skipped_reason: string | null;
+            /** Upper Bound */
+            upper_bound: number | null;
         };
         /** OutputNode */
         OutputNode: {
@@ -1533,6 +1709,116 @@ export interface components {
             rows: unknown[][];
             /** Total Rows */
             total_rows: number;
+        };
+        /** QualityReportListOut */
+        QualityReportListOut: {
+            /** Items */
+            items: components["schemas"]["QualityReportSummaryOut"][];
+        };
+        /**
+         * QualityReportOut
+         * @description A full report. Messages are Korean sentences built from the numbers.
+         */
+        QualityReportOut: {
+            /** Algorithm Version */
+            algorithm_version: number;
+            /** Column Count */
+            column_count: number;
+            /** Columns */
+            columns: components["schemas"]["ColumnProfileOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version Id */
+            dataset_version_id: string;
+            duplicates: components["schemas"]["DuplicatesOut"];
+            /** Duration Ms */
+            duration_ms: number;
+            /** Findings */
+            findings: components["schemas"]["FindingOut"][];
+            /** Id */
+            id: string;
+            /** Info Count */
+            info_count: number;
+            /** Row Count */
+            row_count: number;
+            rules: components["schemas"]["QualityRules"];
+            /** Version Number */
+            version_number: number;
+            /** Warning Count */
+            warning_count: number;
+        };
+        /** QualityReportRequest */
+        QualityReportRequest: {
+            /** Dataset Version Id */
+            dataset_version_id: string;
+            rules?: components["schemas"]["QualityRules"];
+        };
+        /** QualityReportSummaryOut */
+        QualityReportSummaryOut: {
+            /** Algorithm Version */
+            algorithm_version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version Id */
+            dataset_version_id: string;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Id */
+            id: string;
+            /** Info Count */
+            info_count: number;
+            rules: components["schemas"]["QualityRules"];
+            /** Version Number */
+            version_number: number;
+            /** Warning Count */
+            warning_count: number;
+        };
+        /**
+         * QualityRules
+         * @description The thresholds of one report. Closed: unknown fields are refused.
+         */
+        QualityRules: {
+            /**
+             * Iqr Multiplier
+             * @description k in Q1 - k*IQR
+             * @default 1.5
+             */
+            iqr_multiplier: number;
+            /**
+             * Missing Warning Ratio
+             * @description Empty values from this share of the rows on are a warning
+             * @default 0.2
+             */
+            missing_warning_ratio: number;
+            /**
+             * Mixed Type Min Ratio
+             * @description Share of a text column's values that must follow one type
+             * @default 0.9
+             */
+            mixed_type_min_ratio: number;
+            /**
+             * Outlier Method
+             * @description iqr: quartile fences; zscore: distance from the mean
+             * @default iqr
+             * @enum {string}
+             */
+            outlier_method: "iqr" | "zscore";
+            /**
+             * Zscore Threshold
+             * @description z in |x - mean| > z*sd
+             * @default 3
+             */
+            zscore_threshold: number;
         };
         /** Rename */
         Rename: {
@@ -1910,6 +2196,13 @@ export interface components {
             output_columns: components["schemas"]["SchemaColumnOut"][];
             /** Valid */
             valid: boolean;
+        };
+        /** ValueCountOut */
+        ValueCountOut: {
+            /** Count */
+            count: number;
+            /** Value */
+            value: string;
         };
         /**
          * WidgetIn
@@ -3572,6 +3865,182 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_for_version_api_v1_quality_reports_get: {
+        parameters: {
+            query: {
+                dataset_version_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityReportListOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    run_api_v1_quality_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QualityReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityReportOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_one_api_v1_quality_reports__report_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityReportOut"];
                 };
             };
             /** @description Not Found */

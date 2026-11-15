@@ -208,6 +208,32 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
   - `POST /pipelines/{id}/archive` is refused while a run of the pipeline is
     unfinished; revisions, runs and produced datasets are kept.
   - There is no un-archive endpoint yet.
+- A data quality report (`app/domain/quality.py`, `app/services/quality.py`,
+  `docs/decisions/ADR-013-data-quality-reports.md`) checks one published
+  version against closed rules: outlier method (`iqr` with multiplier k, or
+  `zscore` with threshold z), the share of empty values that is a warning, and
+  the share of a text column's values that must follow one type. Every row is
+  measured; there is no sampling.
+  - Definitions: empty = NULL (blank text and NaN / infinity are counted
+    apart); a duplicate row equals an earlier row in every column, empty
+    values equal to each other - exactly what `drop_duplicates` without a
+    subset removes; quartiles interpolate linearly at (n - 1) * p (type 7,
+    DuckDB `quantile_cont`); the standard deviation is the population one;
+    outliers are not judged on fewer than 4 finite values or a single value.
+    A text column is "mixed" when most of its values follow one of the
+    importer's typing patterns (`app/domain/text_types.py`, shared with the
+    parser) but not all.
+  - Findings are `warning` or `info`, never errors; an outlier is always
+    `info`. Messages are Korean sentences built from the numbers.
+  - Reports are stored in `quality_report` (one per version and rules key);
+    the same request returns the stored report without measuring again.
+  - Limits: one report at a time (429 otherwise), one time budget for all its
+    statements (`DATACRAFT_QUALITY_TIMEOUT_SECONDS`, 408) and the analytics
+    memory limit (413). A stopped report stores nothing. Wide tables are
+    measured in batches of columns; numeric batches shrink with the row count
+    because quartiles hold every value in memory.
+  - Endpoints: `POST /quality-reports`, `GET /quality-reports?dataset_version_id=`,
+    `GET /quality-reports/{id}`.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
   - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
@@ -239,7 +265,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `INVALID_FILENAME` | 400 | The file name carries a path or unsafe characters |
 | `INVALID_FORMAT` | 400 / 415 | Unsupported type, or content that does not match / cannot be parsed |
 | `EMPTY_FILE` | 400 | No bytes, no columns or no data rows |
-| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429); on chart data: time (408) or memory (413) |
+| `RESOURCE_LIMIT` | 413 / 507 | File size, row / column count or free disk space limit; on a run: result rows, join rows or run time; on a query: time (408), memory (413) or too many queries at once (429); on chart data: time (408) or memory (413); on a quality report: time (408), memory (413) or another report running (429) |
 | `DUPLICATE_DATA` | 409 | The same data is already stored (`details` names the dataset) |
 | `CONFLICT` | 409 | A name is already taken, the pipeline already has an unfinished run, the run cannot be retried, a query with the same id is still running, or the item is still in use (a chart on a dashboard, a dataset read by charts or pipelines, a pipeline with an unfinished run; `details` lists what uses it) |
 | `NOT_FOUND` | 404 | Unknown, unpublished or archived item |

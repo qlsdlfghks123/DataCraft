@@ -77,6 +77,15 @@ export type DashboardWidgetInput = Schemas["WidgetIn"];
 export type DashboardSummary = Schemas["DashboardSummaryOut"];
 export type DashboardList = Schemas["DashboardListOut"];
 
+export type QualityRules = Schemas["QualityRules"];
+export type OutlierMethod = QualityRules["outlier_method"];
+export type QualityReport = Schemas["QualityReportOut"];
+export type QualityReportSummary = Schemas["QualityReportSummaryOut"];
+export type QualityReportList = Schemas["QualityReportListOut"];
+export type QualityColumn = Schemas["ColumnProfileOut"];
+export type QualityFinding = Schemas["FindingOut"];
+export type QualityDuplicates = Schemas["DuplicatesOut"];
+
 /** A preview cell: the API sends JSON scalars only. */
 export type Cell = string | number | boolean | null;
 export type CsvEncoding = "utf-8" | "cp949";

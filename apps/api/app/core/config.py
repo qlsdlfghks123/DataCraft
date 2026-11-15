@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     # Disk space the analytics engine may use for data that does not fit in memory.
     analytics_max_temp_mb: int = Field(default=2048, gt=0)
 
+    # A data quality report that takes longer is stopped and nothing is stored.
+    quality_timeout_seconds: float = Field(default=60.0, gt=0)
+
     @property
     def allowed_host_list(self) -> list[str]:
         return _split_hosts(self.allowed_hosts)

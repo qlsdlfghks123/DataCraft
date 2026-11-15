@@ -66,6 +66,12 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
   with the buttons under it (the keyboard path). Nothing is saved until
   "저장"; "변경 취소" returns to the saved layout. Each tile draws its
   chart with `ChartView`, including the table view.
+- The dataset page has a "품질 진단" section
+  (`components/datasets/quality-report.tsx`, `lib/quality/model.ts`). The
+  user picks the rules and presses "진단 실행"; nothing runs on page load. The
+  server measures and judges; the screen shows the newest stored report (or
+  any older one from "저장된 진단 결과"), the findings as ‘주의’ / ‘참고’,
+  per-column statistics and the definitions and thresholds the report used.
 - Removing things is always a second, explicit step: charts and dashboards
   are deleted, datasets and pipelines are archived ("보관"). When the
   server refuses because something still uses the item, the screen lists

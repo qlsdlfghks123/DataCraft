@@ -552,6 +552,143 @@
         "title": "ColumnOut",
         "type": "object"
       },
+      "ColumnProfileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "blank_count": {
+            "title": "Blank Count",
+            "type": "integer"
+          },
+          "constant": {
+            "title": "Constant",
+            "type": "boolean"
+          },
+          "infinite_count": {
+            "title": "Infinite Count",
+            "type": "integer"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "mixed_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MixedTypeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nan_count": {
+            "title": "Nan Count",
+            "type": "integer"
+          },
+          "non_null_count": {
+            "title": "Non Null Count",
+            "type": "integer"
+          },
+          "null_count": {
+            "title": "Null Count",
+            "type": "integer"
+          },
+          "null_ratio": {
+            "title": "Null Ratio",
+            "type": "number"
+          },
+          "numeric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NumericSummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outliers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutliersOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "title": "Position",
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "integer",
+              "float",
+              "boolean",
+              "string",
+              "date",
+              "datetime",
+              "time"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "position",
+          "non_null_count",
+          "null_count",
+          "null_ratio",
+          "nan_count",
+          "infinite_count",
+          "blank_count",
+          "constant",
+          "minimum",
+          "maximum",
+          "numeric",
+          "outliers",
+          "mixed_type"
+        ],
+        "title": "ColumnProfileOut",
+        "type": "object"
+      },
       "DashboardCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1089,6 +1226,57 @@
         "title": "DropNullParams",
         "type": "object"
       },
+      "DuplicateGroupOut": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "first_row": {
+            "title": "First Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_row",
+          "count"
+        ],
+        "title": "DuplicateGroupOut",
+        "type": "object"
+      },
+      "DuplicatesOut": {
+        "additionalProperties": false,
+        "properties": {
+          "duplicate_groups": {
+            "title": "Duplicate Groups",
+            "type": "integer"
+          },
+          "duplicate_rows": {
+            "title": "Duplicate Rows",
+            "type": "integer"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateGroupOut"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "duplicate_rows",
+          "duplicate_groups",
+          "ratio",
+          "examples"
+        ],
+        "title": "DuplicatesOut",
+        "type": "object"
+      },
       "Edge": {
         "additionalProperties": false,
         "properties": {
@@ -1403,6 +1591,68 @@
           }
         },
         "title": "FilterParams",
+        "type": "object"
+      },
+      "FindingOut": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "DUPLICATE_ROWS",
+              "ALL_MISSING",
+              "MISSING_VALUES",
+              "MIXED_TYPES",
+              "NON_FINITE",
+              "BLANK_TEXT",
+              "CONSTANT_COLUMN",
+              "OUTLIERS"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "level": {
+            "enum": [
+              "warning",
+              "info"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "level",
+          "column",
+          "message",
+          "count"
+        ],
+        "title": "FindingOut",
         "type": "object"
       },
       "GraphIssueOut": {
@@ -1914,6 +2164,10 @@
             "title": "Preview Max Rows",
             "type": "integer"
           },
+          "quality_timeout_seconds": {
+            "title": "Quality Timeout Seconds",
+            "type": "number"
+          },
           "sql_default_rows": {
             "title": "Sql Default Rows",
             "type": "integer"
@@ -1951,7 +2205,8 @@
           "sql_max_rows",
           "sql_timeout_seconds",
           "sql_memory_limit_mb",
-          "sql_max_concurrent"
+          "sql_max_concurrent",
+          "quality_timeout_seconds"
         ],
         "title": "LimitsOut",
         "type": "object"
@@ -1998,6 +2253,207 @@
           "y"
         ],
         "title": "LineConfig",
+        "type": "object"
+      },
+      "MixedTypeOut": {
+        "additionalProperties": false,
+        "description": "A text column whose values mostly follow one type.",
+        "properties": {
+          "dominant_type": {
+            "enum": [
+              "integer",
+              "float",
+              "boolean",
+              "date",
+              "datetime"
+            ],
+            "title": "Dominant Type",
+            "type": "string"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ValueCountOut"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "matching": {
+            "title": "Matching",
+            "type": "integer"
+          },
+          "non_matching": {
+            "title": "Non Matching",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dominant_type",
+          "matching",
+          "non_matching",
+          "examples"
+        ],
+        "title": "MixedTypeOut",
+        "type": "object"
+      },
+      "NumericSummaryOut": {
+        "additionalProperties": false,
+        "description": "Statistics of the finite values (NaN and infinity left out).",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "iqr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iqr"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median"
+          },
+          "q1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q1"
+          },
+          "q3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q3"
+          },
+          "std": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Std"
+          }
+        },
+        "required": [
+          "count",
+          "mean",
+          "std",
+          "q1",
+          "median",
+          "q3",
+          "iqr"
+        ],
+        "title": "NumericSummaryOut",
+        "type": "object"
+      },
+      "OutliersOut": {
+        "additionalProperties": false,
+        "properties": {
+          "above": {
+            "title": "Above",
+            "type": "integer"
+          },
+          "below": {
+            "title": "Below",
+            "type": "integer"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "evaluated": {
+            "title": "Evaluated",
+            "type": "boolean"
+          },
+          "lower_bound": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower Bound"
+          },
+          "method": {
+            "enum": [
+              "iqr",
+              "zscore"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "skipped_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped Reason"
+          },
+          "upper_bound": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper Bound"
+          }
+        },
+        "required": [
+          "method",
+          "evaluated",
+          "skipped_reason",
+          "lower_bound",
+          "upper_bound",
+          "below",
+          "above",
+          "count"
+        ],
+        "title": "OutliersOut",
         "type": "object"
       },
       "OutputNode": {
@@ -2487,6 +2943,242 @@
           "total_rows"
         ],
         "title": "PreviewOut",
+        "type": "object"
+      },
+      "QualityReportListOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QualityReportSummaryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "QualityReportListOut",
+        "type": "object"
+      },
+      "QualityReportOut": {
+        "additionalProperties": false,
+        "description": "A full report. Messages are Korean sentences built from the numbers.",
+        "properties": {
+          "algorithm_version": {
+            "title": "Algorithm Version",
+            "type": "integer"
+          },
+          "column_count": {
+            "title": "Column Count",
+            "type": "integer"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnProfileOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version_id": {
+            "title": "Dataset Version Id",
+            "type": "string"
+          },
+          "duplicates": {
+            "$ref": "#/components/schemas/DuplicatesOut"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "info_count": {
+            "title": "Info Count",
+            "type": "integer"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/QualityRules"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "dataset_id",
+          "dataset_version_id",
+          "version_number",
+          "rules",
+          "algorithm_version",
+          "warning_count",
+          "info_count",
+          "duration_ms",
+          "created_at",
+          "row_count",
+          "column_count",
+          "duplicates",
+          "columns",
+          "findings"
+        ],
+        "title": "QualityReportOut",
+        "type": "object"
+      },
+      "QualityReportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_version_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Dataset Version Id",
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/QualityRules"
+          }
+        },
+        "required": [
+          "dataset_version_id"
+        ],
+        "title": "QualityReportRequest",
+        "type": "object"
+      },
+      "QualityReportSummaryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm_version": {
+            "title": "Algorithm Version",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version_id": {
+            "title": "Dataset Version Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "info_count": {
+            "title": "Info Count",
+            "type": "integer"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/QualityRules"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          },
+          "warning_count": {
+            "title": "Warning Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "dataset_id",
+          "dataset_version_id",
+          "version_number",
+          "rules",
+          "algorithm_version",
+          "warning_count",
+          "info_count",
+          "duration_ms",
+          "created_at"
+        ],
+        "title": "QualityReportSummaryOut",
+        "type": "object"
+      },
+      "QualityRules": {
+        "additionalProperties": false,
+        "description": "The thresholds of one report. Closed: unknown fields are refused.",
+        "properties": {
+          "iqr_multiplier": {
+            "default": 1.5,
+            "description": "k in Q1 - k*IQR",
+            "maximum": 10.0,
+            "minimum": 0.5,
+            "title": "Iqr Multiplier",
+            "type": "number"
+          },
+          "missing_warning_ratio": {
+            "default": 0.2,
+            "description": "Empty values from this share of the rows on are a warning",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Missing Warning Ratio",
+            "type": "number"
+          },
+          "mixed_type_min_ratio": {
+            "default": 0.9,
+            "description": "Share of a text column's values that must follow one type",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.5,
+            "title": "Mixed Type Min Ratio",
+            "type": "number"
+          },
+          "outlier_method": {
+            "default": "iqr",
+            "description": "iqr: quartile fences; zscore: distance from the mean",
+            "enum": [
+              "iqr",
+              "zscore"
+            ],
+            "title": "Outlier Method",
+            "type": "string"
+          },
+          "zscore_threshold": {
+            "default": 3.0,
+            "description": "z in |x - mean| > z*sd",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Zscore Threshold",
+            "type": "number"
+          }
+        },
+        "title": "QualityRules",
         "type": "object"
       },
       "Rename": {
@@ -3552,6 +4244,25 @@
           "execution_order"
         ],
         "title": "ValidationOut",
+        "type": "object"
+      },
+      "ValueCountOut": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "ValueCountOut",
         "type": "object"
       },
       "WidgetIn": {
@@ -5995,6 +6706,227 @@
         "summary": "Validate",
         "tags": [
           "pipelines"
+        ]
+      }
+    },
+    "/api/v1/quality-reports": {
+      "get": {
+        "description": "Stored reports of one published dataset version, newest first.",
+        "operationId": "list_for_version_api_v1_quality_reports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dataset_version_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dataset Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityReportListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List For Version",
+        "tags": [
+          "quality"
+        ]
+      },
+      "post": {
+        "description": "The report of a version under the given rules.\n\nA version never changes, so a report that was stored for the same rules\nis returned as it is; otherwise every row is measured now, within the\nquality time limit, and the result is stored.",
+        "operationId": "run_api_v1_quality_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QualityReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Run",
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality-reports/{report_id}": {
+      "get": {
+        "operationId": "get_one_api_v1_quality_reports__report_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get One",
+        "tags": [
+          "quality"
         ]
       }
     },
