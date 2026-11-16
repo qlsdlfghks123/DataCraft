@@ -1,84 +1,63 @@
-# Claude Code 이어서 작업하기 프롬프트 (T19부터)
+# Claude Code 이어서 작업하기 프롬프트 (T23부터)
 
 새 Claude Code 세션에 아래 `---` 사이의 내용을 그대로 붙여넣으세요. 현재 폴더는 DataCraft Studio 프로젝트 루트여야 합니다.
 
 ---
 
-당신은 이 저장소의 수석 소프트웨어 아키텍트이자 단독 구현 엔지니어입니다. DataCraft Studio 프로젝트를 **T19부터 이어서** 구현하세요. T00~T18은 이미 완료되어 커밋되어 있습니다.
+당신은 이 저장소의 수석 소프트웨어 아키텍트이자 단독 구현 엔지니어입니다. DataCraft Studio 프로젝트의 **마지막 작업 T23(릴리스·문서·사용성)**을 진행하세요. T00~T22는 이미 완료되어 커밋되어 있습니다.
 
 ## 먼저 할 일
 
-1. `AGENTS.md`, `PRD.md`, `ARCHITECTURE.md`, `TASKS.md`, `GIT_COMMIT_PLAN.md`, `README.md`, `apps/api/README.md`, `apps/web/README.md`, `docs/decisions/ADR-011-charts.md`, `docs/decisions/ADR-012-dashboards-and-references.md`, 그리고 이 파일의 "현재 상태"와 "주의사항"을 읽으세요. (SQL 쪽을 건드릴 때는 ADR-009, ADR-010도 읽으세요.)
-2. `git status --short`와 `git log --oneline`으로 저장소가 깨끗한지, T18 커밋(`0f211a5`) 뒤에 이 문서 커밋만 있는지, 태그 `v0.8.0-analytics`가 T18 커밋에 있는지 확인하세요.
-3. 아래 "검사 명령"을 한 번 실행해 모든 검사가 통과하는 기준선을 확인한 뒤 T19를 시작하세요.
+1. `AGENTS.md`, `PRD.md`, `ARCHITECTURE.md`, `TASKS.md`, `GIT_COMMIT_PLAN.md`, `README.md`, `apps/api/README.md`, `apps/web/README.md`, `docs/decisions/ADR-013`~`ADR-015`, `docs/benchmarks/README.md`, 그리고 이 파일의 "현재 상태"와 "주의사항"을 읽으세요.
+2. `git status --short`와 `git log --oneline`으로 저장소가 깨끗한지, T22 커밋(`de552c5`) 뒤에 이 문서 커밋만 있는지 확인하세요. `backups/`는 Git 제외 폴더이며 그 안의 `backups/handoff-t23/`에 T23 초안이 있습니다(아래 참고).
+3. 아래 "검사 명령"을 한 번 실행해 모든 검사가 통과하는 기준선을 확인한 뒤 T23을 시작하세요.
 
 ## 작업 규칙 (이전 세션과 동일)
 
-- `TASKS.md`의 순서(T19 → T23)를 지키고, 각 T항목의 테스트가 실제로 통과한 뒤 `GIT_COMMIT_PLAN.md`의 제목으로 **개별 커밋**을 남기세요. 같은 커밋에서 `TASKS.md` 체크박스를 `[x]`로 바꿉니다.
-- 다음 단계로 넘어갈 때 반복 승인을 요청하지 말고 자율적으로 진행하세요. 단, 데이터 삭제·위험한 시스템 작업·권한이 필요한 작업은 반드시 먼저 확인받으세요.
+- T23의 테스트가 실제로 통과한 뒤 `GIT_COMMIT_PLAN.md`의 제목 `docs: finalize Windows release and operations guide`로 커밋하고, 같은 커밋에서 `TASKS.md`의 T23 체크박스를 `[x]`로 바꿉니다. 코드 변경이 크면 문서 변경과 나눠 `feat(web): ...`/`fix: ...` 커밋을 먼저 남겨도 됩니다(GIT_COMMIT_PLAN 1절).
+- 반복 승인을 요청하지 말고 자율적으로 진행하세요. 단, 데이터 삭제·위험한 시스템 작업·권한이 필요한 작업은 반드시 먼저 확인받으세요.
 - 실행하지 않은 검사를 통과했다고 쓰지 마세요. 실행 못 한 검사는 NOT RUN과 이유를 남기세요.
 - 완성된 앱은 외부 LLM API·클라우드·텔레메트리·외부 요청을 사용하지 않습니다.
 - UI 문구는 한국어, 코드 식별자와 커밋 메시지는 영어입니다. 사용자에게 하는 보고도 한국어로 하세요.
 - 커밋 메시지 끝에 `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`을 붙입니다.
 - 진행 보고 형식: `Task / 구현사항 / 테스트 결과 / Git commit hash / 다음 Task`.
-- 설계를 문서 초안과 다르게 정하면 `docs/decisions/ADR-0xx-*.md`에 근거를 남기고 `ARCHITECTURE.md`의 ADR 목록에 한 줄을 추가하세요(다음 번호는 **ADR-013**).
-- 마일스톤 태그(로컬, push 금지): M5 `v1.0.0`(T19~T23 후).
-- 사용자는 단계별로 새 세션을 엽니다. 맡은 범위를 끝내면 이 파일을 다음 Task 기준으로 갱신해 별도 `docs:` 커밋으로 남기세요.
+- 설계를 문서와 다르게 정하면 `docs/decisions/ADR-0xx-*.md`에 근거를 남기고 `ARCHITECTURE.md`의 ADR 목록에 한 줄을 추가하세요(다음 번호는 **ADR-016**).
+- **T23을 마치고 모든 게이트를 통과하면 로컬 태그 `v1.0.0`을 T23 커밋에 만드세요(push 금지).** 그 뒤 이 파일을 "완료 상태" 기준으로 갱신해 별도 `docs:` 커밋으로 남기세요.
 
 ## 현재 상태
 
 | Task | 내용 | 커밋 |
 |---|---|---|
-| T00 | 저장소·문서·Git 기준 | `9768c40` |
-| T01 | Next.js 셸 | `9a8a66e` |
-| T02 | FastAPI 골격 | `c987461` |
-| T03 | Docker Compose·요청 가드 | `0f676f2` |
-| T04 | SQLite 카탈로그·마이그레이션 0001 | `e881510` |
-| T05 | 안전한 업로드 | `f54a568` |
-| T06 | 다중 포맷 파싱 | `746d235` |
-| T07 | DuckDB AnalyticsStore·불변 버전 | `0fa15d6` |
-| T08 | 데이터셋 화면·OpenAPI 계약 | `7963b21` |
-| T09 | 복구·중복 정책·작업 상태 | `5296b0b` |
-| T10 | Polars 노드 엔진 | `db5b828` |
-| T11 | 파이프라인 실행·마이그레이션 0002 | `0f8e71e` |
-| T12 | React Flow 편집기·Playwright E2E | `03dd514` |
-| T13 | DAG 검증(순환 경로, 실행 순서)·속성 기반 테스트 | `708d59a` |
-| T14 | rename/sort/drop_null/join, 백그라운드 실행기, 취소·재시도 | `5543ff7` |
-| T15 | SQL 보안 게이트(가드·읽기 전용 실행·한도) | `8058d60` |
-| T16 | SQL Studio API·화면(검사·실행·취소·한도 표시) | `9808839` |
-| T17 | 차트 빌더(막대·선·산점도·히스토그램)·마이그레이션 0003 | `def5339` |
-| T18 | 대시보드 편집기·참조 무결성(차트 삭제 거부, 데이터셋·파이프라인 보관)·마이그레이션 0004 | `0f211a5` |
+| T00~T11 | 저장소·셸·API·Compose·카탈로그·업로드·파싱·DuckDB·데이터셋 화면·복구·Polars 노드·실행 (MVP) | `9768c40` … `0f8e71e` |
+| T12~T14 | React Flow 편집기, DAG 검증, 확장 노드·백그라운드 실행기 | `03dd514`, `708d59a`, `5543ff7` |
+| T15~T18 | SQL 보안 게이트·SQL Studio·차트·대시보드 | `8058d60`, `9808839`, `def5339`, `0f211a5` |
+| T19 | 데이터 품질 리포트·마이그레이션 0005·ADR-013 | `a845962` |
+| T20 | CSV/Parquet 내보내기·마이그레이션 0006·ADR-014 | `1d3a046` |
+| T21 | 출처·버전 비교·보관 되돌리기·백업/복원 스크립트·ADR-015 | `7b12d7a` |
+| T22 | PRD 데모 E2E·오프라인/재시작 릴리스 점검·보안 스윕·100k×20 벤치마크 | `de552c5` |
 
-태그: `v0.1.0-foundation`, `v0.2.0-datasets`, `v0.3.0-mvp`, `v0.5.0-pipelines`, `v0.8.0-analytics`. 마이그레이션은 `0004`까지 있습니다. ADR은 012까지 있습니다.
+태그: `v0.1.0-foundation`, `v0.2.0-datasets`, `v0.3.0-mvp`, `v0.5.0-pipelines`, `v0.8.0-analytics`. 마이그레이션은 `0006`까지, ADR은 015까지 있습니다.
 
-### 이번 구간(T16~T18)에서 생긴 것 — 재사용하세요
+### T19~T22에서 생긴 것
 
-- **제한된 읽기 전용 실행:** `AnalyticsStore._run_bounded(sql, parameters=, max_rows=, timeout_seconds=)` — 읽기 전용 트랜잭션, 행 상한, 시간 제한(감시 스레드가 반복 인터럽트), 항상 롤백. SQL Studio(`run_approved_select`)와 차트(`aggregate_groups`/`sample_points`/`histogram`)가 함께 씁니다. 스토어가 만드는 문장은 `require_table_name` + `self._column(table, name)`(테이블에 실제로 있는 열인지 확인 후 따옴표) + 키로 고른 고정 조각 + 매개변수만으로 조립합니다. T19의 품질 통계도 이 방식으로 스토어 메서드를 추가하세요.
-- **시간·메모리 초과 변환:** `QueryInterrupted(timed_out=True)` → `RESOURCE_LIMIT` 408, `duckdb.OutOfMemoryException` → 413 (`app/services/charts.py`의 `compute_chart` 참고).
-- **차트:** `app/domain/charts.py`(닫힌 설정 + `check_config`), `app/services/charts.py`, `GET/POST /charts`, `GET/PUT/DELETE /charts/{id}`, `POST /charts/preview`, `GET /charts/{id}/data`. 차트는 **데이터셋 버전에 고정**됩니다.
-- **대시보드:** `app/services/dashboards.py`, `dashboard` + `dashboard_widget`(12칸 격자). `GET/POST /dashboards`, `GET/PUT/DELETE /dashboards/{id}`.
-- **보관:** `POST /datasets/{id}/archive`(`services/datasets.py`의 `dataset_references`가 차트·현재 리비전의 파이프라인·실행 중인 실행을 찾아 409), `POST /pipelines/{id}/archive`. 보관은 `archived_at`만 채우고 아무것도 지우지 않습니다. 되돌리기 API는 없습니다.
-- **웹:** `components/charts/chart-view.tsx`(차트 + 안내 + "표로 보기"), `chart-canvas.tsx`(ECharts SVG), `lib/charts/option.ts`(데이터 → 옵션·표·안내), `lib/dashboard/layout.ts`(격자 배치 순수 함수), `components/ui/textarea.tsx`, `PreviewTable`(열 이름 중복 허용). 삭제·보관은 항상 두 번 확인하는 인라인 버튼 패턴(`charts-screen.tsx`, `dashboards-screen.tsx`, `archive-dataset.tsx`)을 따릅니다.
-- **E2E:** `tests/e2e/support.ts`의 `importCsv`, `suffix`. API로 준비물을 만들 때는 `dashboards.spec.ts`의 `saveChart`처럼 `page.request`에 `X-Requested-With: datacraft-web`과 `Origin` 헤더를 붙이세요.
-- `UUID_PATTERN`은 `app/schemas/common.py`에 있습니다.
+- **품질 진단(T19, ADR-013):** `app/domain/quality.py`(닫힌 규칙 `QualityRules`, 판정·문장), `app/services/quality.py`(측정·저장, 열 배치, 한 번에 하나, 시간 예산 `DATACRAFT_QUALITY_TIMEOUT_SECONDS`), `quality_report` 테이블. `POST/GET /quality-reports`, `GET /quality-reports/{id}`. 화면: 데이터셋 상세의 "품질 진단"(`components/datasets/quality-report.tsx`, `lib/quality/model.ts`). 텍스트 형식 패턴은 파서와 공유(`app/domain/text_types.py`).
+- **내보내기(T20, ADR-014):** `AnalyticsStore.read_batches`(읽기 전용 Arrow 배치), `app/services/exports.py`, `app/domain/exports.py`(CSV 수식 방어 `'` 접두, 파일 이름 정리), `export_file` 테이블, `exports/.staging` → `exports/<uuid>.<ext>`. `POST /datasets/{id}/versions/{vid}/export`, `GET /exports?dataset_version_id=`, `GET /exports/{id}`. 화면: "내보내기" 카드(`components/datasets/export-panel.tsx`). SQL 결과 내보내기는 넣지 않음.
+- **이력(T21, ADR-015):** `app/services/history.py` — 출처 `GET /datasets/{id}/versions/{vid}/provenance`, 비교 `GET /datasets/{id}/compare?base=&target=`(`AnalyticsStore.rows_only_in_each`, EXCEPT ALL 다중집합), 보관 목록·되돌리기 `GET /archive`, `POST /datasets|pipelines/{id}/unarchive`. 화면: "출처"·"버전 비교" 카드(`components/datasets/version-history.tsx`), 설정의 "보관한 항목"·"백업과 복원"(`components/archive-list.tsx`). 물리 삭제는 없음(의도).
+- **스크립트(모두 ASCII·영어 메시지, PowerShell 5.1 호환):** `scripts/backup.ps1`(API 멈추고 볼륨 전체 tar.gz + `.sha256`, 앱 이미지·네트워크 없음), `scripts/restore.ps1`(체크섬·경로 검사, 빈 볼륨에만, `-Replace`는 사전 백업 후, 새 볼륨에는 Compose 레이블), `scripts/backup-restore-check.ps1`, `scripts/release-check.ps1`(오프라인 오버레이 `tests/e2e/offline.compose.yaml` → 외부 차단 확인 → `smoke-test.ps1` → 모든 Playwright → `docker compose restart` → `demo-after-restart.spec.ts`), `scripts/smoke-test.ps1 -WebPort -Project`(이제 테스트 스택에도 실행 가능), `scripts/e2e.ps1`(시작 전에 테스트 볼륨을 지움).
+- **T22 검사:** `tests/fixtures/sales.csv`·`products.csv`(합성 데모 데이터, 기대값은 `tests/fixtures/README.md`), `tests/e2e/specs/demo.spec.ts`(PRD 9절 1~6단계, 앱 밖 요청 0건 확인), `demo-after-restart.spec.ts`(`DEMO_AFTER_RESTART=1`일 때만), `apps/api/tests/test_security_sweep.py`(OpenAPI 문서로 모든 경로를 돌며 가드·경로 모양 ID·오류 본문 확인), `tests/perf/benchmark.py` → `docs/benchmarks/`.
 
-### T19에서 할 일 (데이터 품질 리포트)
+### T23에서 할 일 (릴리스·문서·사용성)
 
-`TASKS.md`: "결측/중복/스키마/IQR 이상치 진단, 임계값·판정 원칙 명시. 수용 기준: 기준 데이터셋에 대해 정확한 수치·설명 표시. 테스트: 수학적 기준값 fixture, 통계 규칙 단위 테스트." 커밋 제목은 `feat(quality): add deterministic data profiling`.
+`TASKS.md`: "README 최종 검증, Windows 설치/업데이트/백업/문제 해결 지침, 오류·접근성 마무리, 버전 태그. 수용 기준: 새 PC/깨끗한 볼륨에서 문서만 보고 설치 가능, 필수 기능과 제외 범위 명료. 테스트: clean-install acceptance, Git diff/check, manual smoke checklist."
 
-- PRD 6절 "데이터 품질": 열별 null 비율, 중복 행 수, 숫자 범위, 유효하지 않은 타입, IQR 기반 이상치. 사용한 정의·임계값·표본 정책을 **화면에 명시**하고, 통계적 이상치를 오류로 단정하지 않습니다. PRD 3절은 "이상치(IQR/Z-score 선택)"라고 적습니다. AGENTS.md: 규칙·통계를 AI 기능처럼 설명하지 마세요.
-- ARCHITECTURE.md의 `quality_report`(`dataset_version_id`, `rules_json`, `results_json`)와 `POST /quality-reports`가 초안입니다. 버전은 불변이므로 같은 버전·같은 규칙의 결과는 항상 같습니다. 저장할지(마이그레이션 0005) 매번 계산할지 정하고 ADR-013에 남기세요.
-- 이미 있는 것: 가져올 때 계산한 열별 `null_count`(`schema_json.columns`), 파싱 경고(`schema_json.warnings`), 데이터셋 상세 화면의 스키마 표(`schema-table.tsx`). 화면 목록(PRD 8절)에서 품질 요약은 `/datasets/[id]`에 있습니다.
-- 사분위수 정의를 먼저 고정하세요. DuckDB의 `quantile_cont`(선형 보간)와 `quantile_disc`는 값이 다릅니다. 작은 스크립트로 실제 동작을 확인하고, 손으로 계산한 기준값 fixture와 대조하세요. NaN·무한대·null은 차트와 같은 규칙(`isfinite`)으로 제외하고 제외한 수를 알려 주세요.
-- 중복 행 수는 "전체 열이 같은 행" 기준입니다. 파이프라인의 `drop_duplicates`(첫 행 유지)와 정의를 맞추고, null끼리 같은 값으로 보는지 명시하세요(DuckDB `GROUP BY`는 null을 한 그룹으로 묶습니다).
-- 큰 테이블(최대 500만 행 × 1,000열)에서도 시간 제한 안에 끝나거나 명확히 중단되어야 합니다. 열 수가 많을 때 문장 하나에 모든 열을 넣을지 나눌지 정하세요.
-
-### T20~T23 참고
-
-- T20(내보내기): `GET /exports/{id}`, `POST /datasets/{id}/versions/{version_id}/export`. CSV 수식 주입(`=`, `+`, `-`, `@`, 탭, CR로 시작하는 셀) 방어 정책을 정하고 문서화하세요. 파일명·경로는 서버가 만듭니다(`<storage>/exports/<uuid>.<csv|parquet>`). DuckDB는 외부 접근이 꺼져 있어 `COPY ... TO`를 쓸 수 없으므로 Polars로 씁니다. SQL Studio 결과 내보내기를 넣을지도 이때 정하세요.
-- T21(이력·버전 비교·백업): 보관한 데이터셋·파이프라인의 되돌리기와 물리 삭제를 여기서 함께 다루는 것이 자연스럽습니다(ADR-012 "결과와 한계"). `scripts/backup.ps1`, `scripts/restore.ps1`은 아직 없습니다. 복원 테스트는 반드시 깨끗한 테스트 볼륨에서 하세요.
-- T22(전 구간 E2E·보안·성능): PRD 9절 데모 시나리오 전체. 월별 매출은 차트의 "기간 단위: 월별"로 낼 수 있습니다(파이프라인에는 날짜 자르기 노드가 없음). 100,000행 × 20열 벤치마크는 `docs/benchmarks/`에 실측값으로 남깁니다.
-- T23(릴리스): README의 "현재 상태" 문단과 8절 "흔한 문제"는 아직 명세 단계 문구입니다. 실제 명령으로 갱신하세요.
+1. **README 전면 갱신.** 지금 README의 "현재 상태" 문단(명세 단계 문구), 2절(개발 문서 목록), 4절(개발 환경 준비: ".md 파일을 복사" 같은 명세 단계 안내), 7절(수용 테스트 "구현 완료 후"), 8절(흔한 문제 "구현 후 명령 구체화 필요")이 남아 있습니다. 이전 세션이 만든 초안이 `backups/handoff-t23/README.md`에 있습니다(Git 밖 파일). **그대로 믿지 말고** 명령·경로·화면 문구를 실제 코드와 대조한 뒤 쓰세요. 설치·실행·종료·업데이트(백업 → `git pull` → `docker compose up --build -d`, 자동 마이그레이션과 `storage/backups/` 사본)·데이터 위치·백업/복원·보안 원칙·검사 명령·흔한 문제(Docker 꺼짐, 소켓 파일 오류와 폴더 이름 바꾸기, 3000번 포트 사용 중 → `.env`의 `WEB_PORT`, 업로드 거부와 "그래도 불러오기", SQL 거부 사유, 품질/내보내기 시간 한도 `.env` 값, `API_MEMORY_LIMIT`, 보관 되돌리기)·포함하지 않는 것·문서 목록을 담으세요.
+2. **릴리스 점검표.** 초안 `backups/handoff-t23/release-checklist.md`를 검토해 `docs/release-checklist.md`로 넣고(README 문서 목록에 연결), 자동 검사로 확인되는 항목과 사람이 볼 항목(키보드 초점, "표로 보기", 오류 문구, 설정 화면 한도)을 구분하세요. 사람이 볼 항목은 실제로 브라우저(내장 브라우저나 Playwright)로 확인하고 결과를 적으세요.
+3. **사용성 마무리(코드).**
+   - 홈 화면의 "최근 실행" 카드가 아직 자리표시입니다(`apps/web/app/page.tsx`의 `UPCOMING_SECTIONS`). 실행 기록이 있어도 "아직 실행한 파이프라인이 없습니다"라고 잘못 말합니다. 초안: `backups/handoff-t23/apply_recent_runs.py`(API `GET /pipeline-runs?limit=` — 보관하지 않은 파이프라인의 최근 실행과 이름, `RecentRunOut`/`RecentRunListOut`, 테스트 1개를 `tests/test_pipeline_runs.py` 끝에 추가), `recent-runs.tsx`·`recent-runs.test.tsx`(웹 카드와 테스트, `lib/api/pipelines.ts`에 `listRecentRuns(limit, signal)` 추가 필요). 저장소 루트에서 `uv run --project apps/api python backups/handoff-t23/apply_recent_runs.py`처럼 실행하기 전에 내용을 읽고 현재 코드와 맞는지 확인하세요. API를 바꾸면 계약을 다시 만드세요.
+   - `components/datasets/version-history.tsx`가 실행 상태 이름표를 따로 정의합니다(`RUN_STATUS_LABELS`). `lib/pipeline/runs.ts`의 것을 쓰도록 정리하세요.
+   - 접근성 점검: 새 화면들(품질 진단, 내보내기, 출처, 버전 비교, 보관한 항목)의 표 캡션·라벨·초점 표시·`role="status"`/`alert`를 확인하세요.
+4. **깨끗한 설치 검증(clean-install acceptance).** README에 쓴 명령만으로 빈 볼륨에서 설치·확인되는지 보이세요. 사용자 스택(3000번, 볼륨 `datacraft-studio_datacraft_storage`)을 건드리지 않으려면 테스트 프로젝트로 하세요: `scripts/release-check.ps1`(빈 볼륨에서 시작) + `scripts/backup-restore-check.ps1`. 3000번 스택을 최신 이미지로 다시 빌드하려면(`docker compose up --build -d`, 카탈로그가 0006까지 자동 마이그레이션되고 그 전에 사본이 생김) **먼저 사용자에게 물어보고**, 하기 전에 `scripts/backup.ps1`로 백업하세요.
+5. 모든 검사 통과 후 `TASKS.md` T23 `[x]`, 커밋, `v1.0.0` 태그(로컬), 이 파일 갱신 커밋.
 
 ## 검사 명령
 
@@ -98,14 +77,18 @@ npm run typecheck
 npm test
 npm run build
 
-# 저장소 루트
+# E2E 스펙 타입 검사 (tests/e2e)
+npx --no-install tsc --noEmit
+
+# 저장소 루트 (Docker 필요한 것은 모두 일회용 프로젝트 datacraft-e2e, 포트 3100)
 powershell -ExecutionPolicy Bypass -File scripts/check-api-contract.ps1
 powershell -ExecutionPolicy Bypass -File scripts/check-docs.ps1
-powershell -ExecutionPolicy Bypass -File scripts/e2e.ps1          # Docker 필요
-powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1   # 3000번 스택이 떠 있을 때
+powershell -ExecutionPolicy Bypass -File scripts/e2e.ps1
+powershell -ExecutionPolicy Bypass -File scripts/backup-restore-check.ps1
+powershell -ExecutionPolicy Bypass -File scripts/release-check.ps1
 ```
 
-T18 시점 기준선: API pytest 1,592건 수집·전부 통과(1건 skip — Windows 심볼릭 링크 권한), 웹 Vitest 267건(19개 파일), Playwright 12건 통과. API 전체 테스트는 5~12분 걸립니다(속성 기반 테스트, 실제 프로세스 강제 종료 테스트 포함. Docker 빌드와 동시에 돌리면 더 느립니다). `scripts/smoke-test.ps1`은 이번 세션에서도 실행하지 않았습니다(3000번 스택을 최신 이미지로 다시 빌드하지 않았음).
+T22 시점 기준선: API pytest 1,775건 수집 — 1,774건 통과, 1건 skip(Windows 심볼릭 링크 권한), ruff·mypy 통과. 웹 Vitest 300건(24개 파일), lint·typecheck·build 통과. Playwright 스펙 21개(전체 실행 시 20개 통과, `demo-after-restart`는 재시작 단계에서 따로 통과). `backup-restore-check.ps1` 13항목, `release-check.ps1` 31항목(오프라인·스모크·전체 Playwright·재시작 후 보존) 모두 통과. 계약·문서 검사 통과. 벤치마크는 `docs/benchmarks/README.md`. `scripts/smoke-test.ps1`은 테스트 스택(3100)에서만 실행했습니다. 주의: 이 세션이 끝날 때 Docker Desktop이 다시 꺼져 있었습니다.
 
 API를 바꾸면 반드시 계약을 다시 만드세요:
 
@@ -120,61 +103,51 @@ npm run gen:api
 
 **환경**
 
-- Python 3.14(uv 관리, 인터프리터 다운로드 금지), Node 24, Docker 29.9.3.
-- Docker Desktop은 꺼져 있는 경우가 많고, 세션 사이에 다시 꺼지기도 합니다. `docker info`가 실패하면 `C:\Program Files\Docker\Docker\Docker Desktop.exe`를 실행하고 엔진이 뜰 때까지 기다리세요(1~2분).
+- Python 3.14(uv 관리, 인터프리터 다운로드 금지), Node 24, Docker 29.9.3. 개발 PC: Intel Core 7 150U, 15.7 GB.
+- Docker Desktop은 꺼져 있는 경우가 많고, 세션 사이(사용량 한도로 멈춘 동안 포함)에 다시 꺼지기도 합니다. `docker info`가 실패하면(`failed to connect to the docker API at npipe:...dockerDesktopLinuxEngine`) `C:\Program Files\Docker\Docker\Docker Desktop.exe`를 실행하고 엔진이 뜰 때까지 기다리세요(1~2분).
 - 과거에 Docker Desktop이 남은 소켓 파일 때문에 시작되지 않은 적이 있습니다. 같은 오류가 다시 나오면 사용자에게 알리고 승인받은 뒤 `%LOCALAPPDATA%\Docker\run`과 `%LOCALAPPDATA%\docker-secrets-engine` 폴더 이름을 바꾸세요. "Reset to factory defaults"는 금지입니다.
-- **사용자 데이터 볼륨 `datacraft-studio_datacraft_storage`는 절대 삭제하지 마세요.** Docker 검증은 항상 별도 프로젝트 `datacraft-e2e`(포트 3100, 전용 볼륨)로 하고, `down -v`는 그 프로젝트에만 사용하세요. `scripts/e2e.ps1`이 이 방식을 따릅니다. 화면을 직접 보려면 `scripts/e2e.ps1 -Keep`으로 스택을 남긴 뒤 `http://127.0.0.1:3100`을 열고, 끝나면 `docker compose -p datacraft-e2e down -v`로 정리하세요. 남긴 스택을 최신 코드로 다시 빌드하려면 `$env:WEB_PORT='3100'; docker compose -p datacraft-e2e up --build -d`.
-- 3000번 포트의 기본 스택은 오래된 이미지입니다(T15 이전 빌드). 최신 코드로 보려면 `docker compose up --build -d`가 필요하며, 이때 카탈로그가 자동 마이그레이션되고(0004까지) 그 전에 백업이 만들어집니다.
+- **사용자 데이터 볼륨 `datacraft-studio_datacraft_storage`는 절대 삭제하지 마세요.** Docker 검증은 항상 별도 프로젝트 `datacraft-e2e`(포트 3100, 전용 볼륨)로 하세요. 테스트 볼륨 `datacraft-e2e_datacraft_storage`는 지워도 됩니다(스크립트들이 시작·끝에 지움).
+- 3000번 포트의 기본 스택은 오래된 이미지입니다(T15 이전 빌드). 위 4번 참고.
+- **테스트 볼륨 레이블:** `docker volume create`로 만든 볼륨에는 Compose 레이블이 없어 `down -v`가 지우지 않습니다. 그래서 한때 테스트 볼륨이 남아 다음 검사(데모의 `sales`가 `sales (2)`가 됨, 벤치마크 수치)에 섞였습니다. 지금은 `restore.ps1`이 레이블을 붙이고 검사 스크립트가 이름으로 지웁니다. 검사 전후 `docker volume ls`로 확인하는 습관을 들이세요.
 
 **작업 도구**
 
-- Bash 도구에서 heredoc으로 여러 줄 스크립트나 파일 내용을 넘기면, 본문에 따옴표·역슬래시가 섞여 있을 때 셸이 깨집니다(`unexpected EOF`). 여러 줄 수정 스크립트와 테스트 파일은 **Write 도구로 파일로 써서** 실행하세요. `sed -i`의 치환 문자열에서도 역슬래시가 사라집니다.
-- **백그라운드로 API 전체 테스트를 돌리는 동안에는 `apps/api`의 코드, `alembic/versions/`, `tests/`를 고치지 마세요.** 강제 종료 테스트가 새 프로세스로 앱을 다시 불러오고, 마이그레이션 테스트가 그 시점의 최신 리비전을 씁니다. 아직 어디서도 import하지 않는 새 파일을 미리 써 두는 것은 괜찮습니다.
-- PowerShell의 `Select-Object -Last N`은 명령이 끝날 때까지 출력을 내보내지 않습니다. 진행 중인지 보려면 `docker ps`나 프로세스 목록을 확인하세요.
-- `pytest`에 `-p no:logging`을 주면 `caplog`를 쓰는 테스트가 오류가 납니다. 출력을 줄이려면 `--tb=short`나 `Select-String`으로 거르세요.
-- 웹에는 Prettier 검사가 없습니다(`npx prettier --check`는 기존 파일에서도 경고가 납니다). 기준은 ESLint와 `tsc`입니다.
+- Bash 도구에서 heredoc으로 여러 줄 스크립트나 파일 내용을 넘기면, 본문에 따옴표·역슬래시가 섞여 있을 때 셸이 깨집니다. 여러 줄 수정은 Write 도구나 Python 스크립트로 하세요. Python `pathlib.write_text`는 Windows에서 CRLF로 씁니다. 저장소는 LF(`.ps1`만 CRLF)이므로 `write_bytes(s.encode())`나 `newline="\n"`을 쓰세요.
+- **백그라운드로 API 전체 테스트를 돌리는 동안에는 `apps/api`의 코드, `alembic/versions/`, `tests/`를 고치지 마세요.** Docker 빌드(`up --build`)가 도는 동안에는 `apps/web`, `apps/api` 소스를 고치지 마세요(빌드 컨텍스트에 섞임).
+- API 전체 테스트는 Docker 작업과 동시에 돌리면 15~25분 걸립니다(혼자면 7~10분). pytest는 `addopts = -q`라서 요약 줄이 안 나올 수 있습니다. 출력을 파일로 받아 진행 점(`.`, `s`, `F`, `E`)을 세거나 `-rfE`로 실패만 보세요.
+- **Windows PowerShell 5.1 함정:** (1) `$ErrorActionPreference='Stop'`에서 네이티브 명령의 stderr를 리다이렉트(`2>$null`, `2>&1`, `*>`)하면 종료 오류가 됩니다 — 그 구간만 `'Continue'`로 바꾸세요. (2) `param()` 기본값에서 `$PSScriptRoot`가 비어 있습니다 — 본문에서 계산하세요. (3) 네이티브 인자 안의 큰따옴표가 사라집니다(`docker inspect --format '{{index .Labels "x"}}'` 실패) — `{{json .Labels}}` + `ConvertFrom-Json`을 쓰세요. (4) 함수 안에서 `& npx ...` 출력은 반환값에 섞입니다 — `| Out-Host`. (5) 중첩 `powershell -File ... *> file`의 로그는 UTF-16LE입니다. (6) BOM 없는 UTF-8 `.ps1`의 한글은 깨지므로 스크립트는 ASCII로 쓰세요.
+- `docker compose port api 8000`은 공개되지 않은 포트에 대해 `:0`을 출력하고 종료 코드 0입니다.
+- 웹에는 Prettier 검사가 없습니다. 기준은 ESLint와 `tsc`입니다. 웹 테스트는 jest-dom 매처가 없으므로 `toBeTruthy()`, `.textContent`, `getAttribute`로 단정하세요.
 
 **라이브러리가 예상과 다르게 동작한 부분**
 
-- Next.js 16.4: 코드 작성 전에 `apps/web/node_modules/next/dist/docs/`의 해당 문서를 확인하세요. `cacheComponents`가 켜져 있어 `useParams`/`usePathname`을 쓰는 컴포넌트는 `Suspense` 안에 있어야 합니다. 이전에 방문한 화면이 숨겨진 채 DOM에 남으므로 Playwright에서 같은 라벨이 두 번 잡힐 수 있습니다(`.filter({ visible: true })` 사용). 숨겨졌다 다시 보이는 화면은 effect가 다시 실행되어 `useApiQuery`가 새로 불러옵니다. rewrite 프록시는 요청 본문을 기본 10MB에서 잘라내므로 `next.config.ts`의 `proxyClientMaxBodySize`로 올려 두었고, `proxyTimeout`은 300초입니다.
-- shadcn/ui는 Base UI 기반(`base-nova`)이며 `cn`은 `cn` 패키지에서 옵니다. 폼 select는 네이티브 `<select>`를 씁니다.
-- 생성된 TypeScript 타입(`lib/types/openapi.d.ts`)에서는 **기본값이 있는 스칼라 필드가 필수**입니다(예: `SortParams.nulls`, `BarConfig.limit`). 테스트용 객체에도 값을 채워야 합니다. `list[Any]`는 `unknown[]`로 나옵니다.
-- ECharts 6.1.0: `echarts/core` + 필요한 모듈만 등록합니다. `echarts/core`의 `use`는 **다른 이름으로 import**해야 합니다(ESLint `react-hooks/rules-of-hooks`가 `use(...)` 호출을 훅으로 봅니다). SVG 렌더러를 써서 Playwright가 `svg` 안의 축 라벨 텍스트를 확인할 수 있습니다. 시간 축 눈금은 기본이 영어 월 이름이라 `axisLabel.formatter`에 `{ year: "{yyyy}년", month: "{M}월", … }` 형태를 줍니다. 툴팁은 `renderMode: "richText"`(데이터 값이 HTML이 되지 않게). jsdom에는 캔버스·ResizeObserver가 없으므로 Vitest에서는 `@/components/charts/chart-canvas`를 `vi.mock`으로 바꿉니다.
-- Polars 2.1, DuckDB 2.0, sqlglot 30.31, fastexcel 0.21, Starlette 1.10(`httpx2` 테스트 클라이언트), Vitest 5, Playwright 1.65 — 기억과 API가 다를 수 있으니 불확실하면 작은 스크립트로 먼저 확인하세요.
-- Polars: `LazyFrame.collect(background=True)`가 돌려주는 쿼리는 `cancel()`로 실제 중단됩니다. 취소한 뒤에는 `fetch_blocking()`으로 끝나기를 기다리고 나서 핸들을 놓으세요(그냥 버리면 Polars 작업 스레드가 패닉 메시지를 남깁니다). right join은 열 이름·순서가 다른 join과 달라서 `nodes.py`가 결과 열을 직접 구성합니다.
-- DuckDB: `BEGIN TRANSACTION READ ONLY`는 DB 쓰기를 막지만 **임시 테이블 생성은 막지 않습니다**. 실행 시작 전에 보낸 `interrupt()`는 사라집니다(그래서 스토어의 감시 스레드가 반복해서 중단합니다). `get_table_names`는 CTE와 이름이 같은 시스템 뷰 참조를 놓치므로 검증에 쓰지 마세요. 정수 `/ 0`은 NULL이 아니라 Infinity입니다. `isfinite(x)`는 NaN·무한대에 false, NULL에 NULL입니다. `sum`/`avg`는 NaN이 하나라도 있으면 NaN입니다. 읽기 전용 트랜잭션에서도 `?` 매개변수를 쓸 수 있습니다. `strftime(date_trunc('month', d), '%Y-%m')`는 DATE·TIMESTAMP 모두에서 동작합니다.
-- sqlglot: `FROM 'file.csv'`, `main.t`, `read_parquet(...)`를 모두 평범한 `SELECT` 트리로 파싱합니다. DuckDB의 `TIMESTAMP`는 `Type.TIMESTAMPNTZ`, `VARCHAR`는 `Type.TEXT`로 나옵니다. 다시 생성하면 `string_agg`→`LISTAGG`, `log10(x)`→`LOG(10, x)`처럼 표기가 바뀝니다(결과는 같음. `tests/test_sql_execution.py`가 원문 SQL과 결과를 대조합니다). 허용 목록(`sql_guard._ALLOWED`)을 바꾸면 `tests/sql_corpus.py`와 `tests/test_sql_guard.py`의 `ALLOWED`를 함께 늘리세요. `SELECT * FROM information_schema.tables`의 거부 사유는 `UNSUPPORTED_SYNTAX`입니다(한정자가 인자 허용 목록에서 걸림).
-- fastexcel은 숫자 열 안의 `N/A` 같은 문자열을 조용히 null로 바꿉니다. `parsing.py`가 문자열로 다시 읽어 보정합니다.
-- DuckDB ↔ Polars 변환에는 pyarrow가 필요합니다(설치됨). 결과는 `cursor.sql(...).to_arrow_table()`로 받습니다.
-- Python 3.14의 `time.fromisoformat("24:00")`은 오류가 아닙니다. 시(hour) 범위는 직접 검사합니다.
-- ruff의 한 줄 길이는 한글을 2칸으로 셉니다. 긴 한국어 메시지는 문자열을 나눠 쓰세요. 테스트에서 `assert a is not None and a.x`는 PT018로 걸립니다(둘로 나누세요).
+- FastAPI 0.162: `include_router`로 넣은 경로는 지연 마운트되어 `app.routes`에 보이지 않습니다. 경로 목록이 필요하면 `app.openapi()["paths"]`를 쓰세요(`test_security_sweep.py`).
+- Next.js 16.4: `cacheComponents`가 켜져 있어 `useParams`/`usePathname`을 쓰는 컴포넌트는 `Suspense` 안에 있어야 합니다. 이전에 방문한 화면이 숨겨진 채 DOM에 남으므로 Playwright에서 같은 라벨이 두 번 잡힐 수 있습니다(`.filter({ visible: true })`). 대시보드의 "추가할 차트" 옵션은 `<차트 이름> · <종류>` 형식입니다.
+- 생성된 TypeScript 타입에서는 기본값이 있는 스칼라 필드가 필수입니다. 테스트 객체에도 값을 채우세요.
+- DuckDB 2.0: `quantile_cont`는 type 7 선형 보간(DECIMAL 입력은 반올림되므로 DOUBLE로 바꿔 계산), `GROUP BY`/`DISTINCT`/`EXCEPT ALL`은 NULL·NaN·±0을 같은 값으로 봄(Polars `unique`와 같음). Arrow 배치는 `cursor.sql(...).to_arrow_reader(n)`(배치 크기는 불규칙), 인터럽트는 읽는 중 `OSError`로 나옵니다. `BEGIN TRANSACTION READ ONLY`는 임시 테이블 생성을 막지 않습니다.
+- Polars `write_csv`: 빈 문자열은 `""`, null은 빈 칸. `%.f`는 소수부가 0이면 생략. NaN·무한대가 있는 실수 열과 시간 열은 이 앱의 CSV 가져오기로 다시 읽으면 문자열이 됩니다.
+- ruff는 한글을 2칸으로 셉니다. `assert a and b`는 PT018로 걸립니다.
 
 **테스트 관례**
 
-- 같은 파일을 다시 올리면 기본적으로 `DUPLICATE_DATA`(409)로 거부됩니다. 같은 내용을 반복해서 올리는 테스트는 `duplicate=allow`를 보내세요(`tests/test_pipelines.py`의 `import_sales`가 그렇게 합니다).
-- 백엔드 테스트 클라이언트는 `tests/conftest.py`의 `client`(Origin·CSRF 헤더 포함)를 씁니다. 변경 요청에는 `Origin`과 `X-Requested-With: datacraft-web`이 필요합니다. **한 테스트에서 `client`와 `bare_client`를 같이 쓰지 마세요**(같은 앱의 lifespan이 두 번 열려 DuckDB 파일을 두 번 열게 됩니다). 다른 출처는 `headers={"Origin": "http://evil.example"}`로 흉내 내세요. 한 `TestClient`를 두 스레드에서 동시에 써도 됩니다(`tests/test_sql_api.py`의 `Background`).
+- 같은 파일을 다시 올리면 `DUPLICATE_DATA`(409)입니다. 반복 업로드 테스트는 `duplicate=allow`(`tests/test_pipelines.py`의 `import_sales`).
+- 백엔드 테스트 클라이언트는 `tests/conftest.py`의 `client`. 한 테스트에서 `client`와 `bare_client`를 같이 쓰지 마세요.
 - `GET /settings/limits` 응답을 통째로 비교하는 테스트(`tests/test_datasets_api.py`)와 `apps/web/lib/upload-validation.test.ts`의 `LIMITS`가 있습니다. 한도 필드를 추가하면 둘 다 고치세요.
-- 마이그레이션 번호에 묶인 단정은 피하세요(백업 파일 이름은 `metadata-pre-<head>-…`라서 리비전이 늘면 바뀝니다). 새 테이블은 `tests/db/test_migrations.py`의 `CATALOG_TABLES`에 추가합니다.
-- 파이프라인 실행은 비동기입니다. 테스트는 `tests/test_pipelines.py`의 `start`(202 응답), `wait_for_run`, `run`(시작 후 완료까지 대기)을 쓰세요. 실행 중 상태를 붙잡아야 하면 `tests/test_pipeline_runs.py`의 `Gate`(첫 데이터 읽기에서 멈춤)를 쓰세요.
-- 속성 기반 테스트(Hypothesis)는 `derandomize=True, database=None`으로 결정적으로 돕니다.
-- 실제 프로세스 강제 종료 복구 테스트는 `tests/crash_helper.py`(가져오기), `tests/crash_run_helper.py`(파이프라인 실행), `tests/test_crash_recovery.py`에 있습니다. 새 장기 작업을 추가하면 같은 방식으로 복구를 검증하세요.
-- 스키마를 바꾸면 `alembic/versions/`에 새 리비전을 추가하세요. 모델과 마이그레이션이 어긋나면 `tests/db/test_migrations.py`가 실패합니다. 테이블을 다시 만드는 배치 변경은 트리거를 지우므로 주의하세요(`ADD COLUMN`은 괜찮습니다).
-- Playwright: 노드 유형 이름은 팔레트 버튼과 검증 표 양쪽에 나옵니다. 팔레트는 `page.getByRole("region", { name: "노드 추가" })`로 범위를 좁히세요. SQL 시간 제한 시나리오는 실제 15초를 기다립니다(전체 약 1분 30초).
+- 새 테이블은 `tests/db/test_migrations.py`의 `CATALOG_TABLES`에 추가합니다. 마이그레이션 번호에 묶인 단정은 피하세요.
+- 파이프라인 실행은 비동기입니다(`start`, `wait_for_run`, `run`).
+- Playwright 데모(`demo.spec.ts`)는 빈 볼륨을 전제로 합니다(데이터셋 이름 `sales`, `products`, `매출 결합` 등). `e2e.ps1`과 `release-check.ps1`이 시작 전에 테스트 볼륨을 지웁니다. SQL 시간 제한 시나리오는 실제 15초를 기다립니다.
 
 ## 알려진 미완·후속 사항
 
-- 저장 쿼리·쿼리 이력 테이블 없음(ADR-010에서 보류).
-- 보관한 데이터셋·파이프라인을 되돌리는 화면·API가 없고, 물리 삭제도 없습니다(ADR-012. T21에서 다룰 후보).
-- 차트는 계열 하나뿐입니다(범주별 색·누적·이중 축 없음). 대시보드에는 필터와 표 위젯이 없습니다.
-- 차트는 데이터셋 버전에 고정됩니다. 파이프라인 재실행으로 새 버전이 생겨도 자동으로 따라가지 않고, 차트 편집 화면의 "최신 버전 사용"으로 옮깁니다.
-- 홈 화면의 "최근 실행" 카드는 아직 자리표시입니다("저장된 대시보드" 카드는 연결됨).
-- 가져오기는 여전히 요청 안에서 동기로 실행됩니다(파이프라인 실행만 백그라운드 실행기로 옮겼습니다).
-- 원본 노드 카드의 데이터셋 이름은 최신 버전을 가리킬 때만 표시됩니다. 이전 버전을 고른 원본은 "데이터셋 선택됨"으로 보입니다.
-- 읽기 전용 트랜잭션은 임시 테이블 생성을 막지 않습니다(ADR-009 "알려진 한계"). `CREATE` 문은 가드와 문장 종류 확인에서 거부됩니다.
-- 조건이 `ON TRUE`인 JOIN은 문법상 허용되며, 큰 결과는 시간·메모리·행 한도가 막습니다.
-- 브라우저가 SQL 실행 요청을 끊어도 서버 쿼리는 시간 한도까지 계속될 수 있습니다(ADR-010).
-- `README.md`의 "현재 상태" 문단과 8절은 명세 단계 문구 그대로입니다(T23에서 갱신).
+- 저장 쿼리·쿼리 이력 없음(ADR-010), SQL 결과 직접 내보내기 없음(ADR-014).
+- 데이터 물리 삭제 없음(보관과 되돌리기만, ADR-015). 내보낸 파일을 지우는 기능도 없음.
+- 차트는 계열 하나뿐, 대시보드에 필터·표 위젯 없음. 차트는 데이터셋 버전에 고정.
+- 홈 화면 "최근 실행" 카드는 자리표시(T23에서 처리 예정).
+- 가져오기·품질 진단·내보내기는 요청 안에서 동기로 실행되며 취소 버튼이 없고 시간 한도로만 멈춥니다.
+- 품질 진단: 고유값 개수·키 중복 없음, 날짜/날짜·시간 혼합은 형식 혼합으로 보지 않음(ADR-013).
+- 오프라인 점검은 두 컨테이너의 외부 이름 해석·접속 차단과 브라우저 요청 차단으로 보입니다. 웹 컨테이너가 IP 주소로 직접 나가는 경로까지 막지는 않습니다(앱 코드에는 외부 요청이 없음).
+- `scripts/smoke-test.ps1`은 테스트 스택(3100)에서만 실행했습니다. 3000번 스택은 오래된 이미지입니다.
 
-지금 T19부터 시작해 가능한 한 T23까지 순서대로 진행하세요.
+지금 T23을 시작하세요.
 
 ---
