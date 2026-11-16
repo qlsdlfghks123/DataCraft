@@ -30,7 +30,7 @@ test("7: the demo's data and work survive a restart", async ({ page }) => {
 
   // The pipeline and its run history.
   await page.goto("/pipelines");
-  await page.getByRole("link", { name: DEMO.pipeline }).filter({ visible: true }).click();
+  await page.getByRole("link", { name: DEMO.pipeline, exact: true }).filter({ visible: true }).click();
   const runs = page.getByRole("table", { name: /최근 실행 기록/ });
   await expect(runs.getByRole("row").nth(1)).toContainText("성공");
   await expect(runs.getByRole("row").nth(1)).toContainText("46행");
@@ -43,7 +43,7 @@ test("7: the demo's data and work survive a restart", async ({ page }) => {
 
   // The dashboard draws the saved chart from the stored data.
   await page.goto("/dashboards");
-  await page.getByRole("link", { name: DEMO.dashboard }).filter({ visible: true }).click();
+  await page.getByRole("link", { name: DEMO.dashboard, exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole("listitem", { name: DEMO.chart }).filter({ visible: true }).getByRole("img").locator("svg")).toContainText("2026");
 
   // The exported file is still downloadable.

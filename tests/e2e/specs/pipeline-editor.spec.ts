@@ -175,10 +175,13 @@ test("a node can be removed with the keyboard", async ({ page }) => {
   await expect(nodeCards(page).first()).toBeFocused();
   expect(await cardShadow(0)).not.toBe(unfocused);
 
-  await nodeCards(page).last().focus();
+  // Enter selects the focused node (its settings open) and Delete removes it.
+  await page.keyboard.press("Enter");
+  await expect(canvas(page).locator(".react-flow__node.selected")).toHaveCount(1);
   await page.keyboard.press("Delete");
 
   await expect(nodeCards(page)).toHaveCount(1);
+  await expect(nodeCards(page).first()).toContainText("중복 제거");
 });
 
 test("two datasets are joined and sorted, and the run history keeps the results", async ({

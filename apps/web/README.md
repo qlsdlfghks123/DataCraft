@@ -31,7 +31,10 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
   saved; the server validates the draft as it changes and reports the columns
   each node produces, which feed the column choices of the next node.
   Every action has a keyboard path: palette buttons add nodes, the "입력 연결"
-  select connects them, and Delete removes the focused node.
+  select connects them, Tab reaches the nodes (each card shows a focus ring;
+  React Flow's own stylesheet removes the outline), Enter or Space selects the
+  focused node and opens its settings, and Delete or Backspace removes the
+  selected node.
   The "검증 결과" table (`validation-panel.tsx`) lists every node in execution
   order: what is wrong with it, that it could not be checked because an
   earlier node has a problem, or the columns and types it produces.
