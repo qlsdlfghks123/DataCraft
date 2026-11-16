@@ -19,6 +19,12 @@ $exitCode = 1
 
 Push-Location $root
 try {
+    # Start from an empty test volume, also if an earlier run left one behind.
+    # (Windows PowerShell 5.1 turns redirected native stderr into errors under 'Stop'.)
+    $ErrorActionPreference = 'Continue'
+    & docker compose -p $project down -v 2>&1 | Out-Null
+    & docker volume rm "${project}_datacraft_storage" 2>&1 | Out-Null
+    $ErrorActionPreference = 'Stop'
     & docker compose -p $project up --build -d | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'docker compose up failed' }
 

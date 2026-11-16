@@ -2,12 +2,15 @@
 #
 #   docker compose up --build -d
 #   powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1 -WebPort 3100 -Project datacraft-e2e
 #
 # Checks: web and proxied API respond, the web port is bound to loopback only,
 # the API port is not published, and the Host / Origin / CSRF policy rejects
 # forged requests. Exits non-zero on the first failed expectation count.
 param(
-    [int]$WebPort = 3000
+    [int]$WebPort = 3000,
+    # Compose project of the stack (datacraft-e2e for the disposable test stack).
+    [string]$Project = 'datacraft-studio'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,10 +43,10 @@ Assert-Equal 'health.status' $health.status 'ok'
 Assert-Equal 'health.checks.storage' $health.checks.storage 'ok'
 
 # --- Port exposure --------------------------------------------------------
-$webPorts = (& docker compose port web 3000) -join ' '
+$webPorts = (& docker compose -p $Project port web 3000) -join ' '
 Assert-Equal 'web published address' $webPorts "127.0.0.1:$WebPort"
 
-$apiPublished = (& docker compose ps --format '{{.Service}} {{.Publishers}}' api) -join ' '
+$apiPublished = (& docker compose -p $Project ps --format '{{.Service}} {{.Publishers}}' api) -join ' '
 Assert-Equal 'api has no published host port' ($apiPublished -match 'PublishedPort:[1-9]') $false
 
 $apiDirect = & curl.exe -s -o NUL -w '%{http_code}' --max-time 3 'http://127.0.0.1:8000/api/v1/health'

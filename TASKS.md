@@ -131,7 +131,7 @@
   - 수용 기준: 재시작과 로컬 백업/복원 후 데이터셋/파이프라인/차트 무결성.
   - 테스트: restore on clean test volume, integrity checks.
 
-- [ ] **T22 — 전 구간 E2E·보안·성능**
+- [x] **T22 — 전 구간 E2E·보안·성능**
   - 합성 sales/products fixture, Playwright 데모 시나리오, 악성 SQL 및 경로 테스트, 100k×20 벤치마크.
   - 수용 기준: PRD 최종 데모와 독립 네트워크 없이 동작 입증; 실측 로그 문서화.
   - 테스트: pytest 전체, lint/typecheck/build, Playwright, Docker restart, network-offline smoke.

@@ -1,0 +1,14 @@
+# Offline check overlay (scripts/release-check.ps1 only).
+#
+# The API service already sits on an internal network with no route out.
+# This overlay takes name resolution away from the web service as well, so
+# any attempt by either container to reach the internet fails while the
+# published port on 127.0.0.1 keeps working. The demo must pass like this.
+services:
+  web:
+    dns:
+      - 127.0.0.1
+    dns_search: []
+  api:
+    dns:
+      - 127.0.0.1

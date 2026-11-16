@@ -25,6 +25,14 @@ $work = Join-Path ([System.IO.Path]::GetTempPath()) ("datacraft-backup-check-" +
 New-Item -ItemType Directory -Path $work | Out-Null
 $failures = New-Object System.Collections.Generic.List[string]
 
+function Remove-TestVolume {
+    # Only the disposable test project's volume, by its fixed name.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    & docker volume rm "${project}_datacraft_storage" 2>&1 | Out-Null
+    $ErrorActionPreference = $previous
+}
+
 function Check([bool]$condition, [string]$message) {
     if ($condition) { Write-Host "PASS  $message" } else { Write-Host "FAIL  $message"; $failures.Add($message) }
 }
@@ -120,6 +128,7 @@ function Get-Fingerprint {
 Push-Location $root
 try {
     & docker compose -p $project down -v | Out-Null
+    Remove-TestVolume
     Start-Stack
 
     # --- seed ---------------------------------------------------------------
@@ -192,6 +201,12 @@ try {
     Check (@($volumes).Count -eq 0 -or -not @($volumes)[0]) 'the test volume was removed'
     $restoredRun = Invoke-Script 'restore.ps1' @('-Project', $project, '-Archive', $archive)
     Check ($restoredRun.ExitCode -eq 0) 'restore.ps1 restored into a clean volume'
+    # A volume made by restore.ps1 belongs to the Compose project like one Compose made,
+    # so 'down -v' of the test project removes it again.
+    # (No double quotes in the template: Windows PowerShell 5.1 strips them from native arguments.)
+    $labels = & docker volume inspect "${project}_datacraft_storage" --format '{{json .Labels}}' | ConvertFrom-Json
+    $owner = if ($labels) { $labels.'com.docker.compose.project' } else { '' }
+    Check ($owner -eq $project) "the restored volume is labelled for project $project ($owner)"
     Start-Stack
 
     $health = Api GET '/health'
@@ -206,6 +221,7 @@ try {
 finally {
     if (-not $Keep) {
         & docker compose -p $project down -v | Out-Null
+        Remove-TestVolume
     }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
     Remove-Item Env:WEB_PORT -ErrorAction SilentlyContinue

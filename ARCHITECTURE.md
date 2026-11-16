@@ -275,6 +275,14 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 - **오프라인:** 의존성을 준비한 뒤 외부 네트워크 없이 핵심 사용 흐름 실행.
 - **성능:** 100,000행 × 20열 샘플로 업로드/조회/집계의 메모리·시간을 기록하고 실제 기기·환경을 문서화한다.
 
+구현된 검사(T22): `apps/api/tests/test_security_sweep.py`는 앱이 제공하는 모든 경로(OpenAPI 문서 기준)를 돌며
+요청 가드·경로 모양 ID·오류 본문을 확인한다. `tests/e2e/specs/demo.spec.ts`는 PRD 9절 데모 전체를 브라우저로
+실행하며 앱 밖으로 나가는 요청이 하나도 없음을 확인하고, `scripts/release-check.ps1`은 인터넷 이름 해석과 접속이
+막힌 스택(`tests/e2e/offline.compose.yaml`)에서 모든 Playwright 스펙과 `smoke-test.ps1`을 돌린 뒤 재시작 후
+`demo-after-restart.spec.ts`로 데이터 보존을 확인한다. `scripts/backup-restore-check.ps1`은 백업·복원을,
+`tests/perf/benchmark.py`는 100,000행 × 20열 실측(`docs/benchmarks/`)을 맡는다. 이 검사들은 모두 일회용
+프로젝트 `datacraft-e2e`(포트 3100)만 쓴다.
+
 ## 11. 구현 우선순위
 
 `TASKS.md`의 T00~T23을 순서대로 수행한다. T00~T11은 MVP, T12~T23은 v1 확장이다. 한 작업의 수용 조건이 충족되기 전 다음 단계로 넘어가지 않는다. 발견된 중요한 아키텍처 변경은 `docs/decisions/ADR-xxx.md`에 근거와 테스트 계획을 남긴다.

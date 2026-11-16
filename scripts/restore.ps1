@@ -108,7 +108,10 @@ try {
         Invoke-Docker compose -p $Project stop api | Out-Null
     }
     if (-not $exists) {
-        Invoke-Docker volume create $volume | Out-Null
+        # Labelled as Compose labels its own volumes, so the project manages it
+        # afterwards like any volume it created (including 'down -v' for test stacks).
+        Invoke-Docker volume create --label "com.docker.compose.project=$Project" `
+            --label 'com.docker.compose.volume=datacraft_storage' $volume | Out-Null
     }
 
     # 4. Extract into an emptied volume. The mount point keeps the image's owner.

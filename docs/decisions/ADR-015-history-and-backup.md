@@ -49,6 +49,10 @@ T21은 "파이프라인 실행 provenance, 버전 간 행/스키마 요약 비�
    - 복원한 뒤 앱이 시작하면서 카탈로그를 필요한 만큼 마이그레이션하고(그 전에 자체 백업), 게시된 모든
      버전에 데이터가 있는지 확인해 `/health`의 `consistency`로 알린다.
    - 스크립트는 Windows PowerShell 5.1에서도 깨지지 않도록 ASCII(영어 메시지)로 쓴다.
+   - 없는 볼륨을 만들 때는 Compose가 자기 볼륨에 붙이는 레이블(`com.docker.compose.project`,
+     `com.docker.compose.volume`)을 붙인다. 레이블이 없으면 Compose가 그 볼륨을 자기 것으로 보지 않아
+     `down -v`로 지워지지 않는다(T22에서 테스트 볼륨이 남아 다음 검사에 섞인 것을 발견해 고쳤다.
+     `backup-restore-check.ps1`이 레이블을 확인하고, 검사 스크립트들은 끝날 때 테스트 볼륨을 이름으로 지운다).
 6. **복원 검증은 깨끗한 테스트 볼륨에서만 한다.** `scripts/backup-restore-check.ps1`은 별도 프로젝트
    `datacraft-e2e`(포트 3100)만 쓴다. API로 데이터셋·파이프라인 실행·차트·대시보드·품질 리포트·내보내기를
    만들고, API가 돌려주는 내용을 기록한 뒤 백업 → 테스트 볼륨 삭제 → 새 볼륨에 복원 → 재시작 → 같은
