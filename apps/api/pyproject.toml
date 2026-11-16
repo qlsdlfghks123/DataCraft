@@ -1,6 +1,6 @@
 [project]
 name = "datacraft-api"
-version = "0.1.0"
+version = "1.0.0"
 description = "DataCraft Studio local API service (single process, local-only)"
 requires-python = ">=3.13"
 dependencies = [
