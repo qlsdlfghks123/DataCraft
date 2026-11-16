@@ -74,6 +74,10 @@ docker compose -p datacraft-e2e down -v
    이유를 말하고 내부 경로·스택 추적이 보이지 않는지.
 4. **설정 화면:** "서비스 상태"가 `정상 · v1.0.0`이고 "사용 제한" 값이 `.env`에 적은 값과 같은지.
 5. **홈 화면:** 최근 데이터셋·최근 실행·저장된 대시보드가 실제 항목을 보여 주는지.
+6. **바탕화면 아이콘(`scripts/open-app.ps1`):** Docker Desktop을 끈 뒤 아이콘을 누르면 진행 창이 뜨고 앱 창이
+   열리는지. 스크립트 동작은 창 없이도 확인한다:
+   `powershell -ExecutionPolicy Bypass -File scripts/open-app.ps1 -Project datacraft-e2e -Port 3100 -NoWindow`
+   (컨테이너 없음·실행 중·멈춤에서 `READY`, 끝나면 `docker compose -p datacraft-e2e down -v`).
 
 ## 5. v1.0.0 점검 결과
 
@@ -124,6 +128,21 @@ docker compose -p datacraft-e2e down -v
 | 설정 화면 | "서비스 상태" 분석 서버 `정상 · v1.0.0`, 나머지 `사용 가능`/`정상`. "사용 제한"이 `.env` 값과 같음 |
 | 홈 화면 | 최근 데이터셋 3개(행 수), 최근 실행 "월별 매출 정리 · 46행 · 성공", 저장된 대시보드 "매출 대시보드 · 차트 1개" |
 | 보관 되돌리기 | 파이프라인을 보관한 뒤 설정의 "되돌리기"를 키보드(Enter)로 눌러 "‘월별 매출 정리’을(를) 되돌렸습니다." |
+
+### 바탕화면 아이콘 (T24, 2026-11-16)
+
+`open-app.ps1 -Project datacraft-e2e -Port 3100 -NoWindow`로 일회용 스택에서:
+
+| 경우 | 결과 |
+|---|---|
+| 컨테이너 없음 | 설치된 이미지로 만들고(`up -d --no-build`) 27초 뒤 `READY` |
+| 이미 실행 중 | 0.4초에 `READY` |
+| 멈춘 컨테이너 | `start`로 25초 뒤 `READY`, 컨테이너 ID 그대로(새로 만들지 않음) |
+| 응답 없음(`-Port 3999 -AppTimeout 5`) | 한국어 오류 문장과 종료 코드 1 |
+
+실제 바탕화면 아이콘: `docker desktop stop`으로 Docker Desktop을 끈 뒤 아이콘을 누르자 10초 안에 진행 창,
+22초에 앱 응답, 24초에 진행 창이 닫히고 Edge 앱 창이 열렸다. 3000번 스택은 같은 v1.0.0 컨테이너로 돌아왔고
+상태 검사 네 항목 모두 `ok`. 로그는 `logs/t23/open-app-check.log`.
 
 ### 알려진 한계
 

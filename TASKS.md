@@ -141,6 +141,13 @@
   - 수용 기준: 새 PC/깨끗한 볼륨에서 문서만 보고 설치 가능, 필수 기능과 제외 범위 명료.
   - 테스트: clean-install acceptance, Git diff/check, manual smoke checklist.
 
+## v1.0.0 이후
+
+- [x] **T24 — 바탕화면 바로 가기**
+  - `scripts/open-app.ps1`(Docker Desktop·앱 자동 시작, 진행 창, Edge 앱 창), `scripts/create-shortcut.ps1`(바탕화면·시작 메뉴 아이콘, `-Remove`).
+  - 수용 기준: Docker Desktop이 꺼진 상태에서도 아이콘 하나로 앱 창까지 열림, 기존 컨테이너를 새로 만들지 않음(아이콘으로 업데이트되지 않음), 실패하면 한국어로 원인과 README 절을 알림.
+  - 테스트: 일회용 3100 스택에서 컨테이너 없음·실행 중·멈춤·응답 없음(`-NoWindow`), 실제 아이콘으로 Docker Desktop이 꺼진 상태에서 실행.
+
 ## 작업별 기록 템플릿
 
 ```text

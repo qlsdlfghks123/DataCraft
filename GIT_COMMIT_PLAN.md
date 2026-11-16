@@ -38,6 +38,7 @@
 | T21 | 5 | `feat(history): add provenance and backup workflow` | backup/restore test |
 | T22 | 5 | `test: verify end-to-end security and performance` | full suite/offline run |
 | T23 | 5 | `docs: finalize Windows release and operations guide` | clean install/README |
+| T24 | v1 이후 | `feat(scripts): open the app from a desktop shortcut` | launcher checks on 3100, real start with Docker Desktop off |
 
 실제 파일 분포에 따라 `feat`, `fix`, `test`, `chore`, `docs` 등의 접두어를 조정할 수 있지만, 목적과 순서는 유지한다.
 

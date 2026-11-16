@@ -9,7 +9,7 @@ DataCraft Studio 프로젝트 루트여야 합니다.
 당신은 이 저장소의 수석 소프트웨어 아키텍트이자 단독 구현 엔지니어입니다. DataCraft Studio **v1.0.0**은
 `TASKS.md`의 T00~T23이 모두 완료·커밋되어 있습니다. 사용자가 요청한 유지보수나 기능 추가를 진행하세요.
 요청이 없으면 아래 "알려진 미완·후속 사항"에서 무엇을 할지 먼저 사용자에게 물어보세요(새 Task는
-`TASKS.md`에 T24부터 추가하고 수용 기준·테스트를 적은 뒤 진행).
+`TASKS.md`에 T25부터 추가하고 수용 기준·테스트를 적은 뒤 진행).
 
 ## 먼저 할 일
 
@@ -43,6 +43,7 @@ DataCraft Studio 프로젝트 루트여야 합니다.
 | T19~T21 | 품질 진단(ADR-013)·내보내기(ADR-014)·출처·버전 비교·보관 되돌리기·백업/복원(ADR-015) | `a845962`, `1d3a046`, `7b12d7a` |
 | T22 | PRD 데모 E2E·오프라인/재시작 릴리스 점검·보안 스윕·100k×20 벤치마크 | `de552c5` |
 | T23 | `.env` 설정 전달 수정, 홈 "최근 실행", 버전 1.0.0, 대시보드 표 보기·노드 초점 수정, README·릴리스 점검표·ADR-016 | `000089f`, `358609a`, `3eb59bf`, `1f9cd58`, `4c40228`, `c3f3e5e`, `91ddf11` |
+| T24 | 바탕화면 바로 가기: `scripts/open-app.ps1`(Docker Desktop·앱 자동 시작, 진행 창, Edge 앱 창), `scripts/create-shortcut.ps1` | 이 문서와 같은 커밋 |
 
 태그: `v0.1.0-foundation`, `v0.2.0-datasets`, `v0.3.0-mvp`, `v0.5.0-pipelines`, `v0.8.0-analytics`,
 `v1.0.0`(`91ddf11`, 로컬만). 마이그레이션은 `0006`까지, ADR은 016까지 있습니다.
@@ -121,9 +122,13 @@ npm run gen:api
 - **사용자 데이터 볼륨 `datacraft-studio_datacraft_storage`는 절대 삭제하지 마세요.** Docker 검증은 항상 별도
   프로젝트 `datacraft-e2e`(포트 3100, 전용 볼륨)로 하세요. 테스트 볼륨 `datacraft-e2e_datacraft_storage`는 지워도
   됩니다(스크립트들이 시작·끝에 지움). 검사 전후 `docker volume ls`로 확인하세요.
-- **3000번 사용자 스택은 아직 T15 이전 이미지로 실행 중입니다.** T23 세션은 사용자 승인 없이 다시 빌드하지
-  않았습니다. 올리려면 먼저 사용자에게 묻고, `scripts/backup.ps1`로 백업한 뒤 `docker compose up --build -d`
-  (카탈로그가 0006까지 자동 마이그레이션되고 그 전에 볼륨 안 `backups/`에 사본이 생김).
+- **3000번 사용자 스택은 2026-11-16에 사용자 승인을 받아 v1.0.0으로 올렸습니다.** 그 전 이미지는 T04 무렵
+  것(버전 0.1.0, 빈 카탈로그 0001)이었고, `backup.ps1`은 `analytics.duckdb`가 없는 볼륨을 거부하므로 같은 방식의
+  수동 tar로 `backups\datacraft-datacraft-studio-20261116-105214-pre-v1.0.0.tar.gz`에 백업했습니다. 다시 올릴
+  때도 먼저 사용자에게 묻고 `scripts/backup.ps1` 뒤 `docker compose up --build -d`.
+- 사용자는 바탕화면 "DataCraft Studio" 아이콘(T24, `scripts/open-app.ps1`)으로 앱을 엽니다. 아이콘은 Docker
+  Desktop과 멈춘 컨테이너를 켜지만 컨테이너를 새로 만들지 않습니다. 실험할 때는
+  `-Project datacraft-e2e -Port 3100 -NoWindow`를 쓰세요.
 - 이미지 이름은 `compose.yaml`에 고정(`datacraft-studio/api:local`, `web:local`)이라 테스트 프로젝트를
   빌드해도 같은 태그가 바뀝니다. 이미 떠 있는 3000번 컨테이너는 원래 이미지 ID로 계속 돕니다.
 - **저장소를 다른 폴더로 clone해 검사할 때도 `compose.yaml`의 `name: datacraft-studio` 때문에 `-p` 없이
@@ -145,7 +150,10 @@ npm run gen:api
   비어 있습니다. (3) 네이티브 인자 안의 큰따옴표가 사라집니다 — `{{json .Labels}}` + `ConvertFrom-Json`.
   (4) 함수 안에서 `& npx ...` 출력은 반환값에 섞입니다 — `| Out-Host`. (5) 중첩 `powershell -File ... *> file`의
   로그 인코딩은 환경에 따라 다릅니다(T23에서는 BOM 있는 UTF-8) — `grep -a`로 읽으세요. (6) BOM 없는 UTF-8
-  `.ps1`의 한글은 깨지므로 스크립트는 ASCII로 쓰세요.
+  `.ps1`의 한글은 깨지므로 스크립트는 ASCII로 쓰세요. 사용자에게 보일 한글 문장이 필요하면
+  `open-app.ps1`처럼 UTF-8 JSON(`open-app.messages.json`)에 두고 `Get-Content -Encoding UTF8 | ConvertFrom-Json`.
+- Edge가 이미 떠 있으면 `msedge --app=...`은 기존 프로세스에 창을 넘깁니다. 앱 창이 떴는지는 프로세스 명령줄이
+  아니라 창 제목(EnumWindows)으로 확인하세요. 일반 Edge 창 제목에는 "- Microsoft Edge"가 붙고 앱 창에는 없습니다.
 - `docker compose port api 8000`은 공개되지 않은 포트에 대해 `:0`을 출력하고 종료 코드 0입니다.
 - 웹에는 Prettier 검사가 없습니다. 기준은 ESLint와 `tsc`입니다. 웹 테스트는 jest-dom 매처가 없으므로
   `toBeTruthy()`, `.textContent`, `getAttribute`로 단정하세요.
@@ -195,6 +203,8 @@ npm run gen:api
 - `GET /pipeline-runs`에는 페이지 이동이 없음(홈 화면용 최근 목록).
 - 오프라인 점검은 두 컨테이너의 외부 이름 해석·접속 차단과 브라우저 요청 차단으로 보입니다. 웹 컨테이너가
   IP 주소로 직접 나가는 경로까지 막지는 않습니다(앱 코드에는 외부 요청이 없음).
-- 3000번 사용자 스택은 오래된 이미지(위 주의사항 참고).
+- 바탕화면 아이콘은 Edge 앱 창일 뿐이고 실제로는 localhost에 접속합니다. Docker 없는 설치형 데스크톱 앱
+  (Electron 등)은 검토만 했습니다: API가 Windows에서 그대로 돌고 웹은 Node만 있으면 되므로 가능하지만,
+  패키징·보안 경계(Docker 격리 대체)·백업과 검사 스크립트·AGENTS/PRD 범위를 바꾸는 큰 작업입니다.
 
 ---

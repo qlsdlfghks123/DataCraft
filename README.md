@@ -88,6 +88,20 @@ docker compose logs --tail=100 api    # API 로그(데이터 값·쿼리 문장�
 컨테이너는 `restart: unless-stopped`라서 `docker compose down`으로 멈추지 않는 한 Docker Desktop이
 켜질 때 함께 시작됩니다.
 
+### 바탕화면 아이콘으로 열기
+
+한 번만 실행하면 바탕화면과 시작 메뉴에 "DataCraft Studio" 아이콘이 생깁니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/create-shortcut.ps1
+```
+
+아이콘을 누르면 `scripts/open-app.ps1`이 Docker Desktop이 꺼져 있으면 켜고, 앱이 멈춰 있으면 시작한 뒤,
+앱이 응답하면 주소창 없는 Edge 앱 창으로 엽니다(Edge가 없으면 기본 브라우저). 기다리는 동안 작은 진행 창이
+뜨고, 그 창을 닫으면 기다리기만 그만둡니다. 이미 있는 컨테이너를 시작할 뿐 새로 만들지 않으므로 아이콘을
+눌러 업데이트되지는 않습니다(업데이트는 아래 절차). 실패하면 원인과 이 문서의 해당 절을 알려 주는 창이
+뜹니다. 프로젝트 폴더를 옮겼으면 같은 명령을 다시 실행하고, 아이콘을 지우려면 `-Remove`를 붙입니다.
+
 ### 업데이트
 
 먼저 백업하고, 새 코드를 받아 다시 빌드합니다.
