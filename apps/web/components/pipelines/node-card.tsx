@@ -27,6 +27,9 @@ export function NodeCard({ data, selected }: NodeProps<FlowNode>) {
     <div
       className={cn(
         "w-52 rounded-lg border bg-card px-3 py-2 text-card-foreground shadow-sm",
+        // React Flow removes the outline of a focused node; show keyboard focus here.
+        // The card is the direct child of the node wrapper, which has `data-id`.
+        "[[data-id]:focus-visible>&]:border-ring [[data-id]:focus-visible>&]:ring-3 [[data-id]:focus-visible>&]:ring-ring/60",
         selected ? "border-ring ring-3 ring-ring/40" : "border-border",
         issues.length > 0 && "border-destructive/60",
       )}

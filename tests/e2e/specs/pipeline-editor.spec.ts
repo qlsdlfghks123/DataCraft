@@ -163,6 +163,18 @@ test("a node can be removed with the keyboard", async ({ page }) => {
   await page.getByRole("button", { name: "중복 제거" }).click();
   await expect(nodeCards(page)).toHaveCount(2);
 
+  // Tab from the palette reaches the nodes, and a focused node shows a focus
+  // ring of its own (React Flow removes the outline of focused nodes).
+  await canvas(page).locator(".react-flow__pane").click({ position: { x: 5, y: 5 } });
+  await expect(canvas(page).locator(".react-flow__node.selected")).toHaveCount(0);
+  const cardShadow = (index: number) =>
+    nodeCards(page).nth(index).locator(":scope > div").evaluate((card) => getComputedStyle(card).boxShadow);
+  const unfocused = await cardShadow(0);
+  await page.getByRole("button", { name: "결과 저장" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(nodeCards(page).first()).toBeFocused();
+  expect(await cardShadow(0)).not.toBe(unfocused);
+
   await nodeCards(page).last().focus();
   await page.keyboard.press("Delete");
 
