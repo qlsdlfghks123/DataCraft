@@ -41,6 +41,7 @@ export type PipelineList = Schemas["PipelineListOut"];
 export type PipelineRun = Schemas["RunOut"];
 export type RunStatus = PipelineRun["status"];
 export type RunProgress = Schemas["RunProgressOut"];
+export type RecentRunList = Schemas["RecentRunListOut"];
 export type GraphIssue = Schemas["GraphIssueOut"];
 export type SchemaColumn = Schemas["SchemaColumnOut"];
 export type GraphValidation = Schemas["ValidationOut"];

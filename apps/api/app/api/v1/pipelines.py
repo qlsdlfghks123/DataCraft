@@ -16,6 +16,8 @@ from app.schemas.pipelines import (
     PipelineOut,
     PipelineSummaryOut,
     PipelineUpdate,
+    RecentRunListOut,
+    RecentRunOut,
     RunListOut,
     RunOut,
     RunRequest,
@@ -192,6 +194,23 @@ def list_pipeline_runs(
     page_size = min(limit or settings.default_page_size, settings.api_max_rows)
     runs = transformations.list_runs(session, pipeline, limit=page_size)
     return RunListOut(items=[run_out(session, item, runner) for item in runs])
+
+
+@router.get("/pipeline-runs", response_model=RecentRunListOut)
+def list_recent_runs(
+    settings: SettingsDep,
+    session: SessionDep,
+    runner: JobRunnerDep,
+    limit: Annotated[int | None, Query(ge=1)] = None,
+) -> RecentRunListOut:
+    """The newest runs of every pipeline that is not archived, newest first."""
+    page_size = min(limit or settings.default_page_size, settings.api_max_rows)
+    return RecentRunListOut(
+        items=[
+            RecentRunOut(pipeline_name=pipeline.name, run=run_out(session, run, runner))
+            for run, pipeline in transformations.recent_runs(session, limit=page_size)
+        ]
+    )
 
 
 @router.get("/pipeline-runs/{run_id}", response_model=RunOut, responses=_NOT_FOUND)

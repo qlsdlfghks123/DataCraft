@@ -164,6 +164,7 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `POST` | `/pipelines/{id}/validate` | 정적 그래프·타입 검증 |
 | `POST` | `/pipelines/{id}/run` | 특정 리비전 실행을 큐에 넣음(202) |
 | `GET` | `/pipelines/{id}/runs` | 실행 이력(최신순) |
+| `GET` | `/pipeline-runs?limit=` | 보관하지 않은 모든 파이프라인의 최근 실행과 파이프라인 이름(홈 화면, 최신순) |
 | `GET` | `/pipeline-runs/{id}` | 상태/진행/출력/오류 |
 | `POST` | `/pipeline-runs/{id}/cancel` | 대기·실행 중인 실행 취소 |
 | `POST` | `/pipeline-runs/{id}/retry` | 실패·중단·취소된 실행을 같은 리비전으로 다시 실행 |

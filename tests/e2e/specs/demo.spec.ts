@@ -123,6 +123,14 @@ test("3: a visual pipeline cleans sales and joins the products", async ({ page }
   await page.getByRole("button", { name: "저장 후 실행" }).click();
   await expect(page.getByText("실행을 마쳤습니다")).toBeVisible();
   await expect(page.getByText(/결과 46행/)).toBeVisible();
+
+  // The home screen now lists this run first and the result among the newest datasets.
+  await page.goto("/");
+  const runs = page.getByRole("heading", { name: "최근 실행" }).locator("xpath=ancestor::*[@data-slot='card'][1]");
+  await expect(runs.getByRole("listitem").first()).toContainText(DEMO.pipeline);
+  await expect(runs.getByRole("listitem").first()).toContainText("성공");
+  await expect(runs.getByRole("listitem").first()).toContainText("46행");
+  await expect(page.getByRole("link", { name: DEMO.result, exact: true })).toBeVisible();
 });
 
 test("4: SQL Studio checks the result and refuses writes and file reads", async ({ page }) => {

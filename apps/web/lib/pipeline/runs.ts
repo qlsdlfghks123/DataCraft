@@ -16,6 +16,16 @@ export const RUN_STAGE_LABELS: Record<RunProgress["stage"], string> = {
   storing: "결과를 저장하는 중",
 };
 
+/**
+ * The Korean name of a run status for places that receive it as plain text
+ * (for example the provenance of a version). An unknown value is shown as is.
+ */
+export function runStatusLabel(status: string): string {
+  return Object.prototype.hasOwnProperty.call(RUN_STATUS_LABELS, status)
+    ? RUN_STATUS_LABELS[status as RunStatus]
+    : status;
+}
+
 /** How often an unfinished run is asked for its progress. */
 export const RUN_POLL_INTERVAL_MS = 700;
 

@@ -15,6 +15,10 @@ npm run gen:api    # regenerate lib/types/openapi.d.ts from ../api/openapi.json
 
 - UI text is Korean; identifiers are English.
 - Fonts use system stacks only; nothing is fetched from the network.
+- The home screen (`app/page.tsx`) shows three lists from the API: recent
+  datasets, recent pipeline runs across pipelines (`components/recent-runs.tsx`,
+  `GET /pipeline-runs`) and saved dashboards. Run statuses use the names in
+  `lib/pipeline/runs.ts` everywhere (`RUN_STATUS_LABELS`, `runStatusLabel`).
 - The browser only calls same-origin `/backend/*` (`lib/api/client.ts`), which
   the Next.js server proxies to the API. Every request carries the
   `X-Requested-With: datacraft-web` header the API requires for mutations.

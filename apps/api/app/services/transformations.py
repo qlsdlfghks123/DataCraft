@@ -847,6 +847,19 @@ def get_run(session: Session, run_id: str) -> PipelineRun:
     return run
 
 
+def recent_runs(session: Session, *, limit: int) -> list[tuple[PipelineRun, Pipeline]]:
+    """The newest runs of pipelines that are not archived, each with its pipeline."""
+    rows = session.execute(
+        select(PipelineRun, Pipeline)
+        .join(PipelineRevision, PipelineRevision.id == PipelineRun.revision_id)
+        .join(Pipeline, Pipeline.id == PipelineRevision.pipeline_id)
+        .where(Pipeline.archived_at.is_(None))
+        .order_by(PipelineRun.started_at.desc(), PipelineRun.id)
+        .limit(limit)
+    ).all()
+    return [(run, pipeline) for run, pipeline in rows]
+
+
 def list_runs(session: Session, pipeline: Pipeline, *, limit: int) -> list[PipelineRun]:
     return list(
         session.execute(

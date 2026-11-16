@@ -6,7 +6,9 @@ import {
   isActiveRun,
   isRetryableRun,
   progressText,
+  RUN_STATUS_LABELS,
   runDuration,
+  runStatusLabel,
 } from "@/lib/pipeline/runs";
 import type { RunStatus } from "@/lib/types/api";
 
@@ -83,5 +85,19 @@ describe("progressText", () => {
 
   it("falls back to the status when there is no progress", () => {
     expect(progressText(makeRun({ status: "queued", progress: null }))).toBe("대기 중");
+  });
+});
+
+describe("runStatusLabel", () => {
+  it("uses the same names as the run list for every status", () => {
+    expect(STATUSES.map(runStatusLabel)).toEqual(
+      STATUSES.map((status) => RUN_STATUS_LABELS[status]),
+    );
+    expect(runStatusLabel("queued")).toBe("대기 중");
+  });
+
+  it("shows an unknown or inherited key as it is", () => {
+    expect(runStatusLabel("paused")).toBe("paused");
+    expect(runStatusLabel("constructor")).toBe("constructor");
   });
 });

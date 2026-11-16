@@ -94,6 +94,9 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     same revision on the same inputs fails the same way.
     `POST /pipeline-runs/{id}/retry` queues a new run of the same revision
     for a `failed`, `interrupted` or `cancelled` run (`retry_of` links them).
+  - `GET /pipelines/{id}/runs` lists one pipeline's runs; `GET /pipeline-runs`
+    lists the newest runs of every pipeline that is not archived, each with
+    its pipeline's name (the home screen's "최근 실행").
   - Limits: a run longer than `DATACRAFT_PIPELINE_TIMEOUT_SECONDS` is stopped
     (`RESOURCE_LIMIT`). The exact row count of a join is computed before the
     join is built; above `DATACRAFT_PIPELINE_MAX_JOIN_ROWS` the run fails,
@@ -207,7 +210,8 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     history and do not count.
   - `POST /pipelines/{id}/archive` is refused while a run of the pipeline is
     unfinished; revisions, runs and produced datasets are kept.
-  - There is no un-archive endpoint yet.
+  - Archived items come back with `POST /datasets/{id}/unarchive` and
+    `POST /pipelines/{id}/unarchive` (see History below).
 - A data quality report (`app/domain/quality.py`, `app/services/quality.py`,
   `docs/decisions/ADR-013-data-quality-reports.md`) checks one published
   version against closed rules: outlier method (`iqr` with multiplier k, or

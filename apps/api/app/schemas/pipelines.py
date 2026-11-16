@@ -154,6 +154,17 @@ class RunListOut(ApiModel):
     items: list[RunOut]
 
 
+class RecentRunOut(ApiModel):
+    """A run with the name of its pipeline, for a list across pipelines."""
+
+    pipeline_name: str
+    run: RunOut
+
+
+class RecentRunListOut(ApiModel):
+    items: list[RecentRunOut]
+
+
 def revision_out(revision: PipelineRevision) -> RevisionOut:
     return RevisionOut(
         id=revision.id,

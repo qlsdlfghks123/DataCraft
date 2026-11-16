@@ -463,6 +463,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipeline-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Recent Runs
+         * @description The newest runs of every pipeline that is not archived, newest first.
+         */
+        get: operations["list_recent_runs_api_v1_pipeline_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipeline-runs/{run_id}": {
         parameters: {
             query?: never;
@@ -2161,6 +2181,20 @@ export interface components {
              * @default 3
              */
             zscore_threshold: number;
+        };
+        /** RecentRunListOut */
+        RecentRunListOut: {
+            /** Items */
+            items: components["schemas"]["RecentRunOut"][];
+        };
+        /**
+         * RecentRunOut
+         * @description A run with the name of its pipeline, for a list across pipelines.
+         */
+        RecentRunOut: {
+            /** Pipeline Name */
+            pipeline_name: string;
+            run: components["schemas"]["RunOut"];
         };
         /** Rename */
         Rename: {
@@ -4079,6 +4113,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_recent_runs_api_v1_pipeline_runs_get: {
+        parameters: {
+            query?: {
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentRunListOut"];
                 };
             };
             /** @description Unprocessable Content */

@@ -5,6 +5,7 @@ import type {
   PipelineGraph,
   PipelineList,
   PipelineRun,
+  RecentRunList,
 } from "@/lib/types/api";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -91,6 +92,11 @@ export function cancelRun(runId: string): Promise<PipelineRun> {
 /** Queues a new run of the same revision for a run that ended without a result. */
 export function retryRun(runId: string): Promise<PipelineRun> {
   return apiFetch<PipelineRun>(`${runPath(runId)}/retry`, { method: "POST" });
+}
+
+/** The newest runs of every pipeline that is not archived, with the pipeline's name. */
+export function listRecentRuns(limit: number, signal?: AbortSignal): Promise<RecentRunList> {
+  return apiFetch<RecentRunList>(`/pipeline-runs?limit=${limit}`, { signal });
 }
 
 /** The most recent runs of a pipeline, newest first. */

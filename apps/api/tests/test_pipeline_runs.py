@@ -565,6 +565,38 @@ def test_a_source_archived_after_queueing_fails_the_run_instead_of_being_read(
     assert late["output_version_id"] is None
 
 
+# --- recent runs across pipelines (home screen) ---------------------------------
+
+
+def test_recent_runs_of_every_active_pipeline_newest_first(client: TestClient) -> None:
+    version_id = import_sales(client)["version"]["id"]
+    first = create_pipeline(client, copy_graph(version_id, "첫 결과"), name="첫째")
+    second = create_pipeline(client, copy_graph(version_id, "둘째 결과"), name="둘째")
+    assert client.get("/api/v1/pipeline-runs").json() == {"items": []}
+
+    one = run(client, first["id"])
+    two = run(client, second["id"])
+    three = run(client, first["id"])
+
+    listed = client.get("/api/v1/pipeline-runs", params={"limit": 2}).json()["items"]
+    assert [(item["pipeline_name"], item["run"]["id"]) for item in listed] == [
+        ("첫째", three["id"]),
+        ("둘째", two["id"]),
+    ]
+    # Each item carries the same run document as the run's own endpoint.
+    assert listed[1]["run"] == client.get(f"/api/v1/pipeline-runs/{two['id']}").json()
+    assert client.get("/api/v1/pipeline-runs", params={"limit": 0}).status_code == 422
+
+    # Runs of an archived pipeline are history: they leave the list and come
+    # back with the pipeline.
+    archived = f"/api/v1/pipelines/{second['id']}"
+    assert client.post(f"{archived}/archive").status_code == 204
+    remaining = client.get("/api/v1/pipeline-runs").json()["items"]
+    assert [item["run"]["id"] for item in remaining] == [three["id"], one["id"]]
+    assert client.post(f"{archived}/unarchive").status_code == 204
+    assert len(client.get("/api/v1/pipeline-runs").json()["items"]) == 3
+
+
 def test_unknown_runs_and_requests_from_another_origin(client: TestClient) -> None:
     for action in ("cancel", "retry"):
         assert client.post(f"/api/v1/pipeline-runs/{new_id()}/{action}").status_code == 404

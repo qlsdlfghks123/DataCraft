@@ -27,19 +27,11 @@ import { ApiError, toApiError } from "@/lib/api/client";
 import { compareVersions, getProvenance } from "@/lib/api/history";
 import { useApiQuery } from "@/lib/api/use-api-query";
 import { formatDateTime, formatNumber } from "@/lib/format";
+import { runStatusLabel } from "@/lib/pipeline/runs";
 import type {
   DatasetVersion,
   VersionComparison,
 } from "@/lib/types/api";
-
-const RUN_STATUS_LABELS: Record<string, string> = {
-  queued: "대기",
-  running: "실행 중",
-  succeeded: "성공",
-  failed: "실패",
-  cancelled: "취소됨",
-  interrupted: "중단됨",
-};
 
 export const CHANGE_LABELS: Record<VersionComparison["columns"][number]["change"], string> = {
   same: "같음",
@@ -97,7 +89,7 @@ export function ProvenanceCard({ datasetId, versionId }: { datasetId: string; ve
               )}
               {data.revision_number !== null ? ` 리비전 ${data.revision_number}` : ""}의 실행 결과입니다.
               {data.run
-                ? ` 실행: ${formatDateTime(data.run.started_at)} · ${RUN_STATUS_LABELS[data.run.status] ?? data.run.status}`
+                ? ` 실행: ${formatDateTime(data.run.started_at)} · ${runStatusLabel(data.run.status)}`
                 : ""}
             </p>
             {data.inputs.length > 0 ? (
@@ -227,7 +219,7 @@ export function ComparisonView({ result }: { result: VersionComparison }) {
   const changed = result.columns.filter((column) => column.change !== "same");
   return (
     <div className="flex flex-col gap-3" data-testid="version-comparison">
-      <p className="text-sm">
+      <p role="status" className="text-sm">
         버전 {result.base.version_number}({formatNumber(result.base.row_count)}행) → 버전{" "}
         {result.target.version_number}({formatNumber(result.target.row_count)}행): 행 수{" "}
         {signed(result.row_count_change)}

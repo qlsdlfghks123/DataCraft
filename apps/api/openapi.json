@@ -3718,6 +3718,42 @@
         "title": "QualityRules",
         "type": "object"
       },
+      "RecentRunListOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecentRunOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RecentRunListOut",
+        "type": "object"
+      },
+      "RecentRunOut": {
+        "additionalProperties": false,
+        "description": "A run with the name of its pipeline, for a list across pipelines.",
+        "properties": {
+          "pipeline_name": {
+            "title": "Pipeline Name",
+            "type": "string"
+          },
+          "run": {
+            "$ref": "#/components/schemas/RunOut"
+          }
+        },
+        "required": [
+          "pipeline_name",
+          "run"
+        ],
+        "title": "RecentRunOut",
+        "type": "object"
+      },
       "Rename": {
         "additionalProperties": false,
         "properties": {
@@ -7103,6 +7139,67 @@
         "summary": "Get Job",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/api/v1/pipeline-runs": {
+      "get": {
+        "description": "The newest runs of every pipeline that is not archived, newest first.",
+        "operationId": "list_recent_runs_api_v1_pipeline_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecentRunListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List Recent Runs",
+        "tags": [
+          "pipelines"
         ]
       }
     },
