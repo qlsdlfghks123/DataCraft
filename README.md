@@ -1,134 +1,278 @@
 # DataCraft Studio
 
-**완성 후 외부 LLM API 없이 동작하는 로컬 데이터 분석·자동화 웹앱.**
+**Windows PC 한 대에서 외부 서비스 없이 동작하는 로컬 데이터 분석 웹앱.**
 
-> **현재 상태:** 이 폴더의 문서는 **개발 명세와 Claude Code 전달용 지침**입니다. 이 파일만으로 프로그램이 실행되는 것은 아닙니다. Claude Code가 `TASKS.md`에 따라 소스코드와 Docker 구성을 구현하고 검증해야 합니다.
+> **현재 상태: v1.0.0.** `TASKS.md`의 T00~T23이 구현·검증되었습니다. 파일을 불러와 검증하고, 시각적
+> 파이프라인으로 정리하고, 읽기 전용 SQL과 차트·대시보드로 확인하고, CSV/Parquet로 내보내고, 데이터를
+> 백업·복원할 수 있습니다. 실행 중에는 외부 LLM API, 클라우드, 계정, 텔레메트리, 인터넷 연결을 쓰지
+> 않습니다. 인터넷은 Docker 이미지를 처음 만들 때(패키지 내려받기)만 필요합니다.
 
-## 1. 무엇을 만드는가?
+## 1. 할 수 있는 일
 
-Windows PC에서 CSV/Excel/JSON/Parquet 파일을 불러오고, 스키마를 검증하고, Polars 기반 시각적 변환 파이프라인을 만든 뒤, DuckDB 읽기 전용 SQL과 차트/대시보드로 결과를 확인하는 개인용 도구입니다. 원본·변환 결과·버전·실행 이력을 로컬 스토리지에 보관합니다.
-
-- **LLM API:** 프로그램 실행에는 없음.
-- **클라우드 DB/계정:** 없음.
-- **데이터 네트워크 업로드/텔레메트리:** 없음.
-- **AI 개발 도구:** Claude Fable 5.2 + Claude Code. 개발 과정에는 Claude 연결이 필요합니다.
-
-## 2. 개발 문서
-
-| 문서 | 역할 |
+| 화면 | 기능 |
 |---|---|
-| `AGENTS.md` | Claude Code 작업 원칙, 보안, 테스트, Git 기준 (영어) |
-| `PRD.md` | 제품 요구사항, 사용자 스토리, 성공 기준 |
-| `ARCHITECTURE.md` | 구조, DB, API, DAG, SQL 보안, 테스트 설계 |
-| `TASKS.md` | T00~T23 단계별 구현·수용 기준 체크리스트 |
-| `GIT_COMMIT_PLAN.md` | 각 태스크의 커밋 메시지, 게이트, 태그 계획 |
-| `CLAUDE_KICKOFF_PROMPT.md` | Claude Code 첫 실행 시 붙여넣을 시작 프롬프트 |
+| 홈 `/` | 최근 데이터셋, 최근 파이프라인 실행, 저장한 대시보드 |
+| 데이터셋 `/datasets` | CSV(UTF-8 또는 CP949)·XLSX·JSON·JSONL·Parquet 업로드, 열 이름·자료형 정리, 바뀌지 않는(불변) 버전, 미리보기. 상세 화면에서 **품질 진단**(빈 값·중복 행·형식 혼합·범위·사분위수·IQR/Z-점수 이상치), **출처**, **버전 비교**, **CSV/Parquet 내보내기**, 보관 |
+| 파이프라인 `/pipelines` | 노드 편집기: 데이터 원본·열 선택·열 이름 바꾸기·행 필터·빈 값 채우기·빈 값 행 제거·중복 제거·정렬·묶어서 집계·결합·결과 저장. 실행 전 검증(순환·연결·자료형), 백그라운드 실행, 취소·다시 시도, 실행 기록 |
+| SQL `/sql` | 검사를 통과한 읽기 전용 `SELECT`/`WITH ... SELECT` 한 문장만 실행. 행 수·시간·메모리·동시 실행 제한, 실행 취소, 거부 사유 표시 |
+| 차트 `/charts` | 막대·선·산점도·히스토그램, 집계와 기간 단위(년/월/일), 같은 숫자를 표로 보는 "표로 보기" |
+| 대시보드 `/dashboards` | 12칸 격자에 차트 배치·이동·크기 변경(마우스 또는 버튼·키보드) |
+| 설정 `/settings` | 서비스 상태, 서버가 실제로 적용 중인 사용 제한, 데이터 저장 위치, 백업·복원 방법, 보관한 항목 되돌리기 |
 
-## 3. 확정 기술 스택
+**포함하지 않는 것:** LLM 챗봇·자연어 SQL·AI 보고서, 로그인·다중 사용자·협업, 공개 인터넷 호스팅,
+외부 데이터 자동 수집, 예약(스케줄) 실행, 데이터 물리 삭제(보관과 되돌리기만 있음), 내보낸 파일 삭제,
+SQL 결과 직접 내보내기(파이프라인 결과로 만들어 내보냄), 저장 쿼리·쿼리 이력, 대시보드 필터·표 위젯,
+여러 계열 차트, 모바일 화면.
 
-- Web: Next.js, TypeScript, Tailwind CSS, shadcn/ui, React Flow, Apache ECharts.
-- API: Python, FastAPI, Pydantic.
-- Processing: Polars, DuckDB.
-- Metadata: SQLite + SQLAlchemy + Alembic.
-- Testing: pytest, frontend lint/typecheck, Playwright.
-- Packaging: Docker Compose, 로컬 영구 볼륨.
+## 2. 설치 (Windows 10/11)
 
-## 4. 개발 환경 준비(Windows)
+### 준비물
 
-1. Git, Docker Desktop(Compose 포함), VS Code(선택)를 설치한다.
-2. 새 폴더 `datacraft-studio`를 만들고 **이 묶음의 모든 `.md` 파일**을 해당 폴더 최상위에 복사한다.
-3. VS Code에서 프로젝트 폴더를 연다.
-4. Claude Code에서 `CLAUDE_KICKOFF_PROMPT.md`의 프롬프트를 전달한다.
-5. Claude가 `T00`부터 단계별로 개발하고 각 단계의 검증·Git 커밋을 수행하게 한다.
-6. Claude가 작업 종료를 보고할 때 테스트 결과/실제 커밋 해시를 확인한다.
+- **Docker Desktop**(Compose 포함, WSL 2 백엔드). 설치 후 한 번 실행해 엔진이 켜져 있어야 합니다.
+- **Git**(저장소를 받을 때). 압축본을 받았다면 없어도 됩니다.
+- 메모리 8 GB 이상 권장(API 컨테이너 상한 기본 4 GB). 디스크 여유 공간: 이미지 약 1.2 GB와 빌드
+  캐시, 그리고 불러올 데이터의 몇 배.
+- 최신 Chromium 계열 브라우저(Edge, Chrome).
 
-`AGENTS.md`는 Claude Code의 기본 파일 이름 `CLAUDE.md`와 다르므로, **처음 프롬프트에서 직접 AGENTS.md를 읽으라고 지시**한다. 원한다면 저장소 루트에 `CLAUDE.md`를 추가해 AGENTS.md를 읽도록 연결할 수 있다. 시작 프롬프트가 이 역할을 수행한다.
+### 설치와 첫 실행
 
-## 5. 실행 방법(구현 완료 후에만)
-
-PowerShell에서 프로젝트 루트:
+PowerShell에서:
 
 ```powershell
+git clone <저장소 주소> datacraft-studio
+cd datacraft-studio
 docker compose up --build -d
 docker compose ps
-docker compose logs --tail=100
 ```
 
-브라우저에서 `http://localhost:3000`을 연다.
+처음 빌드는 패키지를 내려받느라 몇 분 걸립니다. `docker compose ps`에서 `api`와 `web`이 모두
+`(healthy)`가 되면 브라우저에서 **http://localhost:3000** 을 엽니다. 그 뒤로는 인터넷 없이 실행됩니다.
 
-실행 상태 점검(웹/프록시 응답, 127.0.0.1 바인딩, API 비공개, Host/Origin/CSRF 정책):
+설치 확인:
+
+1. 설정 화면의 "서비스 상태"에서 분석 서버가 `정상 · v1.0.0`, 저장 공간·데이터베이스가 `사용 가능`, 저장
+   데이터 일관성이 `정상`인지 봅니다.
+2. (선택) 웹·프록시 응답, `127.0.0.1` 바인딩, API 비공개, Host/Origin/CSRF 정책을 한 번에 점검합니다.
+   데이터를 바꾸지 않습니다.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
+   ```
+
+3. (선택) 저장소에 든 합성 예제 `tests/fixtures/sales.csv`, `tests/fixtures/products.csv`를 데이터셋
+   화면에서 올려 봅니다. 기대값은 `tests/fixtures/README.md`에 있습니다.
+
+### 처음 쓰는 순서
+
+1. **데이터셋** → 파일을 끌어다 놓거나 고른 뒤 올립니다. CP949 CSV는 "CSV 문자 인코딩"을 바꿉니다.
+2. 데이터셋 상세에서 열·미리보기를 보고 **품질 진단**의 "진단 실행"을 누릅니다.
+3. **파이프라인** → "새 파이프라인"을 만들고, 캔버스 위 "노드 추가" 버튼으로 노드를 넣은 뒤 오른쪽
+   "노드 설정"의 "입력 연결"로 잇고(마우스로 점을 끌어 이어도 됨), "저장 후 실행"을 누릅니다. 결과는
+   "결과 저장" 노드에 적은 이름의 새 데이터셋 버전이 됩니다. 키보드로는 Tab으로 노드에 가서 Enter로 고르고
+   Delete로 지웁니다.
+4. **SQL** → 테이블 자리에 데이터셋 이름을 씁니다(`SELECT * FROM "매출 정리"`). Ctrl+Enter로 실행합니다.
+5. **차트** → 데이터셋 버전과 축·집계를 고르고 저장합니다. **대시보드** → 저장한 차트를 배치합니다.
+6. 데이터셋 상세의 **내보내기**에서 CSV 또는 Parquet 파일을 만들고 내려받습니다.
+
+## 3. 시작·종료·업데이트
+
+프로젝트 폴더의 PowerShell에서:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
+docker compose up -d                  # 시작(이미 만든 이미지 사용)
+docker compose down                   # 종료(데이터는 그대로)
+docker compose ps                     # 상태
+docker compose logs --tail=100 api    # API 로그(데이터 값·쿼리 문장은 기록하지 않음)
 ```
 
-브라우저 E2E 테스트(Playwright)는 별도의 일회용 스택(포트 3100, 전용 볼륨)에서 실행되며, 평소 사용하는 3000번 스택과 그 데이터는 건드리지 않는다:
+컨테이너는 `restart: unless-stopped`라서 `docker compose down`으로 멈추지 않는 한 Docker Desktop이
+켜질 때 함께 시작됩니다.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/e2e.ps1
-```
+### 업데이트
 
-- `web`만 `127.0.0.1:3000`에 공개된다. `api`는 호스트 포트가 없고, 인터넷으로 나가는 경로가 없는 내부 네트워크(`backend`)에만 연결된다.
-- 브라우저는 같은 출처의 `/backend/*`만 호출하고, Next.js 서버가 이를 `api`의 `/api/v1/*`로 전달한다.
-- 포트를 바꾸려면 `.env`에 `WEB_PORT`를 지정한다(`.env.example` 참고).
-
-종료(영구 데이터는 보존):
-
-```powershell
-docker compose down
-```
-
-**주의:** `docker compose down -v`는 영구 볼륨을 삭제할 수 있으므로 사용하지 않는다. 백업 전에는 `docker volume rm`, DB 파일 삭제, 초기화 스크립트를 실행하지 않는다.
-
-### 백업과 복원
-
-데이터 볼륨 전체를 `backups\` 폴더에 `.tar.gz`와 체크섬(`.sha256`)으로 저장한다. 백업하는 동안 API가 몇 초 멈췄다가 다시 시작된다.
+먼저 백업하고, 새 코드를 받아 다시 빌드합니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/backup.ps1
+git pull
+docker compose up --build -d
 ```
 
-복원은 체크섬과 내용(상대 경로, 링크 없음, 데이터베이스 파일 포함)을 확인한 뒤 빈 볼륨에만 한다. 데이터가 있는 볼륨을 바꾸려면 `-Replace`를 주며, 그때도 먼저 현재 데이터를 백업한다.
+API가 시작할 때 카탈로그(SQLite)가 최신 스키마로 자동 마이그레이션되며, 스키마를 바꾸기 전에 기존
+카탈로그 사본을 데이터 볼륨 안의 `backups/` 폴더(`/app/storage/backups/`)에 남깁니다. 기존 데이터를
+지우는 마이그레이션은 없습니다. 업데이트 뒤 문제가 있으면 이전 코드로 돌아가(`git checkout <이전 태그>`,
+`docker compose up --build -d`) 업데이트 전에 만든 백업을 `-Replace`로 복원합니다(4절).
+
+**주의:** `docker compose down -v`는 데이터 볼륨을 지우므로 쓰지 않습니다. Docker Desktop의
+"Reset to factory defaults"도 이미지와 볼륨(앱 데이터)을 지웁니다.
+
+## 4. 데이터 저장 위치와 백업·복원
+
+모든 데이터는 Docker 볼륨 `datacraft-studio_datacraft_storage`(컨테이너 안 `/app/storage`)에 있습니다.
+
+| 위치 | 내용 |
+|---|---|
+| `metadata.sqlite` | 카탈로그: 데이터셋·버전·파이프라인·실행 기록·차트·대시보드·품질 진단·내보내기 기록 |
+| `analytics.duckdb` | 분석 데이터(버전마다 서버가 만든 `ds_<uuid>` 테이블) |
+| `uploads/<uuid>/` | 올린 원본 파일. 사용자가 붙인 파일 이름은 표시용으로만 씁니다 |
+| `exports/<uuid>.<csv\|parquet>` | 내보낸 파일 |
+| `backups/` | 마이그레이션 전 카탈로그 사본 |
+
+### 백업
+
+볼륨 전체를 저장소의 `backups\` 폴더(Git 제외)에 `.tar.gz`와 체크섬 파일(`.sha256`)로 저장합니다.
+두 데이터베이스를 일관된 상태로 담기 위해 복사하는 몇 초 동안 API를 멈췄다가 다시 시작합니다.
+이미 있는 API 이미지만 쓰며 아무것도 내려받지 않습니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/backup.ps1
+powershell -ExecutionPolicy Bypass -File scripts/backup.ps1 -OutDir D:\datacraft-backups   # 다른 위치
+```
+
+### 복원
+
+체크섬과 내용(상대 경로만, 링크 없음, 두 데이터베이스 파일 포함)을 확인한 뒤 **빈 볼륨에만** 복원합니다.
+데이터가 있는 볼륨을 바꾸려면 `-Replace`를 줍니다. 그때도 바꾸기 전에 현재 데이터를 자동으로 백업합니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\datacraft-datacraft-studio-<시각>.tar.gz
+powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\datacraft-datacraft-studio-<시각>.tar.gz -Replace
 ```
 
-백업·복원 자체의 검증은 일회용 테스트 스택(`datacraft-e2e`, 포트 3100)에서만 한다:
+다른 PC로 옮길 때: 새 PC에 2절대로 설치하고 `docker compose up --build -d`를 한 번 실행한 뒤(이미지
+준비), 백업 파일과 `.sha256` 파일을 `backups\`에 복사해 `-Replace`로 복원합니다.
+
+### 완전히 지우기
+
+먼저 백업한 뒤에만 합니다. 아래 두 번째 명령은 모든 데이터를 되돌릴 수 없게 지웁니다.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/backup-restore-check.ps1
+docker compose down
+docker volume rm datacraft-studio_datacraft_storage
 ```
 
-## 6. 데이터 저장과 보안
+## 5. 설정 바꾸기 (`.env`)
 
-- 애플리케이션의 원본/내보내기/SQLite/DuckDB 파일은 로컬 Docker 볼륨에 저장한다.
-- 웹 포트는 `127.0.0.1:3000`에만 노출한다. 공개 서버에 배포하지 않는다.
-- SQL Studio는 서버의 검증을 통과한 SELECT만 허용한다. 내장 DuckDB가 지원하는 모든 SQL을 무제한 허용하지 않는다.
-- 사용자가 올린 데이터는 별도의 보안 규칙을 거쳐 처리하며, 임의 파일 시스템 경로를 쿼리에서 읽지 못하게 한다.
-- 업로드 데이터는 Git 저장소에 포함하지 않는다.
+`.env.example`을 `.env`로 복사해 값을 바꾸고 `docker compose up -d`로 다시 시작합니다. `.env`는 Git에서
+제외됩니다. API 키나 계정은 필요 없습니다. 설정 화면의 "사용 제한"에 서버가 실제로 적용 중인 값이 나옵니다.
 
-## 7. 수용 테스트(구현 완료 후)
+| 값 | 기본 | 뜻 |
+|---|---|---|
+| `WEB_PORT` | `3000` | `127.0.0.1`에 공개할 웹 포트(허용 Host/Origin도 함께 바뀜) |
+| `API_MEMORY_LIMIT` | `4g` | API 컨테이너 메모리 상한(넘으면 컨테이너가 재시작되고 하던 작업은 "중단됨") |
+| `DATACRAFT_MAX_UPLOAD_BYTES` / `DATACRAFT_MAX_PARQUET_UPLOAD_BYTES` | 50 MiB / 100 MiB | 업로드 파일 크기. 128 MB를 넘기려면 `apps/web/next.config.ts`의 `proxyClientMaxBodySize`도 올리고 다시 빌드 |
+| `DATACRAFT_PIPELINE_TIMEOUT_SECONDS` | `600` | 파이프라인 실행 시간 한도 |
+| `DATACRAFT_PIPELINE_MAX_JOIN_ROWS` | `10000000` | 결합 결과 행 수 한도(실행 전에 계산) |
+| `DATACRAFT_SQL_TIMEOUT_SECONDS` | `15` | SQL·차트 데이터·버전 비교 시간 한도 |
+| `DATACRAFT_SQL_DEFAULT_ROWS` / `DATACRAFT_SQL_MAX_ROWS` | `200` / `1000` | SQL 결과 행 수 |
+| `DATACRAFT_SQL_MEMORY_LIMIT_MB` | `512` | 분석 엔진(DuckDB) 메모리 한도 |
+| `DATACRAFT_SQL_MAX_CONCURRENT` | `2` | 동시에 실행할 수 있는 SQL 수 |
+| `DATACRAFT_ANALYTICS_MAX_TEMP_MB` | `2048` | 분석 엔진이 메모리에 안 들어가는 데이터에 쓸 임시 디스크 |
+| `DATACRAFT_QUALITY_TIMEOUT_SECONDS` | `60` | 품질 진단 계산 시간 한도 |
+| `DATACRAFT_EXPORT_TIMEOUT_SECONDS` / `DATACRAFT_MAX_EXPORT_BYTES` | `120` / 2 GiB | 내보내기 시간·파일 크기 한도 |
 
-1. CSV 업로드, 데이터셋 목록/미리보기/스키마 확인.
-2. 전처리 DAG 실행, 새 불변 결과 버전 생성.
-3. 내부 데이터셋을 대상으로 SELECT SQL 실행.
-4. `DROP TABLE`, `read_csv_auto`, 다중 statement 거부 확인.
-5. 저장된 차트와 대시보드 재조회.
-6. CSV/Parquet 내보내기, 새 데이터로 재실행.
-7. Compose 재시작 후 데이터 보존.
-8. 준비된 컨테이너 이미지로 외부 인터넷 없이 핵심 기능 동작.
-9. pytest, 타입 검사, lint, Playwright, 보안 테스트 통과.
+나머지 값과 설명은 `.env.example`에 있습니다.
 
-## 8. 흔한 문제(구현 후 README에 명령 구체화 필요)
+## 6. 보안 원칙
 
-- **Docker Desktop이 꺼져 있음:** Docker Desktop을 실행하고 엔진 상태를 확인한다.
-- **Docker Desktop이 `...dockerInference` 또는 `...engine.sock: The file cannot be accessed by the system` 오류로 시작되지 않음:** 이전 실행이 남긴 소켓 파일을 Docker가 지우지 못하는 경우다. Docker Desktop을 완전히 종료한 뒤 `%LOCALAPPDATA%\Docker\run` 폴더와 `%LOCALAPPDATA%\docker-secrets-engine` 폴더의 이름을 바꾸고(예: `run.old`) 다시 실행한다. **"Reset to factory defaults"는 이미지와 볼륨(앱 데이터)을 삭제하므로 누르지 않는다.** Docker Desktop을 최신 버전으로 업데이트하는 것을 권장한다.
-- **3000번 포트 사용 중:** 포트 점유 앱을 종료하거나 명시적으로 로컬 호스트 매핑을 수정한다.
-- **볼륨 권한/데이터 잠금:** 앱 프로세스가 한 번에 하나만 DuckDB 파일을 쓰도록 확인한다.
-- **큰 파일 처리 실패:** `PRD.md`의 파일 크기/메모리 제한과 디스크 여유 공간을 확인한다.
-- **SQL 거부:** 이 앱은 파일 읽기 함수와 변경 SQL을 허용하지 않는다. 쿼리 AST 및 카탈로그 참조를 확인한다.
+- **로컬 전용:** 웹만 `127.0.0.1:<WEB_PORT>`에 공개합니다. API는 호스트 포트가 없고 인터넷 경로가 없는
+  내부 네트워크에만 있습니다. 브라우저는 같은 출처의 `/backend/*`만 부르고 Next.js 서버가 API로 전달합니다.
+  `Host`·`Origin`을 검사하고 변경 요청에는 CSRF 헤더가 있어야 하며 CORS는 열지 않습니다.
+- **SQL:** sqlglot으로 파싱한 트리 전체를 허용 목록으로 검사하고, 검사한 트리에서 다시 만든 SQL만 읽기
+  전용 트랜잭션에서 실행합니다. 파일·네트워크 함수, `ATTACH`/`COPY`/`PRAGMA`/`INSTALL`/`LOAD`, 쓰기, 여러
+  문장은 거부합니다. DuckDB 자체도 외부 접근과 확장 로드를 끈 채 열립니다.
+- **임의 코드 없음:** 사용자 Python·셸·임의 SQL을 실행하지 않습니다. 파이프라인은 정해진 노드만 씁니다.
+- **업로드:** 실제로 받은 바이트로 크기를 재고 형식·내용을 검사하며, 경로 조작·압축 폭탄·매크로 파일
+  (XLSM)을 거부합니다. 저장 경로는 서버가 만든 UUID입니다.
+- **내보내기:** CSV에서 `=`, `+`, `-`, `@`, 탭, CR(전각 포함)로 시작하는 글자 칸 앞에 작은따옴표를 붙여
+  스프레드시트 수식 실행을 막습니다. 값을 그대로 옮기려면 Parquet을 씁니다.
+- **기록:** 로그에 데이터 값·쿼리 문장·내부 경로를 남기지 않습니다. 오류 응답에도 내부 경로나 스택 추적이
+  없습니다.
 
-## 9. 라이선스 및 오픈소스
+## 7. 흔한 문제
 
-소스코드 공개 여부와 라이선스는 소유자가 결정한다. Claude Code는 의존성 라이선스를 확인하고, 별도의 명시적인 라이선스 지시가 없다면 임의의 프로젝트 라이선스를 선언하지 않는다.
+- **브라우저가 열리지 않음 / `docker compose ps`에 `unhealthy`:** `docker compose logs --tail=100 api`로
+  원인을 봅니다. 저장 공간과 데이터베이스 상태는 설정 화면의 "서비스 상태"와
+  `http://localhost:3000/backend/health`에 나옵니다.
+- **Docker Desktop이 꺼져 있음** (`failed to connect to the docker API at npipe:...dockerDesktopLinuxEngine`):
+  Docker Desktop을 실행하고 `docker info`가 응답할 때까지(보통 1~2분) 기다립니다.
+- **Docker Desktop이 `...dockerInference` 또는 `...engine.sock: The file cannot be accessed by the system`
+  오류로 시작되지 않음:** 이전 실행이 남긴 소켓 파일 때문입니다. Docker Desktop을 완전히 종료하고
+  `%LOCALAPPDATA%\Docker\run`, `%LOCALAPPDATA%\docker-secrets-engine` 폴더 이름을 바꾼 뒤(예: `run.old`)
+  다시 실행합니다. Docker Desktop 업데이트도 권장합니다. **"Reset to factory defaults"는 앱 데이터를
+  지우므로 누르지 않습니다.**
+- **3000번 포트를 이미 다른 프로그램이 씀:** `netstat -ano | findstr :3000`으로 점유 프로세스를 찾아
+  종료하거나, `.env`에 `WEB_PORT=3001`처럼 다른 포트를 지정하고 `docker compose up -d` 후
+  `http://localhost:3001`을 엽니다.
+- **업로드가 거부됨:** 오류 메시지가 이유(크기·형식·내용·행/열 수·디스크 공간)를 말합니다. 한도는 설정
+  화면에서 확인하고 `.env`에서 바꿀 수 있습니다(5절). 이미 저장된 것과 같은 내용의 파일은 "이미 저장된
+  데이터입니다"로 멈추며, "기존 데이터셋 열기"나 "그래도 불러오기"를 고를 수 있습니다. 한글이 깨지면
+  "CSV 문자 인코딩"을 CP949로 바꿉니다.
+- **SQL이 거부됨:** `SELECT`/`WITH ... SELECT` 한 문장만 실행합니다. 화면에 거부 사유가 나옵니다.
+  테이블 자리에는 데이터셋 이름을 씁니다(공백·한글이 있으면 `"매출 정리"`처럼 큰따옴표).
+  파일 읽기 함수(`read_csv_auto` 등)와 변경 문장은 항상 거부됩니다.
+- **SQL·품질 진단·내보내기가 시간 한도로 멈춤:** `.env`의 `DATACRAFT_SQL_TIMEOUT_SECONDS`,
+  `DATACRAFT_QUALITY_TIMEOUT_SECONDS`, `DATACRAFT_EXPORT_TIMEOUT_SECONDS`를 늘립니다. 멈춘 작업은 아무
+  결과도 남기지 않습니다. 메모리 한도(413)에 걸리면 `DATACRAFT_SQL_MEMORY_LIMIT_MB`를 늘립니다.
+- **API 컨테이너가 메모리 부족으로 다시 시작됨:** `.env`의 `API_MEMORY_LIMIT`를 늘리거나(Docker Desktop의
+  WSL 메모리 안에서) 데이터를 나눠 불러옵니다. 하던 가져오기·실행은 "중단됨"으로 기록되고, 이미 게시된
+  데이터는 영향받지 않습니다. 파이프라인 실행은 "다시 시도"할 수 있습니다.
+- **보관한 데이터셋·파이프라인을 되살리고 싶음:** 설정 화면의 "보관한 항목"에서 "되돌리기"를 누릅니다.
+  같은 이름의 항목이 이미 있으면 그 항목의 이름을 먼저 바꾸거나 보관합니다. 전체를 이전 시점으로
+  되돌리려면 백업에서 복원합니다(4절).
+- **데이터셋을 보관할 수 없음:** 차트·파이프라인·실행 중인 작업이 그 데이터셋을 쓰고 있으면 보관을
+  거부하고 쓰고 있는 항목을 보여 줍니다. 그 항목을 먼저 지우거나 바꿉니다.
+
+## 8. 검사 명령 (개발자용)
+
+```powershell
+# API (apps/api) — Python 3.14, uv
+$env:UV_PYTHON_DOWNLOADS = 'never'
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy
+uv run pytest -q
+
+# Web (apps/web) — Node 24
+npm run lint
+npm run typecheck
+npm test
+npm run build
+
+# E2E 스펙 타입 검사 (tests/e2e)
+npx --no-install tsc --noEmit
+
+# 저장소 루트
+powershell -ExecutionPolicy Bypass -File scripts/check-api-contract.ps1
+powershell -ExecutionPolicy Bypass -File scripts/check-docs.ps1
+powershell -ExecutionPolicy Bypass -File scripts/e2e.ps1                    # Playwright 전체
+powershell -ExecutionPolicy Bypass -File scripts/backup-restore-check.ps1   # 백업 → 볼륨 삭제 → 복원 검증
+powershell -ExecutionPolicy Bypass -File scripts/release-check.ps1          # PRD 데모·오프라인·재시작
+```
+
+Docker를 쓰는 검사는 모두 별도의 일회용 Compose 프로젝트 `datacraft-e2e`(포트 3100, 전용 볼륨)에서만
+돌며 3000번 스택과 그 데이터를 건드리지 않습니다. API를 바꾸면 계약을 다시 만듭니다
+(`apps/api`: `uv run python -m app.openapi_export`, `apps/web`: `npm run gen:api`). 릴리스 전 확인 항목은
+`docs/release-checklist.md`, 성능 실측은 `docs/benchmarks/README.md`에 있습니다.
+
+## 9. 문서
+
+| 문서 | 내용 |
+|---|---|
+| `PRD.md` | 제품 요구사항, 사용자 스토리, 데모 시나리오 |
+| `ARCHITECTURE.md` | 구조, 데이터 모델, API, SQL 보안 모델, 결정 기록(ADR) 목록 |
+| `docs/decisions/` | ADR-008~016 상세(실행기, SQL 샌드박스, SQL Studio, 차트, 대시보드, 품질, 내보내기, 이력·백업, v1.0.0 범위와 PRD 대비 차이) |
+| `docs/release-checklist.md` | 릴리스 점검표와 v1.0.0 점검 결과 |
+| `docs/benchmarks/README.md` | 100,000행 × 20열 실측 |
+| `apps/api/README.md`, `apps/web/README.md` | 서비스별 동작 규칙과 오류 코드 |
+| `tests/fixtures/README.md`, `tests/perf/README.md` | 데모 데이터 기대값, 성능 측정 방법 |
+| `TASKS.md`, `GIT_COMMIT_PLAN.md`, `AGENTS.md` | 개발 체크리스트, 커밋 계획, 개발 에이전트 규칙 |
+| `CLAUDE_KICKOFF_PROMPT.md`, `CLAUDE_CONTINUE_PROMPT.md` | 개발 세션 시작·이어가기 지침 |
+
+개발에는 Claude Code를 사용했으며, 개발하는 동안에는 Claude 서비스 연결이 필요했습니다. 완성된 앱은 어떤
+LLM이나 외부 서비스도 쓰지 않습니다.
+
+## 10. 라이선스
+
+소스코드 공개 여부와 라이선스는 소유자가 정합니다. 이 저장소는 별도 라이선스를 선언하지 않으며, 의존성은
+각자의 라이선스를 따릅니다.

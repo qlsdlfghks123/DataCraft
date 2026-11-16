@@ -136,7 +136,7 @@
   - 수용 기준: PRD 최종 데모와 독립 네트워크 없이 동작 입증; 실측 로그 문서화.
   - 테스트: pytest 전체, lint/typecheck/build, Playwright, Docker restart, network-offline smoke.
 
-- [ ] **T23 — 릴리스·문서·사용성**
+- [x] **T23 — 릴리스·문서·사용성**
   - README 최종 검증, Windows 설치/업데이트/백업/문제 해결 지침, 오류·접근성 마무리, 버전 태그.
   - 수용 기준: 새 PC/깨끗한 볼륨에서 문서만 보고 설치 가능, 필수 기능과 제외 범위 명료.
   - 테스트: clean-install acceptance, Git diff/check, manual smoke checklist.

@@ -1,0 +1,132 @@
+# 릴리스 점검표
+
+새 PC나 깨끗한 볼륨에서 README만 보고 설치·확인할 때, 그리고 새 버전을 태그하기 전에 보는 점검표다.
+**자동 검사**가 확인하는 항목은 그 명령을 적었고, 자동으로 판정하기 어려운 항목은 **사람이 볼 항목**으로
+나눴다. Docker를 쓰는 자동 검사는 모두 일회용 Compose 프로젝트 `datacraft-e2e`(포트 3100, 전용 볼륨)에서
+돌며 3000번 스택과 그 데이터 볼륨(`datacraft-studio_datacraft_storage`)을 건드리지 않는다.
+
+v1.0.0의 실제 점검 결과는 5절에 있다.
+
+## 1. 정적 검사와 단위·통합 테스트
+
+| 확인 | 명령 (위치) |
+|---|---|
+| API 형식·린트·타입 | `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy` (`apps/api`) |
+| API 테스트 전체(파서, 업로드 악성 입력, SQL 보안 말뭉치, DAG, 불변 버전, 강제 종료 복구, 모든 경로의 요청 가드, 배포 설정) | `uv run pytest -q` (`apps/api`) |
+| 웹 린트·타입·단위 테스트·빌드 | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` (`apps/web`) |
+| E2E 스펙 타입 | `npx --no-install tsc --noEmit` (`tests/e2e`) |
+| API 계약과 웹 타입 일치 | `scripts/check-api-contract.ps1` |
+| 문서 링크 | `scripts/check-docs.ps1` |
+| 공백 오류·추적하면 안 되는 파일 | `git diff --check`, `git status --short` |
+
+## 2. 설치·데모·오프라인·재시작 (`scripts/release-check.ps1`)
+
+빈 볼륨에서 `docker compose up --build -d`로 시작해 아래를 한 번에 확인한다.
+
+| 확인 | 자동 검사 |
+|---|---|
+| 두 서비스가 `healthy` | `release-check.ps1` 1단계 |
+| 웹만 `127.0.0.1`에 공개, API는 호스트 포트 없음 | `release-check.ps1`, `smoke-test.ps1` |
+| 다른 출처·CSRF 헤더 없는 변경 요청 거부 | `smoke-test.ps1`, `apps/api/tests/test_security_sweep.py` |
+| 두 컨테이너 모두 인터넷 이름 해석·접속 불가 | `release-check.ps1` 2단계 |
+| PRD 9절 1~6단계: `sales.csv`·`products.csv` 업로드, 품질 진단(중복 행 2개, amount 빈 값 2개, region 빈 값 1개), 노드 편집기로 중복 제거 → amount 빈 값 행 제거 → products 결합(46행), 홈 화면 "최근 실행"에 그 실행, SQL 월별 합계(2026-01 603,000 / 02 546,800 / 03 621,100)와 UPDATE·`read_csv_auto` 거부, 월별 막대 차트를 대시보드에 배치, CSV 내보내기(머리글 + 46행). 브라우저가 앱 밖으로 요청하면 실패 | `tests/e2e/specs/demo.spec.ts` (3단계) |
+| 나머지 화면별 E2E(편집기, SQL Studio, 차트, 대시보드, 품질, 내보내기, 이력) | `tests/e2e/specs/*.spec.ts` (3단계) |
+| PRD 9절 7단계: `docker compose restart` 뒤 데이터·품질 진단·파이프라인 실행 기록·SQL 답·대시보드·내보낸 파일 유지 | `demo-after-restart.spec.ts` (4단계) |
+| 저장소 정합성(`/backend/health`의 `consistency`) | `release-check.ps1` 5단계 |
+
+`scripts/e2e.ps1`은 같은 Playwright 스펙을 오프라인 오버레이 없이 돌린다.
+
+## 3. 데이터 보호 (`scripts/backup-restore-check.ps1`, pytest)
+
+| 확인 | 자동 검사 |
+|---|---|
+| 데이터셋·파이프라인 실행·차트·대시보드·품질 진단·내보내기를 만든 뒤 백업 → 볼륨 삭제 → 깨끗한 볼륨에 복원 → API 응답이 모두 같음 | `backup-restore-check.ps1` |
+| 손상된 백업, `-Replace` 없이 데이터가 있는 볼륨에 복원은 거부 | 같은 스크립트 |
+| 버전 불변, 실패한 가져오기·실행은 아무것도 게시하지 않음, 강제 종료 뒤 복구, 마이그레이션 전 카탈로그 사본 | pytest (`test_crash_recovery.py`, `tests/db/test_migrations.py` 등) |
+
+## 4. 깨끗한 설치와 사람이 볼 항목
+
+### 깨끗한 설치 (clean-install acceptance)
+
+새 PC를 흉내 내려고 저장소를 새 폴더로 `git clone`해(`.env`, `node_modules`, `.venv`, 빌드 캐시 없음)
+README 2절의 명령만 쓴다. 3000번 스택을 건드리지 않도록 프로젝트 이름과 포트만 바꾼다.
+
+```powershell
+git clone <저장소> datacraft-clean
+cd datacraft-clean
+Copy-Item .env.example .env        # WEB_PORT=3100, 한도 몇 개를 기본값과 다르게
+docker compose -p datacraft-e2e up --build -d
+docker compose -p datacraft-e2e ps
+powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1 -WebPort 3100 -Project datacraft-e2e
+# 브라우저로 http://localhost:3100 확인 후
+docker compose -p datacraft-e2e down -v
+```
+
+**주의:** 복제한 폴더에서 `-p` 없이 `docker compose`를 실행하면 `compose.yaml`의 `name: datacraft-studio`
+때문에 사용자 스택과 같은 프로젝트·볼륨을 쓴다. 점검할 때는 항상 `-p datacraft-e2e`를 준다.
+
+### 사람이 볼 항목
+
+1. **키보드만으로:** Tab으로 왼쪽 메뉴, 홈 카드의 링크, 데이터셋 업로드 컨트롤, 파이프라인 팔레트 버튼과
+   "입력 연결" 선택, 대시보드 편집의 위젯 이동·크기 버튼, 설정의 "되돌리기"에 초점 표시가 보이는지.
+2. **차트 대체 표:** 차트마다 "표로 보기"로 같은 숫자를 표로 볼 수 있는지.
+3. **오류 문구:** 잘못된 파일 업로드, 거부된 SQL, 미완성 파이프라인 실행, 쓰이는 데이터셋 보관에서 한국어로
+   이유를 말하고 내부 경로·스택 추적이 보이지 않는지.
+4. **설정 화면:** "서비스 상태"가 `정상 · v1.0.0`이고 "사용 제한" 값이 `.env`에 적은 값과 같은지.
+5. **홈 화면:** 최근 데이터셋·최근 실행·저장된 대시보드가 실제 항목을 보여 주는지.
+
+## 5. v1.0.0 점검 결과
+
+2026-11-16, 개발 PC(Windows 11 Home, Intel Core 7 150U, 15.7 GB, Docker 29.9.3)에서 실행했다. 사람이 볼 항목을
+확인하다 찾은 두 문제를 고친 뒤(`1f9cd58`, `4c40228`) 최종 코드(`c3f3e5e`, E2E 스펙 수정 포함)에서 릴리스
+점검을 다시 돌렸다. 원본 로그는 Git 밖의 `logs/t23/`에 있다.
+
+### 자동 검사
+
+| 검사 | 결과 |
+|---|---|
+| T23 시작 전 기준선 | API pytest 1,774 통과·1 건너뜀, 웹 Vitest 300 통과, lint·typecheck 통과 |
+| `ruff format --check` / `ruff check` / `mypy` | 통과 (118개 파일 / 통과 / 110개 파일 문제 없음) |
+| API `pytest -q` | **1,798 통과, 1 건너뜀**(Windows에서 심볼릭 링크 권한이 없어 건너뛰는 업로드 경로 시험), 실패 0 |
+| 웹 `lint` / `typecheck` / `npm test` / `build` | 통과 / 통과 / **305 통과**(25개 파일) / 통과 |
+| `tests/e2e`: `tsc --noEmit` | 통과 |
+| `check-api-contract.ps1`, `check-docs.ps1`, `git diff --check` | 통과 |
+| `release-check.ps1` (최종 코드) | **11개 항목 모두 통과**: 빈 볼륨에서 빌드·기동, API·웹 컨테이너 모두 인터넷 이름 해석·접속 불가, `127.0.0.1:3100`만 공개, API 포트 없음, `smoke-test.ps1` 통과, Playwright 20개 통과(1개는 재시작 뒤 실행용으로 건너뜀), 재시작 후 정상, `demo-after-restart` 통과, 정합성 정상 |
+| `release-check.ps1` 실행 기록 | 1회차(`3eb59bf` 코드): 11개 통과. 2회차(두 화면 수정 뒤): 새로 넣은 E2E 단계 두 개가 실패 — 차트 상자 locator가 안쪽 SVG까지 잡음, Delete는 *선택된* 노드만 지우는데 테스트가 선택을 풀어 둠(키보드 경로는 Tab → Enter → Delete). 대시보드 테스트가 중간에 멈추며 남긴 "E2E 매출 대시보드 …"를 `demo-after-restart`가 이름 일부로 잡아 함께 실패. 테스트를 고치고 이름을 정확히 맞추게 한 3회차에서 모두 통과 |
+| `backup-restore-check.ps1` | **13개 항목 모두 통과**(백업, `-Replace` 없는 덮어쓰기·손상된 백업 거부, 깨끗한 볼륨에 복원, 모든 항목 동일, 복원 뒤 쿼리 결과). `3eb59bf` 코드에서 실행했고, 그 뒤 바뀐 것은 웹 화면 스타일과 E2E 스펙뿐이다 |
+
+`scripts/e2e.ps1`은 따로 돌리지 않았다. 같은 Playwright 스펙 전체를 `release-check.ps1`이 오프라인
+오버레이와 함께 돌렸다.
+
+### 깨끗한 설치
+
+- 커밋 `3eb59bf`를 새 폴더로 `git clone`(`.env`·`node_modules`·`.venv` 없음), `.env.example`을 `.env`로
+  복사해 `WEB_PORT=3100`과 기본값이 아닌 한도 넷(파이프라인 900초, 결합 5,000,000행, 임시 디스크 1,024 MiB,
+  품질 진단 90초)을 적었다.
+- `docker compose -p datacraft-e2e build --no-cache`(새 PC처럼 빌드 캐시 없이) 뒤
+  `docker compose -p datacraft-e2e up --build -d`: 시작부터 두 서비스 `healthy`까지 283초, 공개 포트는
+  `127.0.0.1:3100->3000` 하나.
+- `smoke-test.ps1 -WebPort 3100 -Project datacraft-e2e` 통과. `/backend/health`: `ok`, 버전 1.0.0, 저장 공간·
+  카탈로그·분석 저장소·정합성 모두 `ok`. `/backend/settings/limits`와 설정 화면이 `.env` 값(900초,
+  5,000,000행, 90초)을 보여 줌. 이 값은 이번에 고친 `compose.yaml` 전달 없이는 기본값으로 나왔다.
+- 같은 스택에 `demo.spec.ts`(PRD 9절 1~6단계) 5개 통과.
+- **업데이트 절차(README 3절)**: 그 스택에서 `backup.ps1 -Project datacraft-e2e`(10개 파일, 체크섬) →
+  `git pull`(`3eb59bf..1f9cd58` fast-forward) → `docker compose -p datacraft-e2e up --build -d` → 38초 뒤
+  `healthy`, 데모 데이터·대시보드 그대로.
+
+### 사람이 볼 항목 (내장 브라우저, 1366×850)
+
+| 항목 | 결과 |
+|---|---|
+| 키보드 초점 | 첫 Tab에 "본문으로 건너뛰기"가 나타나고, 왼쪽 메뉴, 홈 카드의 링크(새 "최근 실행" 포함), 업로드 파일 선택, 파이프라인 이름·설정·실행 버튼과 노드 팔레트 11개, 대시보드 편집의 이동·크기·빼기 버튼 8+1개, 차트 선택, "표로 보기", 설정의 "‘월별 매출 정리’ 되돌리기"가 모두 초점 표시를 보였다. **문제 1:** 캔버스의 노드 카드는 초점을 받아도 표시가 없었다(React Flow가 노드 초점 외곽선을 지움) → `4c40228`에서 고치고 E2E 회귀 검사 추가. 연결선은 초점을 받으면 선 색이 진해진다 |
+| 차트 대체 표 | 대시보드 타일에서 Enter로 "표로 보기"를 열면 2026-01 603,000 / 02 546,800 / 03 621,100으로 차트와 같은 숫자. **문제 2:** 표를 열면 타일 안 차트가 96px로 눌려 막대가 보이지 않았다 → `1f9cd58`에서 표가 열려 있는 동안 차트를 192px 이상으로 두고 타일이 스크롤되게 고침(E2E 회귀 검사 추가, 업데이트 뒤 화면에서 192px 확인) |
+| 오류 문구 | 내용이 XLSX가 아닌 `.xlsx` 업로드: "파일을 불러오지 못했습니다 / 파일 내용이 XLSX 형식과 일치하지 않습니다." `read_csv_auto('/etc/passwd')`: "실행할 수 없는 쿼리입니다 / FROM 뒤에는 데이터셋 이름만 쓸 수 있습니다…", 거부 사유 `TABLE_NOT_ALLOWED`. 파이프라인이 쓰는 `sales` 보관: "이 데이터셋을 사용하는 항목이 있어 보관할 수 없습니다… 파이프라인 ‘월별 매출 정리’". 모두 요청 ID만 덧붙고 내부 경로·스택 추적 없음 |
+| 설정 화면 | "서비스 상태" 분석 서버 `정상 · v1.0.0`, 나머지 `사용 가능`/`정상`. "사용 제한"이 `.env` 값과 같음 |
+| 홈 화면 | 최근 데이터셋 3개(행 수), 최근 실행 "월별 매출 정리 · 46행 · 성공", 저장된 대시보드 "매출 대시보드 · 차트 1개" |
+| 보관 되돌리기 | 파이프라인을 보관한 뒤 설정의 "되돌리기"를 키보드(Enter)로 눌러 "‘월별 매출 정리’을(를) 되돌렸습니다." |
+
+### 알려진 한계
+
+v1.0.0에 없는 기능과 PRD와 다른 점은 README 1절과 `docs/decisions/ADR-016-v1-release-scope.md`에 있다.
+사용자의 3000번 스택은 이 점검에서 다시 빌드하지 않았다(기존 이미지로 실행 중이며, README 3절의
+업데이트 절차로 올린다).

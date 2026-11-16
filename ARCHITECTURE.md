@@ -17,6 +17,7 @@
 - **ADR-013 / Data quality reports:** 품질 진단은 닫힌 규칙(이상치 IQR/Z-점수, 빈 값·형식 혼합 기준)과 고정 정의로 모든 행을 계산하며, 이상치는 오류가 아니라 ‘참고’다. 결과는 버전·규칙별로 `quality_report`에 저장해 다시 계산하지 않는다. 계산은 요청 안에서 한 번에 하나, 시간 예산 하나로 묶고 넓은 표는 열을 나눠 계산한다. 상세: `docs/decisions/ADR-013-data-quality-reports.md`.
 - **ADR-014 / Exports:** 내보내기는 API 프로세스가 DuckDB에서 Arrow 배치로 읽어 Polars/PyArrow로 `exports/.staging`에 쓰고, 완성된 파일만 `exports/<uuid>.<ext>`로 옮겨 `export_file`에 기록한다. CSV는 UTF-8(BOM)이며 수식으로 시작하는 글자 칸(`= + - @`, 탭, CR, 전각 문자) 앞에 작은따옴표를 붙인다. 같은 버전·형식은 다시 쓰지 않는다. SQL Studio 결과 내보내기는 넣지 않았다. 상세: `docs/decisions/ADR-014-exports.md`.
 - **ADR-015 / History and backup:** 출처는 이미 있는 기록(원본 파일, 실행·리비전·정확한 입력 버전)에서 읽는다. 버전 비교는 같은 데이터셋의 두 버전 사이에서 열 변화와, 같은 이름·자료형 열 기준의 다중집합 행 차이(`EXCEPT ALL`)를 보여 준다. 보관은 되돌릴 수 있고 물리 삭제는 없다. 백업은 API를 멈춘 상태에서 볼륨 전체를 tar.gz(+SHA-256)로, 복원은 체크섬·경로 검사 후 빈 볼륨에만(교체는 `-Replace`와 사전 백업) 한다. 상세: `docs/decisions/ADR-015-history-and-backup.md`.
+- **ADR-016 / v1.0.0 release scope:** v1.0.0은 PRD 범위를 ADR-008~015에서 정한 차이(대시보드 필터·표 위젯 없음, 삭제 대신 보관, 저장 쿼리 없음, SQL 결과 직접 내보내기 없음 등)와 함께 출시하며 그 목록을 한곳에 둔다. 홈 화면 "최근 실행"은 `GET /pipeline-runs`로 채우고, `.env.example`에 적은 설정은 모두 `compose.yaml`이 전달하는지 테스트로 검사한다. 상세: `docs/decisions/ADR-016-v1-release-scope.md`.
 
 ## 2. 시스템 구조
 
