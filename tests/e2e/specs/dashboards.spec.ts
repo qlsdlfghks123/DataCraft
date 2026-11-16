@@ -130,6 +130,9 @@ test("charts are placed, moved, resized, saved and restored on a dashboard", asy
   // The same numbers are available as a table inside the tile.
   await tile(page, barName).getByText("표로 보기").click();
   await expect(tile(page, barName).getByRole("table")).toContainText("1,500");
+  // The chart keeps a readable height above the table; the tile scrolls instead.
+  const chartBox = await tile(page, barName).getByRole("img").boundingBox();
+  expect(chartBox?.height ?? 0).toBeGreaterThanOrEqual(190);
 
   // The home screen and the list show the dashboard.
   await page.goto("/");

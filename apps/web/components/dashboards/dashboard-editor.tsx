@@ -105,7 +105,9 @@ function WidgetChart({ chart }: { chart: Chart }) {
     <ChartView
       config={chart.config}
       data={data.data}
-      canvasClassName="min-h-24 w-full flex-1"
+      // While the table view is open the chart keeps a readable height and
+      // the tile body scrolls to the table, instead of squeezing the chart.
+      canvasClassName="min-h-24 w-full flex-1 [:has(>details[open])>&]:min-h-48"
     />
   );
 }
