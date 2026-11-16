@@ -292,7 +292,10 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     `_2`, `_3`, ...; the original names are kept in the schema.
   - CSV encoding is UTF-8 unless CP949 is chosen explicitly.
 - Configuration comes from `DATACRAFT_*` environment variables (see the root
-  `.env.example`). No API keys or cloud credentials exist.
+  `.env.example`). No API keys or cloud credentials exist. In Docker only
+  Compose reads `.env`, so every documented setting must be forwarded by
+  `compose.yaml`; `tests/test_deployment_config.py` checks that the names
+  and defaults of `.env.example`, `compose.yaml` and `Settings` agree.
 - `/docs` and `/redoc` are disabled because they load assets from public CDNs.
   The OpenAPI document is available at `/api/v1/openapi.json`.
 - Error responses always use `{"error": {code, message, request_id, details}}`
