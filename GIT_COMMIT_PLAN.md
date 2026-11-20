@@ -39,6 +39,15 @@
 | T22 | 5 | `test: verify end-to-end security and performance` | full suite/offline run |
 | T23 | 5 | `docs: finalize Windows release and operations guide` | clean install/README |
 | T24 | v1 이후 | `feat(scripts): open the app from a desktop shortcut` | launcher checks on 3100, real start with Docker Desktop off |
+| T25 | 검토 후속 | `fix(data): preserve exact decimal and integer values end to end` | precision fixtures, pytest, web tests |
+| T26 | 검토 후속 | `feat(web): protect unsaved edits with drafts and leave confirmation` | component tests, Playwright |
+| T27 | 검토 후속 | `fix(web): never draw chart data under a newer configuration` | delayed-response unit tests |
+| T28 | 검토 후속 | `fix(jobs): bound and cancel long imports and pipeline reads` | slow/failure injection tests |
+| T29 | 검토 후속 | `chore(release): set version 1.0.1` | full suite, release and backup checks, tag checkout install |
+| T30 | 개선 | `feat(web): guide new pipelines and separate drafts from errors` | UI tests, Playwright |
+| T31 | 개선 | `feat(quality): summarize findings and link to affected rows` | unit/UI tests |
+| T32 | 개선 | `feat(pipeline): add cast, text cleanup and computed column nodes` | node golden tests |
+| T33 | 개선 | `feat(sql): export results and save queries` | SQL export security tests |
 
 실제 파일 분포에 따라 `feat`, `fix`, `test`, `chore`, `docs` 등의 접두어를 조정할 수 있지만, 목적과 순서는 유지한다.
 
