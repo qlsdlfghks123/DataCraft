@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ArchiveList } from "@/components/archive-list";
@@ -46,7 +46,8 @@ describe("ArchiveList", () => {
     expect(api.unarchiveDataset).toHaveBeenCalledWith("d1");
     expect(api.unarchivePipeline).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "‘옛 정리’ 되돌리기" })).toBeTruthy();
-    expect(screen.queryByText("옛 매출")).toBeNull();
+    // The list reloads after the request; until then it still shows the old answer.
+    await waitFor(() => expect(screen.queryByText("옛 매출")).toBeNull());
   });
 
   it("shows why an item could not be brought back", async () => {
