@@ -58,7 +58,10 @@ PEOPLE = pl.DataFrame(
 
 def schema_of(frame: pl.DataFrame) -> TableSchema:
     return TableSchema.of(
-        *((name, LOGICAL_BY_DTYPE[dtype]) for name, dtype in frame.schema.items())
+        *(
+            (name, "decimal" if isinstance(dtype, pl.Decimal) else LOGICAL_BY_DTYPE[dtype])
+            for name, dtype in frame.schema.items()
+        )
     )
 
 

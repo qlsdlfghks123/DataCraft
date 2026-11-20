@@ -850,7 +850,7 @@ def test_property_every_node_produces_exactly_its_inferred_schema(
     for item in compiled.order:
         result = results[item.node.id]
         assert result.columns == item.schema.names
-        assert dict(result.schema) == item.schema.polars_schema()
+        assert item.schema.matches(result.schema)
     # Row-count rules that hold for every node of these types.
     for item in compiled.order:
         if item.node.type == "source":

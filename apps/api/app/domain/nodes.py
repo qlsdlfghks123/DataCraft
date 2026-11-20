@@ -23,6 +23,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import polars as pl
@@ -53,6 +54,8 @@ MAX_OUTPUT_NAME_LENGTH = 200
 MAX_COLUMN_NAME_LENGTH = 128
 INT64_MIN, INT64_MAX = -(2**63), 2**63 - 1
 
+#: Polars type of each logical type. A ``decimal`` column is Decimal(38, s)
+#: with a scale that depends on its data, so it has no single entry here.
 POLARS_DTYPES: dict[LogicalType, pl.DataType] = {
     "integer": pl.Int64(),
     "float": pl.Float64(),
@@ -65,16 +68,20 @@ POLARS_DTYPES: dict[LogicalType, pl.DataType] = {
 TYPE_LABELS: dict[LogicalType, str] = {
     "integer": "정수",
     "float": "실수",
+    "decimal": "정밀 소수",
     "boolean": "참/거짓",
     "string": "문자열",
     "date": "날짜",
     "datetime": "날짜·시간",
     "time": "시간",
 }
-_NUMERIC: frozenset[LogicalType] = frozenset({"integer", "float"})
+_NUMERIC: frozenset[LogicalType] = frozenset({"integer", "float", "decimal"})
 _ORDERED: frozenset[LogicalType] = frozenset(
-    {"integer", "float", "string", "date", "datetime", "time"}
+    {"integer", "float", "decimal", "string", "date", "datetime", "time"}
 )
+DECIMAL_PRECISION = 38
+#: Fixed-point number text for a decimal literal (no exponent).
+_DECIMAL_RE = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$")
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?$")
@@ -109,8 +116,18 @@ class TableSchema:
                 return column.type
         return None
 
-    def polars_schema(self) -> dict[str, pl.DataType]:
-        return {column.name: POLARS_DTYPES[column.type] for column in self.columns}
+    def matches(self, schema: Mapping[str, pl.DataType]) -> bool:
+        """True when a frame schema has exactly these columns, in order, of these types."""
+        if list(schema) != self.names:
+            return False
+        return all(dtype_matches(schema[column.name], column.type) for column in self.columns)
+
+
+def dtype_matches(dtype: pl.DataType, column_type: LogicalType) -> bool:
+    """Whether a Polars column type stores ``column_type``."""
+    if column_type == "decimal":
+        return isinstance(dtype, pl.Decimal) and dtype.precision == DECIMAL_PRECISION
+    return bool(dtype == POLARS_DTYPES[column_type])
 
 
 class NodeValidationError(Exception):
@@ -156,7 +173,9 @@ def coerce_literal(value: Scalar, column_type: LogicalType, node_id: str, field:
 
     No implicit conversion between kinds: a text ``"5"`` is not a number and
     ``true`` is not ``1``. An integer is accepted for a float column. Dates
-    and times are ISO 8601 text.
+    and times are ISO 8601 text. A decimal column takes an integer, a float or
+    fixed-point text such as ``"12345678901234567.89"`` (text keeps every
+    digit, which a JSON number may not) and gets a ``Decimal``.
     """
 
     def wrong() -> NodeValidationError:
@@ -178,6 +197,8 @@ def coerce_literal(value: Scalar, column_type: LogicalType, node_id: str, field:
         if isinstance(value, int | float) and math.isfinite(value):
             return float(value)
         raise wrong()
+    if column_type == "decimal":
+        return _decimal_literal(value, wrong)
     if not isinstance(value, str) or len(value) > MAX_TEXT_LITERAL_LENGTH:
         raise wrong()
     if column_type == "string":
@@ -194,6 +215,27 @@ def coerce_literal(value: Scalar, column_type: LogicalType, node_id: str, field:
     except ValueError as exc:
         raise wrong() from exc
     raise wrong()
+
+
+def _decimal_literal(value: Scalar, wrong: Callable[[], NodeValidationError]) -> Decimal:
+    if isinstance(value, int):
+        number = Decimal(value)
+    elif isinstance(value, float) and math.isfinite(value):
+        # The shortest text of the float: what the user typed, not its binary expansion.
+        number = Decimal(repr(value))
+    elif isinstance(value, str) and _DECIMAL_RE.fullmatch(value.strip()):
+        try:
+            number = Decimal(value.strip())
+        except InvalidOperation as exc:  # pragma: no cover - the pattern admits only numbers
+            raise wrong() from exc
+    else:
+        raise wrong()
+    _sign, digits, exponent = number.as_tuple()
+    scale = max(0, -int(exponent))
+    whole = max(0, len(digits) + int(exponent))
+    if scale + whole > DECIMAL_PRECISION:
+        raise wrong()
+    return number
 
 
 def validate_new_column_name(name: str, node_id: str, field: str) -> None:
@@ -293,7 +335,8 @@ def _build_filter(
     column_type = schemas[INPUT_PORT].type_of(node.params.column)
     if column_type is None:  # pragma: no cover - guaranteed by infer_schema
         raise NodeExecutionError("column disappeared")
-    dtype = POLARS_DTYPES[column_type]
+    # A decimal literal carries its own scale; Polars compares decimals of any scale.
+    dtype = POLARS_DTYPES.get(column_type)
     column = pl.col(node.params.column)
     operator = node.params.operator
     literal = _filter_literals(node, column_type)
@@ -343,7 +386,9 @@ def _build_fill_null(
     if column_type is None or node.params.value is None:  # pragma: no cover - see infer_schema
         raise NodeExecutionError("fill_null was not validated")
     literal = coerce_literal(node.params.value, column_type, node.id, "value")
-    replacement = pl.lit(literal, dtype=POLARS_DTYPES[column_type])
+    # A decimal column widens its scale when the value has more digits after
+    # the point, so no digit of either is lost.
+    replacement = pl.lit(literal, dtype=POLARS_DTYPES.get(column_type))
     return inputs[INPUT_PORT].with_columns(pl.col(node.params.column).fill_null(replacement))
 
 
@@ -451,6 +496,7 @@ def _build_group_by(
                 # instead of wrapping around silently.
                 total = column.cast(pl.Int128).sum().cast(pl.Int64, strict=True)
             else:
+                # A decimal sum is exact and raises when it leaves 38 digits.
                 total = column.sum()
             # A group with no values has no sum (null), as in SQL - not zero.
             expression = pl.when(has_values).then(total)
@@ -652,6 +698,29 @@ def _infer_join(
     return TableSchema((*left.columns, *kept))
 
 
+def _key_casts(
+    node: JoinNode, left: Mapping[str, pl.DataType], right: Mapping[str, pl.DataType]
+) -> list[pl.DataType | None]:
+    """Per key pair, the common type both sides are cast to before joining, or None.
+
+    Only decimal keys of different scales need one: Polars joins equal types
+    only, and widening the scale keeps every digit (1.5 matches 1.50).
+    """
+    casts: list[pl.DataType | None] = []
+    for key in node.params.keys:
+        left_type, right_type = left[key.left], right[key.right]
+        if (
+            isinstance(left_type, pl.Decimal)
+            and isinstance(right_type, pl.Decimal)
+            and left_type.scale != right_type.scale
+        ):
+            scale = max(left_type.scale or 0, right_type.scale or 0)
+            casts.append(pl.Decimal(DECIMAL_PRECISION, scale))
+        else:
+            casts.append(None)
+    return casts
+
+
 def _build_join(
     node: JoinNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
 ) -> pl.LazyFrame:
@@ -678,10 +747,19 @@ def _build_join(
         temporary.append(name)
 
     left = inputs[LEFT_PORT]
+    casts = _key_casts(node, left.collect_schema(), inputs[RIGHT_PORT].collect_schema())
+    if any(cast is not None for cast in casts):
+        left = left.with_columns(
+            [
+                pl.col(key.left).cast(cast)
+                for key, cast in zip(node.params.keys, casts, strict=True)
+                if cast is not None
+            ]
+        )
     right = inputs[RIGHT_PORT].select(
         [
-            pl.col(key.right).alias(alias)
-            for key, alias in zip(node.params.keys, temporary, strict=True)
+            (pl.col(key.right) if cast is None else pl.col(key.right).cast(cast)).alias(alias)
+            for key, alias, cast in zip(node.params.keys, temporary, casts, strict=True)
         ]
         + [pl.col(name).alias(alias) for name, alias in right_names.items()]
     )
@@ -723,9 +801,13 @@ def join_row_count(node: JoinNode, left: pl.DataFrame, right: pl.DataFrame) -> i
     join that repeated keys would blow up is found before any memory is spent.
     """
     names = [f"k{index}" for index in range(len(node.params.keys))]
+    casts = _key_casts(node, left.schema, right.schema)
 
     def counts(frame: pl.DataFrame, columns: list[str], label: str) -> pl.LazyFrame:
-        keys = [pl.col(column).alias(name) for column, name in zip(columns, names, strict=True)]
+        keys = [
+            (pl.col(column) if cast is None else pl.col(column).cast(cast)).alias(name)
+            for column, name, cast in zip(columns, names, casts, strict=True)
+        ]
         return frame.lazy().select(keys).group_by(names).agg(pl.len().cast(pl.Int64).alias(label))
 
     pairs = counts(left, [key.left for key in node.params.keys], "n_left").join(
@@ -891,8 +973,8 @@ def collect(
             result = finished
     except pl.exceptions.PolarsError as exc:
         raise NodeExecutionError(
-            "데이터를 처리하는 중 오류가 발생했습니다. 정수 합계가 표현 범위를 넘었을 수 있습니다."
+            "데이터를 처리하는 중 오류가 발생했습니다. 합계가 표현 범위를 넘었을 수 있습니다."
         ) from exc
-    if dict(result.schema) != expected.polars_schema():
+    if not expected.matches(result.schema):
         raise NodeExecutionError("처리 결과의 스키마가 예상과 다릅니다.")
     return result

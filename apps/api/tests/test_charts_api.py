@@ -216,6 +216,9 @@ def test_bar_data(client: TestClient, shop: dict[str, Any]) -> None:
         "kind": "series",
         "categories": ["서울", "부산", "대구", None],
         "values": [1500.0, 1250.0, -50.0, None],
+        # Integer sums are exact (ADR-017); these fit a float, so nothing is approximate.
+        "exact_values": ["1500", "1250", "-50", None],
+        "approximate": False,
         "total_groups": 4,
         "truncated": False,
         "excluded_rows": 0,
@@ -242,6 +245,8 @@ def test_line_data_is_ordered_and_leaves_out_rows_without_an_x(
         "kind": "series",
         "categories": ["2026-01", "2026-02", "2027-03"],
         "values": [2000.0, 450.0, -50.0],
+        "exact_values": ["2000", "450", "-50"],
+        "approximate": False,
         "total_groups": 3,
         "truncated": False,
         "excluded_rows": 1,
@@ -263,6 +268,15 @@ def test_scatter_data(client: TestClient, shop: dict[str, Any]) -> None:
     assert data == {
         "kind": "points",
         "points": [[1200.0, 1.5], [800.0, 2.5], [300.0, 4.0], [-50.0, 3.0], [450.0, 2.0]],
+        # The integer column has exact text; the float column needs none.
+        "exact_points": [
+            ["1200", None],
+            ["800", None],
+            ["300", None],
+            ["-50", None],
+            ["450", None],
+        ],
+        "approximate": False,
         "valid_rows": 5,
         "sampled": False,
         "row_count": 6,

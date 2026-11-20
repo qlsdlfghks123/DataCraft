@@ -6,9 +6,11 @@ import datetime as dt
 import itertools
 import math
 from collections.abc import Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import polars as pl
 import pytest
 
@@ -171,7 +173,7 @@ def test_grouping_by_other_types_keeps_their_values(store: AnalyticsStore) -> No
     assert by_date == [(dt.date(2026, 1, 3), 1)]
 
 
-def test_a_sum_cannot_overflow(tmp_path: Path) -> None:
+def test_an_integer_sum_is_exact_and_cannot_overflow(tmp_path: Path) -> None:
     analytics = AnalyticsStore(
         tmp_path / "a.duckdb", memory_limit_mb=256, temp_dir=tmp_path / "tmp"
     )
@@ -195,7 +197,90 @@ def test_a_sum_cannot_overflow(tmp_path: Path) -> None:
     finally:
         analytics.close()
 
-    assert result.rows == [("a", float(3 * huge))]
+    # Summed in 128 bits and returned as an exact integer, not a float.
+    assert result.rows == [("a", 3 * huge)]
+    assert isinstance(result.rows[0][1], int)
+
+
+@pytest.fixture
+def exact(tmp_path: Path) -> Iterator[AnalyticsStore]:
+    """Values a float cannot hold: a large integer and a long decimal (ADR-017)."""
+    analytics = AnalyticsStore(
+        tmp_path / "exact.duckdb", memory_limit_mb=256, temp_dir=tmp_path / "exact-tmp"
+    )
+    frame = pl.DataFrame(
+        {
+            "g": ["a", "a", "b"],
+            "n": [9007199254740993, 0, 1],
+            "d": pl.Series(["12345678901234567.89", "0.01", "-1.50"]).cast(pl.Decimal(38, 2)),
+        }
+    )
+    analytics.create_table(TABLE, frame, [("g", "string"), ("n", "integer"), ("d", "decimal")])
+    yield analytics
+    analytics.close()
+
+
+def test_sums_of_integers_and_decimals_are_exact(exact: AnalyticsStore) -> None:
+    # Review case (2026-11-16): this integer sum used to be 9007199254740992.0.
+    by_integer, _total, _skipped = groups(
+        exact, group_column="g", function="sum", value_column="n", order="x_asc"
+    )
+    by_decimal, _total, _skipped = groups(
+        exact, group_column="g", function="sum", value_column="d", order="x_asc"
+    )
+
+    assert by_integer == [("a", 9007199254740993), ("b", 1)]
+    assert by_decimal == [("a", Decimal("12345678901234567.90")), ("b", Decimal("-1.50"))]
+
+
+def test_min_and_max_of_decimals_are_exact(exact: AnalyticsStore) -> None:
+    rows, _total, _skipped = groups(
+        exact, group_column="g", function="max", value_column="d", order="x_asc"
+    )
+
+    assert rows == [("a", Decimal("12345678901234567.89")), ("b", Decimal("-1.50"))]
+
+
+def test_a_decimal_sum_beyond_38_digits_is_refused(tmp_path: Path) -> None:
+    analytics = AnalyticsStore(
+        tmp_path / "a.duckdb", memory_limit_mb=256, temp_dir=tmp_path / "tmp"
+    )
+    widest = "9" * 36 + ".99"
+    try:
+        analytics.create_table(
+            TABLE,
+            pl.DataFrame(
+                {"g": ["a", "a"], "v": pl.Series([widest, widest]).cast(pl.Decimal(38, 2))}
+            ),
+            [("g", "string"), ("v", "decimal")],
+        )
+        with pytest.raises(duckdb.OutOfRangeException):
+            analytics.aggregate_groups(
+                TABLE,
+                group_column="g",
+                function="sum",
+                value_column="v",
+                order="value_desc",
+                limit=5,
+                timeout_seconds=TIMEOUT,
+            )
+    finally:
+        analytics.close()
+
+
+def test_points_and_histograms_return_the_exact_stored_values(exact: AnalyticsStore) -> None:
+    sample = exact.sample_points(
+        TABLE, x_column="n", y_column="d", max_points=10, timeout_seconds=TIMEOUT
+    )
+    histogram = exact.histogram(TABLE, column="n", bins=2, timeout_seconds=TIMEOUT)
+
+    assert sample.points[0] == (9007199254740992.0, 12345678901234568.0)
+    assert sample.exact == [
+        (9007199254740993, Decimal("12345678901234567.89")),
+        (0, Decimal("0.01")),
+        (1, Decimal("-1.50")),
+    ]
+    assert histogram.exact_range == (0, 9007199254740993)
 
 
 def test_column_names_are_quoted_not_trusted(store: AnalyticsStore) -> None:

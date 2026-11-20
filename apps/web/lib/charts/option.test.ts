@@ -7,8 +7,11 @@ import {
   buildOption,
   buildTable,
   categoryLabel,
+  APPROXIMATE_BINS_NOTE,
+  APPROXIMATE_NOTE,
   dataNotes,
   formatAxisValue,
+  formatExact,
   isEmptyData,
   lineAxisKind,
 } from "@/lib/charts/option";
@@ -38,10 +41,14 @@ const SCATTER: ChartConfig = { chart_type: "scatter", x: "amount", y: "price", m
 const HISTOGRAM: ChartConfig = { chart_type: "histogram", column: "price", bins: 2 };
 
 function series(overrides: Partial<SeriesData> = {}): SeriesData {
+  const values = overrides.values ?? [1500, 1250, null];
   return {
     kind: "series",
     categories: ["서울", "부산", null],
-    values: [1500, 1250, null],
+    values,
+    // Floating point values: no exact text, the drawn value is the value.
+    exact_values: values.map(() => null),
+    approximate: false,
     total_groups: 3,
     truncated: false,
     excluded_rows: 0,
@@ -56,6 +63,11 @@ const POINTS: PointsData = {
     [1200, 1.5],
     [800, 2.5],
   ],
+  exact_points: [
+    ["1200", null],
+    ["800", null],
+  ],
+  approximate: false,
   valid_rows: 2,
   sampled: false,
   row_count: 2,
@@ -68,6 +80,7 @@ const BINS: BinsData = {
   ],
   valid_rows: 5,
   row_count: 6,
+  approximate: false,
 };
 
 type Option = {
@@ -185,7 +198,7 @@ describe("buildOption", () => {
     expect(built.series[0]).toMatchObject({ type: "scatter", data: POINTS.points });
     expect(built.xAxis).toMatchObject({ type: "value", name: "amount" });
     expect(built.yAxis).toMatchObject({ type: "value", name: "price" });
-    expect(built.tooltip.formatter({ value: [1200, 1.5] })).toBe(
+    expect(built.tooltip.formatter({ dataIndex: 0, value: [1200, 1.5] })).toBe(
       "amount: 1,200\nprice: 1.5",
     );
   });
@@ -270,6 +283,52 @@ describe("buildTable", () => {
         ["2.75 – 4", "2"],
       ],
     });
+  });
+});
+
+describe("exact values", () => {
+  // Review cases (2026-11-16): the table showed the rounded float.
+  const exact = series({
+    categories: ["서울", "부산"],
+    values: [9007199254740992, 12345678901234568],
+    exact_values: ["9007199254740993", "12345678901234567.89"],
+    approximate: true,
+  });
+
+  it("groups digits without rounding", () => {
+    expect(formatExact("9007199254740993")).toBe("9,007,199,254,740,993");
+    expect(formatExact("-12345678901234567.89")).toBe("-12,345,678,901,234,567.89");
+    expect(formatExact("0.0000001")).toBe("0.0000001");
+    expect(formatExact("not a number")).toBe("not a number");
+  });
+
+  it("shows the exact value in the table and the tooltip, not the drawn float", () => {
+    expect(buildTable(BAR, exact).rows).toEqual([
+      ["서울", "9,007,199,254,740,993"],
+      ["부산", "12,345,678,901,234,567.89"],
+    ]);
+    const tooltip = option(BAR, exact).tooltip.formatter({ dataIndex: 1 });
+    expect(tooltip).toBe("부산\namount 합계: 12,345,678,901,234,567.89");
+  });
+
+  it("shows exact scatter values and says the positions are approximate", () => {
+    const points: PointsData = {
+      ...POINTS,
+      points: [[9007199254740992, 1.5]],
+      exact_points: [["9007199254740993", null]],
+      approximate: true,
+    };
+
+    expect(buildTable(SCATTER, points).rows).toEqual([["9,007,199,254,740,993", "1.5"]]);
+    expect(option(SCATTER, points).tooltip.formatter({ dataIndex: 0 })).toBe(
+      "amount: 9,007,199,254,740,993\nprice: 1.5",
+    );
+    expect(dataNotes(points)[0]).toBe(APPROXIMATE_NOTE);
+  });
+
+  it("says so when a drawn value is an approximation", () => {
+    expect(dataNotes(exact)).toEqual([APPROXIMATE_NOTE]);
+    expect(dataNotes({ ...BINS, approximate: true })[0]).toBe(APPROXIMATE_BINS_NOTE);
   });
 });
 

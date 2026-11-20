@@ -59,8 +59,8 @@ export function PreviewTable({
               <TableCell className="text-right text-muted-foreground tabular-nums">
                 {offset + rowIndex + 1}
               </TableCell>
-              {columns.map((_column, columnIndex) => {
-                const cell = describeCell(row[columnIndex] ?? null);
+              {columns.map((column, columnIndex) => {
+                const cell = describeCell(row[columnIndex] ?? null, column.type);
                 return (
                   <TableCell
                     key={columnIndex}

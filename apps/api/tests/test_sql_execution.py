@@ -425,7 +425,7 @@ def test_values_are_json_safe_and_typed(shop: FastAPI) -> None:
         ("ts", "datetime"),
         ("t", "time"),
         ("flag", "boolean"),
-        ("dec", "float"),
+        ("dec", "decimal"),
         ("big", "integer"),
         # An untyped NULL has no column type of the app; it is shown as text.
         ("nothing", "string"),
@@ -438,7 +438,8 @@ def test_values_are_json_safe_and_typed(shop: FastAPI) -> None:
             "2026-03-04 05:06:07",
             "05:06:07",
             True,
-            2.0,
+            # A decimal keeps every digit as text (ADR-017).
+            "2.00",
             # Beyond what JavaScript can represent exactly, so sent as text.
             "18014398509481986",
             None,
@@ -447,6 +448,23 @@ def test_values_are_json_safe_and_typed(shop: FastAPI) -> None:
             "Infinity",
         ]
     ]
+
+
+def test_exact_numbers_keep_every_digit(shop: FastAPI) -> None:
+    # Review cases (2026-11-16): decimals and 128-bit sums used to become floats.
+    outcome = run(
+        shop,
+        "SELECT CAST('12345678901234567.89' AS DECIMAL(38, 2)) AS amount, "
+        "CAST('0.0000001' AS DECIMAL(18, 7)) AS tiny, "
+        "sum(x) AS total FROM (SELECT 9007199254740993::BIGINT AS x UNION ALL SELECT 0) AS t",
+    )
+
+    assert [(column.name, column.type) for column in outcome.columns] == [
+        ("amount", "decimal"),
+        ("tiny", "decimal"),
+        ("total", "integer"),
+    ]
+    assert outcome.rows == [["12345678901234567.89", "0.0000001", "9007199254740993"]]
 
 
 def test_results_are_cut_at_the_row_limit_and_say_so(shop: FastAPI) -> None:

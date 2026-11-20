@@ -6,6 +6,9 @@ export type ParsedLiteral =
 
 const INTEGER_RE = /^[+-]?\d+$/;
 const FLOAT_RE = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+const DECIMAL_RE = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
+/** Digits a decimal column holds (DECIMAL(38, s) on the server). */
+const DECIMAL_DIGITS = 38;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?$/;
 const TIME_RE = /^\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?$/;
@@ -13,6 +16,7 @@ const TIME_RE = /^\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?$/;
 const HINTS: Record<ColumnType, string> = {
   integer: "정수를 입력해 주세요. 예: 100",
   float: "숫자를 입력해 주세요. 예: 12.5",
+  decimal: "숫자를 지수 표기 없이 38자리 이내로 입력해 주세요. 예: 12345678901234567.89",
   boolean: "true 또는 false를 선택해 주세요.",
   string: "",
   date: "날짜를 2026-01-31 형식으로 입력해 주세요.",
@@ -45,6 +49,11 @@ export function parseLiteral(text: string, type: ColumnType): ParsedLiteral {
         ? { ok: true, value }
         : fail;
     }
+    case "decimal":
+      // Sent as text, so no digit is lost on the way (a JSON number is a float).
+      return DECIMAL_RE.test(trimmed) && decimalDigits(trimmed) <= DECIMAL_DIGITS
+        ? { ok: true, value: trimmed }
+        : fail;
     case "boolean":
       if (trimmed === "true" || trimmed === "false") {
         return { ok: true, value: trimmed === "true" };
@@ -59,6 +68,12 @@ export function parseLiteral(text: string, type: ColumnType): ParsedLiteral {
     case "time":
       return TIME_RE.test(trimmed) ? { ok: true, value: trimmed } : fail;
   }
+}
+
+/** Digits a fixed-point number needs: whole part without leading zeros, plus the fraction. */
+function decimalDigits(text: string): number {
+  const [whole = "", fraction = ""] = text.replace(/^[+-]/, "").split(".");
+  return whole.replace(/^0+/, "").length + fraction.length;
 }
 
 /** Parses a comma separated list for the `in` operator. */

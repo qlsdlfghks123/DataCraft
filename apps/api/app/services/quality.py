@@ -208,7 +208,9 @@ def measure_version(
             )
         )
 
-    numeric_names = [column.name for column in columns if column.type in ("integer", "float")]
+    numeric_names = [
+        column.name for column in columns if column.type in ("integer", "float", "decimal")
+    ]
     measures: dict[str, NumericMeasure] = {}
     for names in batches(numeric_names, numeric_batch_size(version.row_count)):
         measures.update(store.numeric_summaries(table, names, timeout_seconds=deadline.remaining()))

@@ -59,7 +59,9 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     `on_null_comparison`: `exclude` (default, as in SQL) or `include`.
   - `drop_duplicates` keeps the first occurrence; `group_by` returns groups in
     order of first occurrence. The sum of a group without values is null, and
-    an integer sum that overflows 64 bits is an error, not a wrapped number.
+    an integer sum that overflows 64 bits (or a decimal sum beyond 38 digits)
+    is an error, not a wrapped number. Decimal literals are fixed-point text
+    (`"12345678901234567.89"`), so JSON never rounds them.
   - `rename` applies all its renames at once (two columns may swap names) and
     refuses a result with two equal names, also when only the case differs.
     `sort` is stable, puts empty values first or last for every key as
@@ -282,11 +284,18 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     `datacraft-e2e` stack.
 - Parsing (`app/services/parsing.py`) reduces every format to one schema with
   fixed, documented rules — no statistical guessing:
-  - Types: `integer`, `float`, `boolean`, `string`, `date`, `datetime`, `time`.
-    Nested or binary columns are rejected, never flattened.
+  - Types: `integer`, `float`, `decimal` (exact, `DECIMAL(38, s)`),
+    `boolean`, `string`, `date`, `datetime`, `time`. Nested or binary columns
+    are rejected, never flattened.
   - CSV values are typed only when every non-null value matches a rule;
     leading-zero numbers (`007`) and integers beyond 64 bits stay text; only
     empty fields are null. JSON/JSONL string columns get the date rules only.
+  - No number changes silently (ADR-017): a CSV number column becomes `float`
+    only when every value has at most 15 significant digits; otherwise it
+    becomes `decimal` with the warning `DECIMAL_KEPT`, or — when fixed point
+    cannot hold it either (exponent notation, more than 38 digits) — `float`
+    with the warning `FLOAT_PRECISION_REDUCED`. Parquet decimals stay
+    `decimal`. JSON numbers are 64-bit floats when read.
   - XLSX: first sheet only, cached values (formulas are never evaluated). A
     column where the reader would drop cells (text such as `N/A` among
     numbers) is kept as text; whole-number floats become `integer` and

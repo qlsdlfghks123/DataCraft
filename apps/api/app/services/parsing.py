@@ -5,11 +5,15 @@ Every supported format is reduced to the same internal schema:
 * Column names are normalized by fixed rules (see ``normalize_column_names``);
   the original names are kept alongside.
 * Column types are one of ``integer`` (Int64), ``float`` (Float64),
-  ``boolean``, ``string``, ``date``, ``datetime`` (microseconds, no time zone)
-  and ``time``. Nested or binary columns are rejected, never flattened.
+  ``decimal`` (exact fixed point, Decimal(38, scale)), ``boolean``,
+  ``string``, ``date``, ``datetime`` (microseconds, no time zone) and
+  ``time``. Nested or binary columns are rejected, never flattened.
 * Typed formats (XLSX, Parquet, JSON numbers/booleans) keep their types.
   Text values are typed by explicit rules (see ``infer_text_column``):
   CSV columns by all rules, JSON/JSONL string columns by the date rules only.
+* A number is never changed silently (ADR-017): text numbers that a 64-bit
+  float cannot hold exactly become ``decimal``; when that is not possible
+  either, the column becomes ``float`` with a warning.
 
 These are fixed rules, not statistical guesses: the same bytes and options
 always produce the same table. No file content is executed or evaluated.
@@ -40,7 +44,17 @@ from app.domain.text_types import (
 )
 
 CsvEncoding = Literal["utf-8", "cp949"]
-LogicalType = Literal["integer", "float", "boolean", "string", "date", "datetime", "time"]
+LogicalType = Literal[
+    "integer", "float", "decimal", "boolean", "string", "date", "datetime", "time"
+]
+
+#: Digits of every ``decimal`` column; its scale (digits after the point) varies.
+DECIMAL_PRECISION = 38
+#: Any decimal number with at most this many significant digits survives a
+#: round trip through a 64-bit float unchanged (IEEE 754 binary64, DBL_DIG).
+FLOAT_EXACT_DIGITS = 15
+#: Smallest positive normal 64-bit float; below it digits are lost.
+_SMALLEST_NORMAL_FLOAT = 2.2250738585072014e-308
 
 SUPPORTED_ENCODINGS: tuple[CsvEncoding, ...] = ("utf-8", "cp949")
 MAX_COLUMN_NAME_LENGTH = 128
@@ -198,14 +212,86 @@ def _to_datetime(values: pl.Series) -> pl.Series:
     return normalized.str.to_datetime("%Y-%m-%d %H:%M:%S%.f", strict=False, time_unit="us")
 
 
-def infer_text_column(values: pl.Series, *, temporal_only: bool = False) -> pl.Series:
+def significant_digits(numbers: pl.Series) -> pl.Series:
+    """Significant digits of each number text ("0.0120" and "1.2e5" have 2)."""
+    digits = numbers.str.replace(r"[eE].*$", "").str.replace_all(r"[^0-9]", "")
+    return digits.str.strip_chars_start("0").str.strip_chars_end("0").str.len_chars()
+
+
+def _longest(texts: pl.Series) -> int:
+    """Characters in the longest text (0 for none)."""
+    longest = texts.str.len_chars().max()
+    return longest if isinstance(longest, int) else 0
+
+
+def _as_decimal(values: pl.Series, present: pl.Series) -> pl.Series | None:
+    """``values`` as Decimal(38, scale) with every digit kept, or None if that is impossible.
+
+    The scale is the largest number of digits after the point, so no value is
+    rounded. Numbers in exponent notation are not fixed-point text and are
+    refused, as are numbers with more than 38 digits in total.
+    """
+    if bool(present.str.contains(r"[eE]").any()):
+        return None
+    scale = _longest(present.str.extract(r"\.([0-9]*)$", 1).fill_null(""))
+    whole = present.str.replace(r"^[+-]", "").str.replace(r"\..*$", "").str.strip_chars_start("0")
+    if scale + _longest(whole) > DECIMAL_PRECISION:
+        return None
+    converted = values.cast(pl.Decimal(DECIMAL_PRECISION, scale), strict=False)
+    return converted if _parses_without_loss(values, converted) else None
+
+
+def _infer_number(
+    values: pl.Series, present: pl.Series, warnings: list[ParseWarning], label: str
+) -> pl.Series:
+    """Type number text that is not all integers: float, or decimal when float would lose digits."""
+    as_float = values.cast(pl.Float64, strict=False)
+    if not _parses_without_loss(values, as_float) or bool(as_float.is_infinite().any()):
+        # Out of the float range: kept as text, exactly as written.
+        return values
+    digits = significant_digits(present)
+    magnitude = as_float.drop_nulls().abs()
+    lossy = (digits > FLOAT_EXACT_DIGITS) | ((magnitude < _SMALLEST_NORMAL_FLOAT) & (digits > 0))
+    if not bool(lossy.any()):
+        return as_float
+    exact = _as_decimal(values, present)
+    if exact is not None:
+        warnings.append(
+            ParseWarning(
+                "DECIMAL_KEPT",
+                f"'{label}' 열에 실수로는 정확히 담을 수 없는 숫자"
+                f"(유효숫자 {FLOAT_EXACT_DIGITS}자리 초과)가 있어 정밀 소수로 저장했습니다.",
+            )
+        )
+        return exact
+    warnings.append(
+        ParseWarning(
+            "FLOAT_PRECISION_REDUCED",
+            f"'{label}' 열에 유효숫자가 {FLOAT_EXACT_DIGITS}자리를 넘는 숫자가 있지만 "
+            f"정밀 소수(최대 {DECIMAL_PRECISION}자리, 지수 표기 제외)로도 담을 수 없어 "
+            "실수로 저장했습니다. 끝자리가 원본과 다를 수 있습니다.",
+        )
+    )
+    return as_float
+
+
+def infer_text_column(
+    values: pl.Series,
+    *,
+    temporal_only: bool = False,
+    warnings: list[ParseWarning] | None = None,
+    label: str | None = None,
+) -> pl.Series:
     """Type a string column by fixed rules; return it unchanged if none applies.
 
     A rule applies only when *every* non-null value matches it and converts
-    without loss. Order: integer, float, boolean, date, datetime.
-    Integers and floats with a leading zero ("007") and integers outside the
-    64-bit range stay text. ``temporal_only`` restricts typing to the date and
-    datetime rules.
+    without loss. Order: integer, number, boolean, date, datetime.
+    Integers and numbers with a leading zero ("007") and integers outside the
+    64-bit range stay text. Numbers become ``float`` when every value has at
+    most 15 significant digits (a float holds them exactly), else ``decimal``
+    when they fit Decimal(38, scale), else ``float`` with a warning (ADR-017).
+    ``temporal_only`` restricts typing to the date and datetime rules.
+    Warnings are appended to ``warnings`` and name the column as ``label``.
     """
     present = values.drop_nulls()
     if present.len() == 0:
@@ -221,10 +307,9 @@ def infer_text_column(values: pl.Series, *, temporal_only: bool = False) -> pl.S
                 as_int = values.cast(pl.Int64, strict=False)
                 # An integer too large for Int64 is an identifier, not a quantity.
                 return as_int if _parses_without_loss(values, as_int) else values
-            as_float = values.cast(pl.Float64, strict=False)
-            if _parses_without_loss(values, as_float) and not bool(as_float.is_infinite().any()):
-                return as_float
-            return values
+            return _infer_number(
+                values, present, [] if warnings is None else warnings, label or values.name
+            )
         if not numeric_like and all_match(_BOOLEAN_RE):
             return values.str.to_lowercase() == "true"
 
@@ -262,14 +347,9 @@ def _canonicalize(
     if dtype in (pl.Float32, pl.Float64):
         return series.cast(pl.Float64), "float"
     if isinstance(dtype, pl.Decimal):
-        warnings.append(
-            ParseWarning(
-                "DECIMAL_CONVERTED",
-                f"'{original_name}' 열의 고정 소수 값을 실수로 변환했습니다. "
-                "아주 큰 값은 정밀도가 달라질 수 있습니다.",
-            )
-        )
-        return series.cast(pl.Float64), "float"
+        # Every digit is kept; only the precision is widened to the common 38.
+        scale = dtype.scale or 0
+        return series.cast(pl.Decimal(DECIMAL_PRECISION, scale)), "decimal"
     if dtype == pl.Boolean:
         return series, "boolean"
     if dtype == pl.String:
@@ -327,7 +407,12 @@ def _finalize(
         zip(frame.get_columns(), names, display_names, strict=True), start=1
     ):
         if series.dtype == pl.String and text_inference != "none":
-            series = infer_text_column(series, temporal_only=text_inference == "temporal")
+            series = infer_text_column(
+                series,
+                temporal_only=text_inference == "temporal",
+                warnings=warnings,
+                label=shown or name,
+            )
         series, logical_type = _canonicalize(series, shown or name, warnings)
         series_list.append(series.alias(name))
         columns.append(

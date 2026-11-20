@@ -12,7 +12,6 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Any
 
 import duckdb
@@ -262,8 +261,10 @@ def _logical_type(duckdb_type: str) -> LogicalType:
     base = duckdb_type.split("(", 1)[0].strip().upper()
     if base in _INTEGER_TYPES:
         return "integer"
-    if base in {"DOUBLE", "FLOAT", "REAL", "DECIMAL"}:
+    if base in {"DOUBLE", "FLOAT", "REAL"}:
         return "float"
+    if base in {"DECIMAL", "NUMERIC"}:
+        return "decimal"
     if base == "BOOLEAN":
         return "boolean"
     if base == "DATE":
@@ -276,8 +277,7 @@ def _logical_type(duckdb_type: str) -> LogicalType:
 
 
 def _cell(value: Any) -> Any:
-    if isinstance(value, Decimal):
-        return to_json_cell(float(value)) if value.is_finite() else str(value)
+    # Decimals keep every digit as text, like the dataset preview (ADR-017).
     return to_json_cell(value)
 
 

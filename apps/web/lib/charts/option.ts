@@ -47,6 +47,37 @@ export function formatValue(value: number | null): string {
   return value === null ? "–" : valueFormat.format(value);
 }
 
+const EXACT_NUMBER = /^(-?)(\d+)(\.\d+)?$/;
+
+/**
+ * Exact decimal text from the server with digit grouping and every digit
+ * kept ("12345678901234567.89" → "12,345,678,901,234,567.89"). It is never
+ * turned into a JavaScript number, which would round it.
+ */
+export function formatExact(text: string): string {
+  const match = EXACT_NUMBER.exec(text);
+  if (!match) {
+    return text;
+  }
+  const [, sign = "", whole = "", fraction = ""] = match;
+  return `${sign}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${fraction}`;
+}
+
+/** A value as shown in a tooltip or the table: the exact text when there is one. */
+export function displayValue(value: number | null, exact: string | null | undefined): string {
+  return exact === null || exact === undefined ? formatValue(value) : formatExact(exact);
+}
+
+function seriesText(data: SeriesData, index: number): string {
+  return displayValue(data.values[index] ?? null, data.exact_values[index]);
+}
+
+function pointText(data: PointsData, index: number): [string, string] {
+  const [x, y] = data.points[index] ?? [null, null];
+  const [exactX, exactY] = data.exact_points[index] ?? [null, null];
+  return [displayValue(x, exactX), displayValue(y, exactY)];
+}
+
 export function categoryLabel(category: unknown): string {
   if (category === null || category === undefined) {
     return EMPTY_LABEL;
@@ -162,7 +193,7 @@ function barOption(config: ChartConfig, data: SeriesData): EChartsCoreOption {
     tooltip: {
       ...tooltip("item"),
       formatter: (item: { dataIndex: number }) =>
-        `${labels[item.dataIndex]}\n${measure}: ${formatValue(data.values[item.dataIndex] ?? null)}`,
+        `${labels[item.dataIndex]}\n${measure}: ${seriesText(data, item.dataIndex)}`,
     },
     xAxis: categoryAxis(labels, describeDimension(config)),
     yAxis: valueAxis(measure, countsRows(config)),
@@ -214,7 +245,7 @@ function lineOption(config: ChartConfig, data: SeriesData): EChartsCoreOption {
       ...tooltip("axis"),
       formatter: (items: { dataIndex: number }[]) => {
         const index = items[0]?.dataIndex ?? 0;
-        return `${labels[index]}\n${measure}: ${formatValue(data.values[index] ?? null)}`;
+        return `${labels[index]}\n${measure}: ${seriesText(data, index)}`;
       },
     },
     xAxis,
@@ -250,8 +281,10 @@ function scatterOption(config: ChartConfig, data: PointsData): EChartsCoreOption
     grid: GRID,
     tooltip: {
       ...tooltip("item"),
-      formatter: (item: { value: [number, number] }) =>
-        `${xName}: ${formatValue(item.value[0])}\n${yName}: ${formatValue(item.value[1])}`,
+      formatter: (item: { dataIndex: number }) => {
+        const [x, y] = pointText(data, item.dataIndex);
+        return `${xName}: ${x}\n${yName}: ${y}`;
+      },
     },
     xAxis: {
       ...valueAxis(xName),
@@ -338,7 +371,7 @@ export function buildTable(config: ChartConfig, data: ChartData): ChartTable {
       headers: [describeDimension(config) || "범주", describeMeasure(config) || "값"],
       rows: data.categories.map((category, index) => [
         categoryLabel(category),
-        formatValue(data.values[index] ?? null),
+        seriesText(data, index),
       ]),
     };
   }
@@ -346,7 +379,7 @@ export function buildTable(config: ChartConfig, data: ChartData): ChartTable {
     const [xName, yName] = config.chart_type === "scatter" ? [config.x, config.y] : ["x", "y"];
     return {
       headers: [xName, yName],
-      rows: data.points.map(([x, y]) => [formatValue(x), formatValue(y)]),
+      rows: data.points.map((_point, index) => pointText(data, index)),
     };
   }
   return {
@@ -355,9 +388,18 @@ export function buildTable(config: ChartConfig, data: ChartData): ChartTable {
   };
 }
 
-/** What the chart does not show: cut-off groups, sampling, rows left out. */
+/** Said when a drawn value is a float approximation of the stored value (ADR-017). */
+export const APPROXIMATE_NOTE =
+  "차트의 막대·선·점 위치는 실수 근삿값입니다. 정확한 값은 툴팁과 ‘표로 보기’에서 확인하세요.";
+export const APPROXIMATE_BINS_NOTE =
+  "구간 경계는 실수로 계산한 근삿값입니다. 이 열에는 실수로 정확히 나타낼 수 없는 값이 있습니다.";
+
+/** What the chart does not show: cut-off groups, sampling, rows left out, approximations. */
 export function dataNotes(data: ChartData): string[] {
   const notes: string[] = [];
+  if (data.approximate) {
+    notes.push(data.kind === "bins" ? APPROXIMATE_BINS_NOTE : APPROXIMATE_NOTE);
+  }
   if (data.kind === "series") {
     if (data.truncated) {
       notes.push(

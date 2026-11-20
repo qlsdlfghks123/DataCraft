@@ -61,7 +61,7 @@ export const CHART_LIMITS = {
   histogram: { min: 2, max: 100, fallback: 20 },
 } as const;
 
-const NUMERIC: readonly ColumnType[] = ["integer", "float"];
+const NUMERIC: readonly ColumnType[] = ["integer", "float", "decimal"];
 const TEMPORAL: readonly ColumnType[] = ["date", "datetime"];
 const ORDERED: readonly ColumnType[] = [...NUMERIC, ...TEMPORAL, "time"];
 

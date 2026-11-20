@@ -954,6 +954,8 @@ export interface components {
          * @description Row counts per value range (histograms). The last range includes its end.
          */
         BinsDataOut: {
+            /** Approximate */
+            approximate: boolean;
             /** Bins */
             bins: components["schemas"]["BinOut"][];
             /**
@@ -1058,7 +1060,7 @@ export interface components {
             /** Base Null Count */
             base_null_count: number | null;
             /** Base Type */
-            base_type: ("integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time") | null;
+            base_type: ("integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time") | null;
             /**
              * Change
              * @enum {string}
@@ -1069,7 +1071,7 @@ export interface components {
             /** Target Null Count */
             target_null_count: number | null;
             /** Target Type */
-            target_type: ("integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time") | null;
+            target_type: ("integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time") | null;
         };
         /** ColumnOut */
         ColumnOut: {
@@ -1085,7 +1087,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
+            type: "integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time";
         };
         /** ColumnProfileOut */
         ColumnProfileOut: {
@@ -1118,7 +1120,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
+            type: "integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time";
         };
         /** ComparisonOut */
         ComparisonOut: {
@@ -1960,6 +1962,13 @@ export interface components {
          * @description ``[x, y]`` pairs (scatter plots).
          */
         PointsDataOut: {
+            /** Approximate */
+            approximate: boolean;
+            /** Exact Points */
+            exact_points: [
+                string | null,
+                string | null
+            ][];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1995,7 +2004,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
+            type: "integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time";
         };
         /**
          * PreviewOut
@@ -2362,7 +2371,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
+            type: "integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time";
         };
         /** SelectNode */
         SelectNode: {
@@ -2386,8 +2395,12 @@ export interface components {
          * @description One value per group, in display order (bar and line charts).
          */
         SeriesDataOut: {
+            /** Approximate */
+            approximate: boolean;
             /** Categories */
             categories: unknown[];
+            /** Exact Values */
+            exact_values: (string | null)[];
             /** Excluded Rows */
             excluded_rows: number;
             /**
@@ -2472,7 +2485,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "integer" | "float" | "boolean" | "string" | "date" | "datetime" | "time";
+            type: "integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time";
         };
         /** SqlQueryRequest */
         SqlQueryRequest: {

@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import unicodedata
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 import duckdb
@@ -51,7 +52,12 @@ class SeriesData:
     """One value per group (bar, line)."""
 
     categories: list[Any]
+    #: Values to draw (floating point).
     values: list[float | None]
+    #: Exact decimal text of integer and decimal values; None for floats.
+    exact_values: list[str | None]
+    #: A drawn value differs from its exact value.
+    approximate: bool
     #: Groups the data has; more than ``len(categories)`` when cut off.
     total_groups: int
     truncated: bool
@@ -65,6 +71,10 @@ class PointsData:
     """Pairs of numbers (scatter)."""
 
     points: list[tuple[float, float]]
+    #: Exact decimal text of the same pairs; None for floats.
+    exact_points: list[tuple[str | None, str | None]]
+    #: A drawn position differs from its exact value.
+    approximate: bool
     #: Rows with a finite number in both columns.
     valid_rows: int
     #: True when ``points`` is an evenly spaced sample of the valid rows.
@@ -80,6 +90,8 @@ class BinsData:
     #: Rows with a finite number in the column.
     valid_rows: int
     row_count: int
+    #: The range ends come from values a float does not hold exactly.
+    approximate: bool
 
 
 ChartData = SeriesData | PointsData | BinsData
@@ -295,6 +307,33 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def exact_text(value: Any) -> str | None:
+    """Decimal text of an integer or decimal value; None for floats and empty values.
+
+    Floats need no exact text: what is drawn is the stored value itself.
+    """
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, Decimal) and value.is_finite():
+        return format(value, "f")
+    return None
+
+
+def loses_precision(value: Any) -> bool:
+    """True when drawing ``value`` as a float shows a different number."""
+    if isinstance(value, bool) or value is None:
+        return False
+    if isinstance(value, int):
+        return int(float(value)) != value
+    if isinstance(value, Decimal) and value.is_finite():
+        number = float(value)
+        # The shortest text of the float is what a viewer reads.
+        return not math.isfinite(number) or Decimal(repr(number)) != value
+    return False
+
+
 def _series(
     store: AnalyticsStore,
     version: DatasetVersion,
@@ -314,9 +353,12 @@ def _series(
         skip_empty_groups=is_line,
         timeout_seconds=timeout_seconds,
     )
+    raw = [value for _key, value in grouped.rows]
     return SeriesData(
         categories=[to_json_cell(key) for key, _value in grouped.rows],
-        values=[_number(value) for _key, value in grouped.rows],
+        values=[_number(value) for value in raw],
+        exact_values=[exact_text(value) for value in raw],
+        approximate=any(loses_precision(value) for value in raw),
         total_groups=grouped.total_groups,
         truncated=grouped.total_groups > len(grouped.rows),
         excluded_rows=grouped.skipped_rows,
@@ -336,6 +378,8 @@ def _points(
     )
     return PointsData(
         points=sample.points,
+        exact_points=[(exact_text(x), exact_text(y)) for x, y in sample.exact],
+        approximate=any(loses_precision(x) or loses_precision(y) for x, y in sample.exact),
         valid_rows=sample.valid_rows,
         sampled=sample.valid_rows > len(sample.points),
         row_count=version.row_count,
@@ -352,7 +396,10 @@ def _bins(
         timeout_seconds=timeout_seconds,
     )
     return BinsData(
-        bins=histogram.bins, valid_rows=histogram.valid_rows, row_count=version.row_count
+        bins=histogram.bins,
+        valid_rows=histogram.valid_rows,
+        row_count=version.row_count,
+        approximate=any(loses_precision(value) for value in histogram.exact_range),
     )
 
 
@@ -379,4 +426,12 @@ def compute_chart(
             ErrorCode.RESOURCE_LIMIT,
             "차트 데이터를 계산하는 중 메모리 한도를 넘었습니다.",
             status_code=413,
+        ) from error
+    except duckdb.OutOfRangeException as error:
+        # Only an exact decimal sum can leave its 38 digits.
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR,
+            "합계가 정밀 소수로 표현할 수 있는 범위(38자리)를 넘었습니다. "
+            "다른 집계를 선택해 주세요.",
+            status_code=422,
         ) from error

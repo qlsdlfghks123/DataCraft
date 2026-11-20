@@ -246,6 +246,10 @@
         "additionalProperties": false,
         "description": "Row counts per value range (histograms). The last range includes its end.",
         "properties": {
+          "approximate": {
+            "title": "Approximate",
+            "type": "boolean"
+          },
           "bins": {
             "items": {
               "$ref": "#/components/schemas/BinOut"
@@ -271,7 +275,8 @@
           "kind",
           "bins",
           "valid_rows",
-          "row_count"
+          "row_count",
+          "approximate"
         ],
         "title": "BinsDataOut",
         "type": "object"
@@ -610,6 +615,7 @@
                 "enum": [
                   "integer",
                   "float",
+                  "decimal",
                   "boolean",
                   "string",
                   "date",
@@ -655,6 +661,7 @@
                 "enum": [
                   "integer",
                   "float",
+                  "decimal",
                   "boolean",
                   "string",
                   "date",
@@ -704,6 +711,7 @@
             "enum": [
               "integer",
               "float",
+              "decimal",
               "boolean",
               "string",
               "date",
@@ -831,6 +839,7 @@
             "enum": [
               "integer",
               "float",
+              "decimal",
               "boolean",
               "string",
               "date",
@@ -3144,6 +3153,41 @@
         "additionalProperties": false,
         "description": "``[x, y]`` pairs (scatter plots).",
         "properties": {
+          "approximate": {
+            "title": "Approximate",
+            "type": "boolean"
+          },
+          "exact_points": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Exact Points",
+            "type": "array"
+          },
           "kind": {
             "const": "points",
             "title": "Kind",
@@ -3182,6 +3226,8 @@
         "required": [
           "kind",
           "points",
+          "exact_points",
+          "approximate",
           "valid_rows",
           "sampled",
           "row_count"
@@ -3224,6 +3270,7 @@
             "enum": [
               "integer",
               "float",
+              "decimal",
               "boolean",
               "string",
               "date",
@@ -4202,6 +4249,7 @@
             "enum": [
               "integer",
               "float",
+              "decimal",
               "boolean",
               "string",
               "date",
@@ -4275,9 +4323,27 @@
         "additionalProperties": false,
         "description": "One value per group, in display order (bar and line charts).",
         "properties": {
+          "approximate": {
+            "title": "Approximate",
+            "type": "boolean"
+          },
           "categories": {
             "items": {},
             "title": "Categories",
+            "type": "array"
+          },
+          "exact_values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Exact Values",
             "type": "array"
           },
           "excluded_rows": {
@@ -4320,6 +4386,8 @@
           "kind",
           "categories",
           "values",
+          "exact_values",
+          "approximate",
           "total_groups",
           "truncated",
           "excluded_rows",
@@ -4489,6 +4557,7 @@
             "enum": [
               "integer",
               "float",
+              "decimal",
               "boolean",
               "string",
               "date",

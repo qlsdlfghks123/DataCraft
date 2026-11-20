@@ -11,7 +11,7 @@ from app.db.models import Dataset, DatasetVersion, FileAsset
 from app.schemas.common import ApiModel
 
 FileFormatName = Literal["csv", "xlsx", "json", "jsonl", "parquet"]
-ColumnType = Literal["integer", "float", "boolean", "string", "date", "datetime", "time"]
+ColumnType = Literal["integer", "float", "decimal", "boolean", "string", "date", "datetime", "time"]
 
 
 class FileAssetOut(ApiModel):

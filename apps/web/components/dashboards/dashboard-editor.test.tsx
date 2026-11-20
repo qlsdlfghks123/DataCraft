@@ -70,6 +70,8 @@ const DATA: ChartData = {
   kind: "series",
   categories: ["서울"],
   values: [3],
+  exact_values: ["3"],
+  approximate: false,
   total_groups: 1,
   truncated: false,
   excluded_rows: 0,

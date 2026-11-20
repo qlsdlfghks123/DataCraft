@@ -32,7 +32,7 @@ MAX_LINE_POINTS = 2000
 MAX_SCATTER_POINTS = 5000
 MAX_HISTOGRAM_BINS = 100
 
-NUMERIC_TYPES = frozenset({"integer", "float"})
+NUMERIC_TYPES = frozenset({"integer", "float", "decimal"})
 TEMPORAL_TYPES = frozenset({"date", "datetime"})
 #: Column types with a natural order, which a line needs on its x axis.
 ORDERED_TYPES = NUMERIC_TYPES | TEMPORAL_TYPES | {"time"}

@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -208,7 +209,8 @@ def to_json_cell(value: Any) -> Any:
     """Convert one stored value to a JSON-safe value that survives a browser.
 
     Dates and times become ISO 8601 text; non-finite floats and integers
-    outside the exactly representable JavaScript range become text.
+    outside the exactly representable JavaScript range become text. Decimals
+    become fixed-point text with every digit ("0.0000001", never "1E-7").
     """
     if value is None or isinstance(value, bool | str):
         return value
@@ -224,6 +226,8 @@ def to_json_cell(value: Any) -> Any:
         return value.isoformat(sep=" ", timespec="microseconds" if value.microsecond else "seconds")
     if isinstance(value, dt.date | dt.time):
         return value.isoformat()
+    if isinstance(value, Decimal):
+        return format(value, "f")
     return str(value)
 
 

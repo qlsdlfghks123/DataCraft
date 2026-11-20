@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from app.services.parsing import (
     infer_text_column,
     normalize_column_names,
     parse_file,
+    significant_digits,
 )
 
 LIMITS = ParseLimits(max_rows=100_000, max_columns=100)
@@ -263,6 +265,120 @@ def test_text_typing_rules(
 
     assert typed.dtype == expected_dtype
     assert typed.to_list() == expected_values
+
+
+@pytest.mark.parametrize(
+    ("text", "digits"),
+    [
+        ("0", 0),
+        ("0.000", 0),
+        ("12.5", 3),
+        ("-0.0120", 2),
+        ("1200", 2),
+        ("1.5e300", 2),
+        ("+.25", 2),
+        ("12345678901234567.89", 19),
+    ],
+)
+def test_significant_digits(text: str, digits: int) -> None:
+    assert significant_digits(pl.Series([text])).to_list() == [digits]
+
+
+def test_csv_number_beyond_float_precision_becomes_decimal(tmp_path: Path) -> None:
+    # Review case (2026-11-16): this value used to become 12345678901234568
+    # without a warning.
+    table = parse_csv_text(tmp_path, "amount\n12345678901234567.89\n0.5\n-3\n")
+
+    assert types_of(table) == {"amount": "decimal"}
+    assert table.frame.schema == {"amount": pl.Decimal(38, 2)}
+    assert table.frame["amount"].to_list() == [
+        Decimal("12345678901234567.89"),
+        Decimal("0.50"),
+        Decimal("-3.00"),
+    ]
+    assert [w.code for w in table.warnings] == ["DECIMAL_KEPT"]
+    assert "'amount'" in table.warnings[0].message
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["0.1", "123456789012345"],  # 15 significant digits
+        ["1234567890.12345", "-0.000000000000001"],
+        ["1.5e10", "2.25E-3"],
+        ["1e22"],
+    ],
+)
+def test_csv_numbers_a_float_holds_exactly_stay_float(tmp_path: Path, values: list[str]) -> None:
+    table = parse_csv_text(tmp_path, "x\n" + "\n".join(values) + "\n")
+
+    assert types_of(table) == {"x": "float"}
+    assert table.frame["x"].to_list() == [float(value) for value in values]
+    assert table.warnings == []
+
+
+def test_csv_sixteen_significant_digits_become_decimal(tmp_path: Path) -> None:
+    table = parse_csv_text(tmp_path, "x\n0.1\n1234567890.123456\n")
+
+    assert types_of(table) == {"x": "decimal"}
+    assert table.frame["x"].to_list() == [Decimal("0.100000"), Decimal("1234567890.123456")]
+
+
+def test_csv_decimal_scale_is_the_longest_fraction(tmp_path: Path) -> None:
+    table = parse_csv_text(tmp_path, "x\n1.5\n2.\n.1234567890123456789\n")
+
+    assert table.frame.schema == {"x": pl.Decimal(38, 19)}
+    assert table.frame["x"].to_list() == [
+        Decimal("1.5"),
+        Decimal("2"),
+        Decimal(".1234567890123456789"),
+    ]
+
+
+def test_csv_decimal_at_38_digits(tmp_path: Path) -> None:
+    widest = "1234567890123456789012345678901234567.8"  # 38 digits
+
+    table = parse_csv_text(tmp_path, f"x\n{widest}\n0.5\n")
+
+    assert table.frame.schema == {"x": pl.Decimal(38, 1)}
+    assert table.frame["x"].to_list() == [Decimal(widest), Decimal("0.5")]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        # 39 digits do not fit DECIMAL(38).
+        ["1234567890123456789012345678901234567.89"],
+        # 20 whole digits + 19 fraction digits (scale from another value).
+        ["12345678901234567890.5", "0.1234567890123456789"],
+        # Exponent notation is not fixed-point text.
+        ["1.2345678901234567e5", "0.5"],
+    ],
+)
+def test_csv_number_no_type_holds_exactly_becomes_float_with_warning(
+    tmp_path: Path, values: list[str]
+) -> None:
+    table = parse_csv_text(tmp_path, "x\n" + "\n".join(values) + "\n")
+
+    assert types_of(table) == {"x": "float"}
+    assert table.frame["x"].to_list() == [float(value) for value in values]
+    assert [w.code for w in table.warnings] == ["FLOAT_PRECISION_REDUCED"]
+
+
+def test_csv_number_below_the_normal_float_range_is_not_silently_rounded(
+    tmp_path: Path,
+) -> None:
+    table = parse_csv_text(tmp_path, "x\n0.5\n1e-320\n")
+
+    assert types_of(table) == {"x": "float"}
+    assert [w.code for w in table.warnings] == ["FLOAT_PRECISION_REDUCED"]
+
+
+def test_csv_large_integer_beyond_float_precision_stays_integer(tmp_path: Path) -> None:
+    table = parse_csv_text(tmp_path, "n\n9007199254740993\n1\n")
+
+    assert types_of(table) == {"n": "integer"}
+    assert table.frame["n"].to_list() == [9007199254740993, 1]
 
 
 def test_temporal_only_typing_leaves_numbers_as_text() -> None:
@@ -554,13 +670,33 @@ def test_parquet_timezone_is_converted_to_utc_with_warning(tmp_path: Path) -> No
     assert [w.code for w in table.warnings] == ["TIMEZONE_CONVERTED"]
 
 
-def test_parquet_decimal_becomes_float_with_warning(tmp_path: Path) -> None:
-    frame = pl.DataFrame({"price": pl.Series(["1.25", "2.50"]).cast(pl.Decimal(10, 2))})
+def test_parquet_decimal_keeps_every_digit(tmp_path: Path) -> None:
+    # Review case (2026-11-16): this value used to become 12345678901234568.
+    values = ["12345678901234567.89", "1.25", "-0.01", None]
+    frame = pl.DataFrame({"price": pl.Series(values).cast(pl.Decimal(20, 2))})
 
     table = parse_parquet_frame(tmp_path, frame)
 
-    assert table.frame["price"].to_list() == [1.25, 2.5]
-    assert [w.code for w in table.warnings] == ["DECIMAL_CONVERTED"]
+    assert types_of(table) == {"price": "decimal"}
+    assert table.frame.schema == {"price": pl.Decimal(38, 2)}
+    assert table.frame["price"].to_list() == [
+        Decimal("12345678901234567.89"),
+        Decimal("1.25"),
+        Decimal("-0.01"),
+        None,
+    ]
+    assert table.warnings == []
+
+
+def test_parquet_decimal_without_fraction_stays_decimal(tmp_path: Path) -> None:
+    frame = pl.DataFrame(
+        {"n": pl.Series(["123456789012345678901234567890"]).cast(pl.Decimal(30, 0))}
+    )
+
+    table = parse_parquet_frame(tmp_path, frame)
+
+    assert table.frame.schema == {"n": pl.Decimal(38, 0)}
+    assert table.frame["n"].to_list() == [Decimal("123456789012345678901234567890")]
 
 
 def test_parquet_unsigned_overflow_becomes_text_with_warning(tmp_path: Path) -> None:

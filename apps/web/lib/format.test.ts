@@ -73,4 +73,14 @@ describe("describeCell", () => {
     expect(describeCell("=1+1").text).toBe("=1+1");
     expect(describeCell("9007199254740993").numeric).toBe(false);
   });
+
+  it("aligns exact numbers sent as text as numbers when the column type says so", () => {
+    expect(describeCell("9007199254740993", "integer")).toEqual({
+      text: "9007199254740993",
+      kind: "value",
+      numeric: true,
+    });
+    expect(describeCell("12345678901234567.89", "decimal").numeric).toBe(true);
+    expect(describeCell("12", "string").numeric).toBe(false);
+  });
 });

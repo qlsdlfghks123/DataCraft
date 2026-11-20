@@ -45,6 +45,7 @@ export function formatPercent(part: number, total: number): string {
 export const COLUMN_TYPE_LABELS: Record<ColumnType, string> = {
   integer: "정수",
   float: "실수",
+  decimal: "정밀 소수",
   boolean: "참/거짓",
   string: "문자열",
   date: "날짜",
@@ -67,8 +68,15 @@ export type CellDisplay = {
   numeric: boolean;
 };
 
-/** Text shown for one preview cell. Values are never interpreted as markup. */
-export function describeCell(value: Cell): CellDisplay {
+/** Column types whose values are numbers, also when they arrive as exact text. */
+const NUMBER_TYPES: readonly ColumnType[] = ["integer", "float", "decimal"];
+
+/**
+ * Text shown for one preview cell. Values are never interpreted as markup.
+ * Integers beyond what JavaScript holds exactly and decimals arrive as text
+ * with every digit; with the column `type` they are still aligned as numbers.
+ */
+export function describeCell(value: Cell, type?: ColumnType): CellDisplay {
   if (value === null) {
     return { text: "null", kind: "empty", numeric: false };
   }
@@ -81,5 +89,9 @@ export function describeCell(value: Cell): CellDisplay {
   if (value === "") {
     return { text: "빈 문자열", kind: "empty", numeric: false };
   }
-  return { text: value, kind: "value", numeric: false };
+  return {
+    text: value,
+    kind: "value",
+    numeric: type !== undefined && NUMBER_TYPES.includes(type),
+  };
 }

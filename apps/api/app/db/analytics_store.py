@@ -14,7 +14,7 @@ import contextlib
 import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -28,16 +28,34 @@ from app.domain.text_types import TEXT_CLASS_PATTERNS
 
 ROW_INDEX_COLUMN = "__row_index"
 
-# Internal logical type -> DuckDB column type.
+# Internal logical type -> DuckDB column type. A ``decimal`` column takes its
+# scale from the data (``duckdb_column_type``).
 DUCKDB_TYPES: dict[str, str] = {
     "integer": "BIGINT",
     "float": "DOUBLE",
+    "decimal": "DECIMAL",
     "boolean": "BOOLEAN",
     "string": "VARCHAR",
     "date": "DATE",
     "datetime": "TIMESTAMP",
     "time": "TIME",
 }
+DECIMAL_PRECISION = 38
+
+
+def duckdb_column_type(logical_type: str, dtype: pl.DataType) -> str:
+    """The DuckDB type that stores a frame column of ``logical_type`` exactly."""
+    if logical_type == "decimal":
+        if not isinstance(dtype, pl.Decimal):
+            raise AnalyticsStoreError("decimal column without decimal data")
+        scale = dtype.scale or 0
+        if not 0 <= scale <= DECIMAL_PRECISION:
+            raise AnalyticsStoreError("unsupported decimal scale")
+        return f"DECIMAL({DECIMAL_PRECISION}, {scale})"
+    if logical_type not in DUCKDB_TYPES:
+        raise AnalyticsStoreError("unsupported column definition")
+    return DUCKDB_TYPES[logical_type]
+
 
 _REQUIRED_SETTINGS = {
     "enable_external_access": "false",
@@ -85,10 +103,12 @@ class GroupedResult:
 
 @dataclass(frozen=True)
 class PointSample:
-    #: Evenly spaced ``(x, y)`` pairs in row order.
+    #: Evenly spaced ``(x, y)`` pairs in row order, as floating point.
     points: list[tuple[float, float]]
     #: Rows with a finite number in both columns.
     valid_rows: int
+    #: The stored values of the same pairs (int, Decimal or float), exactly.
+    exact: list[tuple[Any, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -97,6 +117,8 @@ class HistogramResult:
     bins: list[tuple[float, float, int]]
     #: Rows with a finite number in the column.
     valid_rows: int
+    #: The stored smallest and largest value, exactly (None without values).
+    exact_range: tuple[Any, Any] = (None, None)
 
 
 @dataclass(frozen=True)
@@ -148,7 +170,7 @@ class DuplicateRows:
 #: Text that is empty or only whitespace.
 _BLANK_TEXT = "'^\\s*$'"
 #: Types whose smallest and largest values are reported exactly.
-_EXACT_RANGE_TYPES = frozenset({"integer", "date", "datetime", "time"})
+_EXACT_RANGE_TYPES = frozenset({"integer", "decimal", "date", "datetime", "time"})
 
 
 def _sql_text(value: str) -> str:
@@ -160,9 +182,11 @@ def _float_or_none(value: Any) -> float | None:
     return None if value is None else float(value)
 
 
-#: Aggregations a chart may ask for: name -> SQL over a quoted column.
+#: Aggregations a chart may ask for: name -> SQL over a quoted column. Sums
+#: are exact for integers (128-bit) and decimals (DECIMAL(38, s)); a mean is
+#: a division and is computed in floating point (ADR-017).
 _AGGREGATES: dict[str, str] = {
-    "sum": "sum(CAST({column} AS DOUBLE))",
+    "sum": "sum({column})",
     "mean": "avg(CAST({column} AS DOUBLE))",
     "min": "min({column})",
     "max": "max({column})",
@@ -315,9 +339,10 @@ class AnalyticsStore:
             raise AnalyticsStoreError("column list does not match the data")
         definitions = [f"{quote_identifier(ROW_INDEX_COLUMN)} BIGINT NOT NULL"]
         for name, logical_type in column_types:
-            if name == ROW_INDEX_COLUMN or logical_type not in DUCKDB_TYPES:
+            if name == ROW_INDEX_COLUMN:
                 raise AnalyticsStoreError("unsupported column definition")
-            definitions.append(f"{quote_identifier(name)} {DUCKDB_TYPES[logical_type]}")
+            column_type = duckdb_column_type(logical_type, frame.schema[name])
+            definitions.append(f"{quote_identifier(name)} {column_type}")
 
         arrow_table = frame.with_row_index(ROW_INDEX_COLUMN).to_arrow()
         view_name = f"incoming_{table_name}"
@@ -509,9 +534,11 @@ class AnalyticsStore:
 
         ``function`` is ``count`` (rows, or non-empty values of
         ``value_column``) or one of sum / mean / min / max over a numeric
-        column. Sums and means are computed as floating point, so they cannot
-        overflow. ``time_bucket`` groups a date column by year, month or day
-        and labels each group with text (``2026-03``). ``order`` is one of
+        column. Sums are exact: 128-bit for integers, DECIMAL(38, s) for
+        decimals (which raises ``duckdb.OutOfRangeException`` beyond 38
+        digits); means are floating point. ``time_bucket`` groups a date
+        column by year, month or day and labels each group with text
+        (``2026-03``). ``order`` is one of
         ``value_desc``, ``value_asc``, ``x_asc``, ``x_desc``; ties are broken
         by the group key, so the result is deterministic.
         """
@@ -578,14 +605,16 @@ class AnalyticsStore:
         require_table_name(table_name)
         if max_points < 1:
             raise AnalyticsStoreError("invalid sample size")
-        x = f"CAST({self._column(table_name, x_column)} AS DOUBLE)"
-        y = f"CAST({self._column(table_name, y_column)} AS DOUBLE)"
+        raw_x = self._column(table_name, x_column)
+        raw_y = self._column(table_name, y_column)
+        x = f"CAST({raw_x} AS DOUBLE)"
+        y = f"CAST({raw_y} AS DOUBLE)"
         result = self._run_bounded(
-            f"WITH valid AS (SELECT {x} AS x, {y} AS y, "  # noqa: S608
+            f"WITH valid AS (SELECT {x} AS x, {y} AS y, {raw_x} AS rx, {raw_y} AS ry, "  # noqa: S608
             f"row_number() OVER (ORDER BY {quote_identifier(ROW_INDEX_COLUMN)}) - 1 AS n "
             f"FROM {table_name} WHERE isfinite({x}) AND isfinite({y})), "
             "counted AS (SELECT count(*) AS total FROM valid) "
-            "SELECT x, y, total FROM valid, counted "
+            "SELECT x, y, total, rx, ry FROM valid, counted "
             "WHERE n % greatest(CAST(ceil(total / CAST(? AS DOUBLE)) AS BIGINT), 1) = 0 "
             "ORDER BY n LIMIT ?",
             parameters=[max_points, max_points],
@@ -594,8 +623,9 @@ class AnalyticsStore:
         )
         rows = result.rows[:max_points]
         return PointSample(
-            points=[(float(px), float(py)) for px, py, _total in rows],
+            points=[(float(px), float(py)) for px, py, _total, _rx, _ry in rows],
             valid_rows=int(rows[0][2]) if rows else 0,
+            exact=[(rx, ry) for _px, _py, _total, rx, ry in rows],
         )
 
     def histogram(
@@ -610,19 +640,25 @@ class AnalyticsStore:
         require_table_name(table_name)
         if bins < 1:
             raise AnalyticsStoreError("invalid bin count")
-        value = f"CAST({self._column(table_name, column)} AS DOUBLE)"
-        valid = f"(SELECT {value} AS v FROM {table_name} WHERE isfinite({value}))"  # noqa: S608
+        raw = self._column(table_name, column)
+        value = f"CAST({raw} AS DOUBLE)"
+        valid = f"(SELECT {value} AS v, {raw} AS r FROM {table_name} WHERE isfinite({value}))"  # noqa: S608
         extent = self._run_bounded(
-            f"SELECT min(v), max(v), count(*) FROM {valid}",  # noqa: S608
+            f"SELECT min(v), max(v), count(*), min(r), max(r) FROM {valid}",  # noqa: S608
             max_rows=1,
             timeout_seconds=timeout_seconds,
         )
-        low, high, valid_rows = extent.rows[0]
+        low, high, valid_rows, exact_low, exact_high = extent.rows[0]
         if not valid_rows:
             return HistogramResult(bins=[], valid_rows=0)
+        exact_range = (exact_low, exact_high)
         low, high = float(low), float(high)
         if low == high:
-            return HistogramResult(bins=[(low, high, int(valid_rows))], valid_rows=int(valid_rows))
+            return HistogramResult(
+                bins=[(low, high, int(valid_rows))],
+                valid_rows=int(valid_rows),
+                exact_range=exact_range,
+            )
 
         width = (high - low) / bins
         counted = self._run_bounded(
@@ -644,6 +680,7 @@ class AnalyticsStore:
                 for index in range(bins)
             ],
             valid_rows=int(valid_rows),
+            exact_range=exact_range,
         )
 
     # --- quality profiling --------------------------------------------------

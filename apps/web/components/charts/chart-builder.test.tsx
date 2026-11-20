@@ -102,6 +102,8 @@ const SERIES: ChartData = {
   kind: "series",
   categories: ["서울", "부산"],
   values: [1500, 1250],
+  exact_values: ["1500", "1250"],
+  approximate: false,
   total_groups: 2,
   truncated: false,
   excluded_rows: 0,
