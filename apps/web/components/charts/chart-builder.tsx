@@ -8,6 +8,7 @@ import { ChevronLeft } from "lucide-react";
 import { ChartView } from "@/components/charts/chart-view";
 import { ErrorNotice } from "@/components/error-notice";
 import { PageHeader } from "@/components/page-header";
+import { DraftNotice, LeaveGuard } from "@/components/unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +16,8 @@ import { createChart, getChart, previewChart, updateChart } from "@/lib/api/char
 import { ApiError, toApiError } from "@/lib/api/client";
 import { getDataset, listDatasets } from "@/lib/api/datasets";
 import { useApiQuery } from "@/lib/api/use-api-query";
+import { draftKey } from "@/lib/drafts";
+import { useDraft } from "@/lib/use-draft";
 import {
   AGGREGATE_LABELS,
   BAR_SORT_LABELS,
@@ -24,6 +27,7 @@ import {
   CHART_TYPE_LABELS,
   TIME_BUCKET_LABELS,
   checkDraft,
+  configKey as comparableConfig,
   draftFromConfig,
   emptyDraft,
   isNumeric,
@@ -49,6 +53,14 @@ const SELECT_CLASS =
 const AGGREGATES = Object.keys(AGGREGATE_LABELS) as AggregateFunction[];
 const TIME_BUCKETS = Object.keys(TIME_BUCKET_LABELS) as TimeBucket[];
 const BAR_SORTS = Object.keys(BAR_SORT_LABELS) as BarSort[];
+
+/** What an unsaved chart draft keeps (`lib/drafts.ts`). */
+type ChartEdits = {
+  name: string;
+  datasetId: string;
+  versionId: string;
+  draft: ChartDraft;
+};
 
 function BackLink() {
   return (
@@ -334,20 +346,56 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
     config && version ? previewChart(version.id, config, signal) : Promise.resolve(null),
   );
 
+  // Without a complete configuration (also while the dataset is still loading)
+  // the form itself is compared with the saved settings.
+  const settingsChanged =
+    saved !== null &&
+    (config === null
+      ? JSON.stringify(draft) !== JSON.stringify(draftFromConfig(saved.config))
+      : comparableConfig(config) !== comparableConfig(saved.config));
   const isDirty =
     saved === null ||
     name.trim() !== saved.name ||
     pickedVersion !== saved.source.version_id ||
-    configKey !== JSON.stringify(saved.config);
+    settingsChanged;
   const canSave = config !== null && name.trim().length > 0 && !saving && isDirty;
+  // A new chart counts as edited once something was entered.
+  const hasEdits = saved === null ? name.trim() !== "" || pickedDataset !== "" : isDirty;
+  const drafts = useDraft<ChartEdits>({
+    storageKey: draftKey("chart", chart?.id ?? null),
+    payload: { name, datasetId: pickedDataset, versionId: pickedVersion, draft },
+    dirty: hasEdits,
+    base: saved?.updated_at ?? null,
+  });
+
+  function restoreDraft() {
+    const restored = drafts.takePending();
+    if (restored === null) {
+      return;
+    }
+    setName(restored.name);
+    setPickedDataset(restored.datasetId);
+    setPickedVersion(restored.versionId);
+    setDraft(restored.draft);
+  }
 
   function change(changes: Partial<ChartDraft>) {
     setDraft((current) => ({ ...current, ...changes }));
   }
 
-  async function save() {
+  /** Leaves without saving: forgets the draft and shows the saved chart again. */
+  function discardEdits() {
+    drafts.discard();
+    setName(saved?.name ?? "");
+    setPickedDataset(saved?.source.dataset_id ?? "");
+    setPickedVersion(saved?.source.version_id ?? "");
+    setDraft(saved ? draftFromConfig(saved.config) : emptyDraft());
+  }
+
+  /** Saves the chart; resolves to false when nothing was saved. */
+  async function save(): Promise<boolean> {
     if (!canSave || config === null) {
-      return;
+      return false;
     }
     setSaving(true);
     setSaveError(null);
@@ -358,8 +406,10 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
           datasetVersionId: pickedVersion,
           config,
         });
+        // The edits now live on the server; the "new chart" draft is done.
+        drafts.discard();
         router.replace(`/charts/${created.id}`);
-        return;
+        return true;
       }
       const updated = await updateChart(saved.id, {
         name: name.trim(),
@@ -368,14 +418,23 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
       });
       setSaved(updated);
       setName(updated.name);
+      setSaving(false);
+      return true;
     } catch (error) {
       setSaveError(toApiError(error));
+      setSaving(false);
+      return false;
     }
-    setSaving(false);
   }
 
   return (
     <>
+      <LeaveGuard
+        dirty={hasEdits}
+        canSave={config !== null && name.trim().length > 0}
+        onSave={save}
+        onDiscard={discardEdits}
+      />
       <BackLink />
       <PageHeader
         title={saved ? saved.name : "새 차트"}
@@ -395,6 +454,14 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
           </>
         }
       />
+      {drafts.pending ? (
+        <DraftNotice
+          savedAt={drafts.pending.savedAt}
+          outdated={drafts.pendingIsOutdated}
+          onRestore={restoreDraft}
+          onDismiss={drafts.dismissPending}
+        />
+      ) : null}
       {saveError ? (
         <ErrorNotice title="차트를 저장하지 못했습니다" error={saveError} />
       ) : null}

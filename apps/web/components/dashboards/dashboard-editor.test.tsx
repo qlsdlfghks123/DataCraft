@@ -266,6 +266,62 @@ describe("DashboardEditor", () => {
   });
 });
 
+describe("DashboardEditor (unsaved edits)", () => {
+  const DRAFT_KEY = "datacraft:draft:dashboard:dash-1";
+
+  async function rearrange() {
+    press("편집");
+    press("지역별 매출 대시보드에서 빼기");
+    press("월별 매출 높이 늘리기");
+    await waitFor(() => expect(window.localStorage.getItem(DRAFT_KEY)).not.toBeNull());
+  }
+
+  it("restores an unsaved layout after the screen was left, and can still add charts", async () => {
+    const first = render(<DashboardEditor dashboard={TWO} />);
+    await rearrange();
+    first.unmount();
+
+    render(<DashboardEditor dashboard={TWO} />);
+    const notice = await screen.findByRole("region", { name: "저장하지 않은 편집 내용" });
+    fireEvent.click(within(notice).getByRole("button", { name: "복구" }));
+
+    expect(screen.queryByRole("listitem", { name: "지역별 매출" })).toBeNull();
+    expect(layout("월별 매출")).toBe("6,0,6,5");
+    expect(screen.getByText("저장하지 않은 변경 사항이 있습니다")).toBeTruthy();
+    // Restored in edit mode; a chart added now gets a key of its own.
+    await screen.findByRole("option", { name: "단가 분포 · 막대" });
+    fireEvent.change(screen.getByLabelText("추가할 차트"), { target: { value: "c3" } });
+    press("차트 추가");
+    expect(tile("단가 분포")).toBeTruthy();
+  });
+
+  it("says when the saved dashboard changed after the draft was made", async () => {
+    const first = render(<DashboardEditor dashboard={TWO} />);
+    await rearrange();
+    first.unmount();
+
+    render(<DashboardEditor dashboard={{ ...TWO, updated_at: "2026-11-20T00:00:00Z" }} />);
+
+    expect(await screen.findByText(/그 뒤에 저장된 내용이 바뀌었습니다/)).toBeTruthy();
+  });
+
+  it("asks before leaving, and discarding forgets the draft", async () => {
+    render(<DashboardEditor dashboard={TWO} />);
+    await rearrange();
+
+    fireEvent.click(screen.getByRole("link", { name: "대시보드 목록" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "변경 버리고 이동" }));
+
+    expect(api.push).toHaveBeenCalledWith("/dashboards");
+    expect(api.updateDashboard).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull();
+    // The screen may be kept for a quick return: it shows the saved layout again.
+    expect(layout("지역별 매출")).toBe("0,0,6,4");
+    expect(screen.getByText("저장됨")).toBeTruthy();
+  });
+});
+
 describe("DashboardsScreen", () => {
   it("creates a dashboard and opens it", async () => {
     api.listDashboards.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 1000 });

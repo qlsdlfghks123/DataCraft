@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   checkDraft,
+  configKey,
   describeChart,
   describeDimension,
   describeMeasure,
@@ -131,6 +132,33 @@ describe("checkDraft", () => {
         COLUMNS,
       ).config,
     ).toBeNull();
+  });
+});
+
+describe("configKey", () => {
+  it("treats a missing value column of a row count like the server's null", () => {
+    const fromForm: ChartConfig = {
+      chart_type: "bar",
+      x: "region",
+      y: { function: "count" },
+      time_bucket: "none",
+      sort: "value_desc",
+      limit: 20,
+    };
+    const fromServer: ChartConfig = { ...fromForm, y: { function: "count", column: null } };
+    // Key order differs too: the comparison does not depend on it.
+    const reordered: ChartConfig = {
+      limit: 20,
+      sort: "value_desc",
+      time_bucket: "none",
+      y: { column: null, function: "count" },
+      x: "region",
+      chart_type: "bar",
+    };
+
+    expect(configKey(fromForm)).toBe(configKey(fromServer));
+    expect(configKey(reordered)).toBe(configKey(fromServer));
+    expect(configKey({ ...fromForm, limit: 21 })).not.toBe(configKey(fromServer));
   });
 });
 

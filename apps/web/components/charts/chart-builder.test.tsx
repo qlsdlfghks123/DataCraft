@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   deleteChart: vi.fn(),
   previewChart: vi.fn(),
   replace: vi.fn(),
+  push: vi.fn(),
 }));
 
 vi.mock("@/lib/api/datasets", () => ({
@@ -37,7 +38,7 @@ vi.mock("@/lib/api/charts", () => ({
   previewChart: api.previewChart,
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: api.replace, push: vi.fn() }),
+  useRouter: () => ({ replace: api.replace, push: api.push }),
   useParams: () => ({ id: "chart-1" }),
 }));
 // The drawing needs a real browser; what is drawn is covered by option.test.ts.
@@ -352,6 +353,30 @@ describe("ChartBuilder (saved chart)", () => {
     );
   });
 
+  it("opens a saved row-count chart with nothing to save and nothing to keep", async () => {
+    // Regression: the server returns column null for a count and the form
+    // leaves it out; that used to read as an unsaved change.
+    const counting = savedChart({
+      config: {
+        chart_type: "bar",
+        x: "region",
+        y: { function: "count", column: null },
+        time_bucket: "none",
+        sort: "value_desc",
+        limit: 20,
+      },
+    });
+    render(<ChartBuilder chart={counting} />);
+
+    // Also while the dataset is still loading, nothing counts as changed.
+    expect(screen.getByText("저장됨")).toBeTruthy();
+    await screen.findByRole("img", { name: "막대 차트: region별 행 수" });
+    expect(screen.getByText("저장됨")).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(window.localStorage.getItem("datacraft:draft:chart:chart-1")).toBeNull();
+  });
+
   it("stays on its version until the user moves it to the newest one", async () => {
     api.updateChart.mockImplementation((_id: string, changes: { name: string }) =>
       Promise.resolve(
@@ -377,6 +402,89 @@ describe("ChartBuilder (saved chart)", () => {
       config: savedChart().config,
     });
     expect(api.createChart).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChartBuilder (unsaved edits)", () => {
+  const DRAFT_KEY = "datacraft:draft:chart:chart-1";
+  const notice = () => screen.findByRole("region", { name: "저장하지 않은 편집 내용" });
+
+  async function editName(value: string) {
+    await screen.findByRole("img", { name: "막대 차트: region별 amount 합계" });
+    fireEvent.change(field("차트 이름"), { target: { value } });
+    await waitFor(() => expect(window.localStorage.getItem(DRAFT_KEY)).toContain(value));
+  }
+
+  it("keeps unsaved edits in this browser and restores them on the next visit", async () => {
+    const first = render(<ChartBuilder chart={savedChart()} />);
+    await editName("고친 이름");
+    first.unmount();
+
+    render(<ChartBuilder chart={savedChart()} />);
+    fireEvent.click(within(await notice()).getByRole("button", { name: "복구" }));
+
+    expect((field("차트 이름") as HTMLInputElement).value).toBe("고친 이름");
+    expect(screen.getByText("저장하지 않은 변경 사항이 있습니다")).toBeTruthy();
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("throws a kept draft away on request", async () => {
+    const first = render(<ChartBuilder chart={savedChart()} />);
+    await editName("버릴 이름");
+    first.unmount();
+
+    render(<ChartBuilder chart={savedChart()} />);
+    fireEvent.click(within(await notice()).getByRole("button", { name: "버리기" }));
+
+    expect(screen.queryByRole("region", { name: "저장하지 않은 편집 내용" })).toBeNull();
+    expect((field("차트 이름") as HTMLInputElement).value).toBe("지역별 매출");
+    expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
+  it("forgets the draft once the chart is saved", async () => {
+    api.updateChart.mockImplementation((_id: string, changes: { name: string }) =>
+      Promise.resolve(savedChart({ name: changes.name, updated_at: "2026-11-20T00:00:00Z" })),
+    );
+    render(<ChartBuilder chart={savedChart()} />);
+    await editName("저장할 이름");
+
+    fireEvent.click(saveButton());
+
+    await screen.findByText("저장됨");
+    await waitFor(() => expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull());
+  });
+
+  it("asks before leaving with unsaved edits, then saves and goes", async () => {
+    api.updateChart.mockImplementation((_id: string, changes: { name: string }) =>
+      Promise.resolve(savedChart({ name: changes.name })),
+    );
+    render(<ChartBuilder chart={savedChart()} />);
+    await editName("떠나기 전 이름");
+
+    fireEvent.click(screen.getByRole("link", { name: "차트 목록" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "저장하고 이동" }));
+
+    await waitFor(() => expect(api.push).toHaveBeenCalledWith("/charts"));
+    expect(api.updateChart).toHaveBeenCalledWith("chart-1", {
+      name: "떠나기 전 이름",
+      datasetVersionId: "v1",
+      config: savedChart().config,
+    });
+  });
+
+  it("does not ask when a new chart has nothing in it yet", async () => {
+    render(<ChartBuilder chart={null} />);
+    await screen.findByRole("option", { name: "shop" });
+
+    const link = screen.getByRole("link", { name: "차트 목록" });
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    // Stop the click before the link's own router handling, which needs a real app.
+    link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    link.dispatchEvent(click);
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(window.localStorage.getItem("datacraft:draft:chart:new")).toBeNull();
   });
 });
 

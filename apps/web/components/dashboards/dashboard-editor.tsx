@@ -18,6 +18,7 @@ import { ChartView } from "@/components/charts/chart-view";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { PageHeader } from "@/components/page-header";
+import { DraftNotice, LeaveGuard } from "@/components/unsaved-changes";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +26,8 @@ import { getChartData, listCharts } from "@/lib/api/charts";
 import { ApiError, toApiError } from "@/lib/api/client";
 import { getDashboard, updateDashboard } from "@/lib/api/dashboards";
 import { useApiQuery } from "@/lib/api/use-api-query";
+import { draftKey } from "@/lib/drafts";
+import { useDraft } from "@/lib/use-draft";
 import { CHART_TYPE_LABELS } from "@/lib/charts/model";
 import {
   GRID_COLUMNS,
@@ -48,6 +51,14 @@ const SELECT_CLASS =
   "h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50";
 
 type EditorTile = Tile & { chart: Chart };
+
+/** What an unsaved dashboard draft keeps (`lib/drafts.ts`). */
+type DashboardEdits = { name: string; tiles: EditorTile[] };
+
+/** The largest number used in the keys of tiles added in the editor ("new-3"). */
+function lastNewKey(tiles: readonly EditorTile[]): number {
+  return Math.max(0, ...tiles.map((tile) => Number(/^new-(\d+)$/.exec(tile.key)?.[1] ?? 0)));
+}
 
 function tilesOf(dashboard: Dashboard): EditorTile[] {
   return dashboard.widgets.map((widget) => ({
@@ -192,6 +203,23 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
   const isDirty =
     name.trim() !== saved.name || signature(tiles) !== signature(tilesOf(saved));
   const canSave = isDirty && name.trim().length > 0 && !saving;
+  const drafts = useDraft<DashboardEdits>({
+    storageKey: draftKey("dashboard", dashboard.id),
+    payload: { name, tiles },
+    dirty: isDirty,
+    base: saved.updated_at,
+  });
+
+  function restoreDraft() {
+    const restored = drafts.takePending();
+    if (restored === null) {
+      return;
+    }
+    nextKey.current = Math.max(nextKey.current, lastNewKey(restored.tiles));
+    setName(restored.name);
+    setTiles(restored.tiles);
+    setEditing(true);
+  }
   const isFull = tiles.length >= MAX_WIDGETS;
 
   function addChart() {
@@ -211,9 +239,10 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
     setSaveError(null);
   }
 
-  async function save() {
+  /** Saves the dashboard; resolves to false when nothing was saved. */
+  async function save(): Promise<boolean> {
     if (!canSave) {
-      return;
+      return false;
     }
     setSaving(true);
     setSaveError(null);
@@ -231,10 +260,13 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
       setSaved(updated);
       setName(updated.name);
       setTiles(tilesOf(updated));
+      setSaving(false);
+      return true;
     } catch (error) {
       setSaveError(toApiError(error));
+      setSaving(false);
+      return false;
     }
-    setSaving(false);
   }
 
   function beginDrag(
@@ -285,6 +317,15 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
 
   return (
     <>
+      <LeaveGuard
+        dirty={isDirty}
+        canSave={name.trim().length > 0}
+        onSave={save}
+        onDiscard={() => {
+          drafts.discard();
+          reset();
+        }}
+      />
       <BackLink />
       <PageHeader
         title={saved.name}
@@ -316,6 +357,14 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
           )
         }
       />
+      {drafts.pending ? (
+        <DraftNotice
+          savedAt={drafts.pending.savedAt}
+          outdated={drafts.pendingIsOutdated}
+          onRestore={restoreDraft}
+          onDismiss={drafts.dismissPending}
+        />
+      ) : null}
       {saveError ? (
         <ErrorNotice title="대시보드를 저장하지 못했습니다" error={saveError} />
       ) : null}

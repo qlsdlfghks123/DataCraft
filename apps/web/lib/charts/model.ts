@@ -109,6 +109,33 @@ export function emptyDraft(): ChartDraft {
   };
 }
 
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonical);
+  }
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([key, item]) => [key, canonical(item)]),
+    );
+  }
+  return value;
+}
+
+/**
+ * A configuration as comparable text. The server returns `column: null` for
+ * a row count and the form leaves it out; both mean the same chart, so
+ * neither counts as an unsaved change.
+ */
+export function configKey(config: ChartConfig): string {
+  const normalized =
+    config.chart_type === "bar" || config.chart_type === "line"
+      ? { ...config, y: { function: config.y.function, column: config.y.column ?? null } }
+      : config;
+  return JSON.stringify(canonical(normalized));
+}
+
 export function draftFromConfig(config: ChartConfig): ChartDraft {
   const draft = emptyDraft();
   draft.chartType = config.chart_type;

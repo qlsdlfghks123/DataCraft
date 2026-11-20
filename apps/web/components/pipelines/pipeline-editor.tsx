@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -44,7 +44,15 @@ import {
   SourceForm,
 } from "@/components/pipelines/node-forms";
 import { RunPanel } from "@/components/pipelines/run-panel";
+import {
+  MAX_UNDO,
+  describeRemoval,
+  removalOf,
+  undoRemoval,
+  type Removal,
+} from "@/components/pipelines/undo";
 import { ValidationPanel } from "@/components/pipelines/validation-panel";
+import { DraftNotice, LeaveGuard } from "@/components/unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,6 +68,8 @@ import {
 } from "@/lib/api/pipelines";
 import { listDatasets } from "@/lib/api/datasets";
 import { useApiQuery } from "@/lib/api/use-api-query";
+import { draftKey } from "@/lib/drafts";
+import { useDraft } from "@/lib/use-draft";
 import {
   INPUT_HANDLE,
   LEFT_HANDLE,
@@ -91,6 +101,17 @@ const NODE_COMPONENTS = { [FLOW_NODE_TYPE]: NodeCard };
 const VALIDATION_DELAY_MS = 400;
 const SELECT_CLASS =
   "h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+
+/** What an unsaved pipeline draft keeps (`lib/drafts.ts`). */
+type PipelineDraft = { name: string; graph: PipelineGraph };
+
+/** True when a key press is meant for a text field, not for the canvas. */
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  );
+}
 
 function useDebounced<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -159,6 +180,8 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   const [focusRunId, setFocusRunId] = useState<string | null>(null);
   const [runRequest, setRunRequest] = useState<"start" | "cancel" | "retry" | null>(null);
   const [runError, setRunError] = useState<ApiError | null>(null);
+  // Removed nodes and connections, newest last, for "실행 취소".
+  const [removals, setRemovals] = useState<Removal[]>([]);
 
   const graph = useMemo(
     () => fromFlow(nodes, edges, { on_null_comparison: policy }),
@@ -168,6 +191,12 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   const currentKey = useMemo(() => JSON.stringify({ name, graph }), [name, graph]);
   const [savedKey, setSavedKey] = useState(currentKey);
   const dirty = currentKey !== savedKey;
+  const draft = useDraft<PipelineDraft>({
+    storageKey: draftKey("pipeline", initial.id),
+    payload: { name, graph },
+    dirty,
+    base: `revision-${revisionNumber}`,
+  });
 
   // Validation follows the content of the graph, not its layout.
   const validationKey = useDebounced(semanticKey(graph), VALIDATION_DELAY_MS);
@@ -222,14 +251,63 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
 
   const selected = nodes.find((node) => node.selected)?.data.node ?? null;
 
-  useEffect(() => {
-    if (!dirty) {
+  function restoreDraft() {
+    const restored = draft.takePending();
+    if (restored === null) {
       return;
     }
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    setName(restored.name);
+    setPolicy(restored.graph.settings?.on_null_comparison ?? "exclude");
+    setNodes(toFlowNodes(restored.graph));
+    setEdges(toFlowEdges(restored.graph.edges));
+    setRemovals([]);
+  }
+
+  /** Leaves without saving: forgets the draft and shows the saved pipeline again. */
+  function discardEdits() {
+    draft.discard();
+    const saved = JSON.parse(savedKey) as PipelineDraft;
+    setName(saved.name);
+    setPolicy(saved.graph.settings?.on_null_comparison ?? "exclude");
+    setNodes(toFlowNodes(saved.graph));
+    setEdges(toFlowEdges(saved.graph.edges));
+    setRemovals([]);
+  }
+
+  function remember(removal: Removal) {
+    if (removal.nodes.length > 0 || removal.edges.length > 0) {
+      setRemovals((current) => [...current, removal].slice(-MAX_UNDO));
+    }
+  }
+
+  function undo() {
+    const last = removals.at(-1);
+    if (last === undefined) {
+      return;
+    }
+    const restored = undoRemoval(nodes, edges, last);
+    setNodes(restored.nodes);
+    setEdges(restored.edges);
+    setRemovals((current) => current.slice(0, -1));
+  }
+
+  const undoFromKeyboard = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "z" &&
+      !isTyping(event.target) &&
+      removals.length > 0
+    ) {
+      event.preventDefault();
+      undo();
+    }
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => undoFromKeyboard(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
 
   const selectNode = useCallback(
     (nodeId: string) =>
@@ -266,6 +344,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   }
 
   function deleteNode(nodeId: string) {
+    remember(removalOf(nodes, edges, [nodeId]));
     setNodes((current) => current.filter((node) => node.id !== nodeId));
     setEdges((current) =>
       current.filter((edge) => edge.source !== nodeId && edge.target !== nodeId),
@@ -346,6 +425,21 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
           파이프라인 목록
         </Link>
 
+        <LeaveGuard
+          dirty={dirty}
+          canSave={name.trim().length > 0 && !busy}
+          onSave={save}
+          onDiscard={discardEdits}
+        />
+        {draft.pending ? (
+          <DraftNotice
+            savedAt={draft.pending.savedAt}
+            outdated={draft.pendingIsOutdated}
+            onRestore={restoreDraft}
+            onDismiss={draft.dismissPending}
+          />
+        ) : null}
+
         <header className="flex flex-wrap items-end gap-4 border-b border-border pb-5">
           <div className="flex min-w-64 flex-1 flex-col gap-1.5">
             <Label htmlFor={nameId}>파이프라인 이름</Label>
@@ -407,6 +501,15 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
               </Button>
             ))}
           </div>
+          {removals.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite">
+              <span>{describeRemoval(removals[removals.length - 1])}</span>
+              <Button variant="outline" size="sm" onClick={undo} aria-keyshortcuts="Control+Z">
+                실행 취소
+              </Button>
+              <span className="text-xs text-muted-foreground">Ctrl+Z</span>
+            </div>
+          ) : null}
           <p className="text-xs leading-relaxed text-muted-foreground">
             노드의 오른쪽 점을 다음 노드의 왼쪽 점으로 끌어 연결합니다. 키보드로는
             노드를 선택한 뒤 ‘노드 설정’의 ‘입력 연결’에서 고를 수 있습니다. 결합
@@ -442,6 +545,17 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
                 )
               }
               deleteKeyCode={["Backspace", "Delete"]}
+              onBeforeDelete={async (going) => {
+                remember(
+                  removalOf(
+                    nodes,
+                    edges,
+                    going.nodes.map((node) => node.id),
+                    going.edges.map((edge) => edge.id),
+                  ),
+                );
+                return true;
+              }}
               fitView
               fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
             >
