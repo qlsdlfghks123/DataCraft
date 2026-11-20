@@ -20,6 +20,7 @@
 - **ADR-016 / v1.0.0 release scope:** v1.0.0은 PRD 범위를 ADR-008~015에서 정한 차이(대시보드 필터·표 위젯 없음, 삭제 대신 보관, 저장 쿼리 없음, SQL 결과 직접 내보내기 없음 등)와 함께 출시하며 그 목록을 한곳에 둔다. 홈 화면 "최근 실행"은 `GET /pipeline-runs`로 채우고, `.env.example`에 적은 설정은 모두 `compose.yaml`이 전달하는지 테스트로 검사한다. 상세: `docs/decisions/ADR-016-v1-release-scope.md`.
 - **ADR-017 / Exact numbers:** 실수(Float64)로 정확히 담을 수 없는 숫자는 조용히 바꾸지 않는다. 논리 자료형 `decimal`(정밀 소수, `DECIMAL(38, s)`)을 두어 CSV에서 유효숫자 15자리를 넘는 소수와 Parquet Decimal을 보존하고, 담을 수 없으면 실수로 저장하며 경고한다. 차트 합계는 정확하게(정수 HUGEINT, 소수 DECIMAL) 계산하고, 그리는 위치(실수)와 표·툴팁에 보이는 정확한 값을 나눠 근삿값이면 화면에 알린다. SQL 결과의 DECIMAL도 문자열로 정확히 돌려준다. 상세: `docs/decisions/ADR-017-exact-numbers.md`.
 - **ADR-018 / Unsaved edits:** 파이프라인·차트·대시보드 편집기는 저장하지 않은 내용을 이 브라우저의 `localStorage`에 초안으로 두고, 다시 열 때 복구·버리기를 묻는다. 저장하지 않은 변경이 있으면 새로고침·창 닫기에 브라우저 경고를, 앱 안 이동에 "저장하고 이동 / 변경 버리고 이동 / 계속 편집" 확인을 띄운다. 파이프라인 노드·연결 삭제는 실행 취소(Ctrl+Z)할 수 있다. 서버는 초안을 모른다. 상세: `docs/decisions/ADR-018-unsaved-edits.md`.
+- **ADR-019 / Long-running work:** 가져오기는 업로드가 도착한 뒤 시간 한도(`DATACRAFT_IMPORT_TIMEOUT_SECONDS`, 웹 프록시 300초보다 짧게)를 받고 동시에 하나만 처리하며, 넘거나 겹치면 아무것도 남기지 않고 거부한다. 파이프라인은 원본 읽기와 결합 행 수 계산에서도 취소·시간 한도를 확인한다. 결과 저장(게시) 단계는 일부러 끝까지 가며 화면이 그렇게 알린다. 상세: `docs/decisions/ADR-019-long-running-work.md`.
 
 ## 2. 시스템 구조
 

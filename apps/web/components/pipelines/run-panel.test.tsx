@@ -82,6 +82,25 @@ describe("RunPanel", () => {
     expect(screen.getAllByText(/취소하는 중입니다…/).length).toBeGreaterThan(0);
   });
 
+  it("says a run storing its result can no longer be cancelled", () => {
+    const storing = {
+      ...RUNNING,
+      progress: { stage: "storing" as const, completed_steps: 4, total_steps: 5, percent: 80 },
+    };
+    renderPanel([storing], { focusRunId: RUNNING.id });
+
+    const status = screen.getByRole("status");
+    expect(
+      within(status).getByText(
+        "결과를 저장하는 중이라 지금은 취소할 수 없습니다. 저장이 끝나면 실행도 끝납니다.",
+      ),
+    ).toBeTruthy();
+    expect(within(status).queryByRole("button", { name: "실행 취소" })).toBeNull();
+    // The history row offers no cancel either.
+    const historyCancel = screen.getByRole("button", { name: "취소" });
+    expect((historyCancel as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("says a queued run is waiting for its turn", () => {
     const queued = makeRun({
       id: "run-queued",

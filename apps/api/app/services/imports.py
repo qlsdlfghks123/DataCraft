@@ -17,8 +17,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
+import time
 import unicodedata
 import uuid
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -29,7 +33,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
 from app.core.logging import get_logger
-from app.db.analytics_store import AnalyticsStore
+from app.db.analytics_store import AnalyticsStore, QueryInterrupted
 from app.db.models import (
     AuditEvent,
     Dataset,
@@ -55,6 +59,69 @@ MAX_DATASET_NAME_LENGTH = 200
 IMPORT_JOB_KIND = "import"
 _HASH_CHUNK_ROWS = 50_000
 _INTERNAL_FAILURE_MESSAGE = "데이터를 저장하는 중 문제가 발생했습니다. 다시 시도해 주세요."
+
+
+# --- limits -------------------------------------------------------------------
+
+
+class ImportGate:
+    """At most ``limit`` imports at once; another one is refused, not queued.
+
+    Each import holds its whole table in memory, so the cap bounds memory as
+    much as time (ADR-019).
+    """
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self._slots = threading.BoundedSemaphore(limit)
+
+    @contextmanager
+    def slot(self) -> Iterator[None]:
+        if not self._slots.acquire(blocking=False):
+            at_most = f"(동시에 최대 {self.limit}개)" if self.limit > 1 else ""
+            raise AppError(
+                ErrorCode.RESOURCE_LIMIT,
+                f"다른 파일을 불러오는 중입니다{at_most}. 끝난 뒤 다시 시도해 주세요.",
+                status_code=429,
+            )
+        try:
+            yield
+        finally:
+            self._slots.release()
+
+
+class ImportTimedOut(Exception):
+    """The import ran past its time limit."""
+
+
+class ImportClock:
+    """The time limit of one import, counted from when the upload has arrived.
+
+    Reading the file is checked when it ends, typing every column and hashing
+    every chunk before they start, and loading the table is interrupted when
+    the time is up. Publishing (one SQLite commit) is never interrupted.
+    """
+
+    def __init__(self, seconds: float) -> None:
+        self._end = time.monotonic() + seconds
+
+    def check(self) -> None:
+        if time.monotonic() >= self._end:
+            raise ImportTimedOut
+
+    def remaining(self) -> float:
+        self.check()
+        return max(self._end - time.monotonic(), 0.001)
+
+
+def _timed_out(settings: Settings) -> AppError:
+    return AppError(
+        ErrorCode.RESOURCE_LIMIT,
+        f"파일을 불러오는 데 {settings.import_timeout_seconds:g}초가 넘게 걸려 중단했습니다. "
+        "아무것도 저장하지 않았습니다. 파일을 나누거나 필요한 열만 남겨 다시 시도해 주세요.",
+        status_code=408,
+    )
+
 
 logger = get_logger("imports")
 
@@ -323,16 +390,19 @@ def discard_file_asset(session: Session, settings: Settings, file_id: str) -> No
 # --- content hash -----------------------------------------------------------
 
 
-def content_sha256(parsed: ParsedTable) -> str:
+def content_sha256(parsed: ParsedTable, checkpoint: Callable[[], None] | None = None) -> str:
     """Digest of the normalized table: column names, types and every value.
 
     Two imports produce the same digest exactly when their normalized content
-    is identical, regardless of the original file format.
+    is identical, regardless of the original file format. ``checkpoint`` is
+    called before every chunk and may raise to stop.
     """
     digest = hashlib.sha256()
     header = [[column.name, column.type] for column in parsed.columns]
     digest.update(json.dumps(header, ensure_ascii=False).encode("utf-8"))
     for chunk in parsed.frame.iter_slices(_HASH_CHUNK_ROWS):
+        if checkpoint is not None:
+            checkpoint()
         # Strings are quoted, so a null (empty, unquoted) differs from "".
         digest.update(b"\x1e")
         digest.update(
@@ -444,6 +514,11 @@ def run_import(
 
     try:
         result = _import_stored_file(session, store, settings, asset, job, options)
+    except (ImportTimedOut, QueryInterrupted) as exc:
+        error = _timed_out(settings)
+        _fail_job(session, job.id, error.code.value, error.message)
+        discard_file_asset(session, settings, asset.id)
+        raise error from exc
     except AppError as exc:
         _fail_job(session, job.id, exc.code.value, exc.message)
         discard_file_asset(session, settings, asset.id)
@@ -465,6 +540,7 @@ def _import_stored_file(
 ) -> ImportResult:
     from app.db.models import FileFormat  # local import keeps module import order simple
 
+    clock = ImportClock(settings.import_timeout_seconds)
     dataset, dataset_created, version_number = _resolve_dataset(
         session, options, asset.display_name
     )
@@ -475,8 +551,9 @@ def _import_stored_file(
             max_rows=settings.max_import_rows, max_columns=settings.max_import_columns
         ),
         encoding=options.encoding,
+        checkpoint=clock.check,
     )
-    digest = content_sha256(parsed)
+    digest = content_sha256(parsed, clock.check)
 
     if not dataset_created and not options.allow_duplicate:
         # The same data in another file (for example CSV re-saved as XLSX).
@@ -513,7 +590,10 @@ def _import_stored_file(
     try:
         # Step 3: load the table in one DuckDB transaction.
         row_count = store.create_table(
-            physical_table, parsed.frame, [(c.name, c.type) for c in parsed.columns]
+            physical_table,
+            parsed.frame,
+            [(c.name, c.type) for c in parsed.columns],
+            timeout_seconds=clock.remaining(),
         )
         # Step 4: publish. One SQLite commit makes the version visible.
         version.status = VersionStatus.READY.value

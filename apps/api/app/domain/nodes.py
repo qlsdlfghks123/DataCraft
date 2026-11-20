@@ -794,11 +794,17 @@ def _build_join(
     return joined.select([*left_schema.names, *right_names.values()])
 
 
-def join_row_count(node: JoinNode, left: pl.DataFrame, right: pl.DataFrame) -> int:
+def join_row_count(
+    node: JoinNode,
+    left: pl.DataFrame,
+    right: pl.DataFrame,
+    checkpoint: Callable[[], None] | None = None,
+) -> int:
     """Exactly how many rows the join produces, without building them.
 
     Counts rows per key on each side and multiplies the matching counts, so a
     join that repeated keys would blow up is found before any memory is spent.
+    The count is stopped like ``collect`` when ``checkpoint`` raises.
     """
     names = [f"k{index}" for index in range(len(node.params.keys))]
     casts = _key_casts(node, left.schema, right.schema)
@@ -819,11 +825,14 @@ def join_row_count(node: JoinNode, left: pl.DataFrame, right: pl.DataFrame) -> i
     )
     n_left, n_right = pl.col("n_left"), pl.col("n_right")
     how = node.params.how
-    totals = pairs.select(
-        (n_left * n_right).sum().alias("matched"),
-        n_left.filter(n_right.is_null()).sum().alias("left_only"),
-        n_right.filter(n_left.is_null()).sum().alias("right_only"),
-    ).collect()
+    totals = collect_stoppable(
+        pairs.select(
+            (n_left * n_right).sum().alias("matched"),
+            n_left.filter(n_right.is_null()).sum().alias("left_only"),
+            n_right.filter(n_left.is_null()).sum().alias("right_only"),
+        ),
+        checkpoint,
+    )
     matched, left_only, right_only = (int(value or 0) for value in totals.row(0))
     return (
         matched
@@ -944,6 +953,33 @@ def build(
 _POLL_SECONDS = 0.02
 
 
+def collect_stoppable(
+    frame: pl.LazyFrame, checkpoint: Callable[[], None] | None = None
+) -> pl.DataFrame:
+    """``frame.collect()``, stopped as soon as ``checkpoint`` raises.
+
+    With a ``checkpoint`` the query runs in the background and ``checkpoint``
+    is called while it does. If it raises (cancelled, out of time), the query
+    is cancelled and the exception passes through.
+    """
+    if checkpoint is None:
+        return frame.collect()
+    query = frame.collect(background=True)
+    while (finished := query.fetch()) is None:
+        try:
+            checkpoint()
+        except BaseException:
+            query.cancel()
+            # Wait for the worker to hand over its (interrupted) result
+            # before letting go of the query; dropping it earlier makes
+            # the Polars worker thread panic with nowhere to send it.
+            with contextlib.suppress(pl.exceptions.PolarsError):
+                query.fetch_blocking()
+            raise
+        time.sleep(_POLL_SECONDS)
+    return finished
+
+
 def collect(
     frame: pl.LazyFrame, expected: TableSchema, checkpoint: Callable[[], None] | None = None
 ) -> pl.DataFrame:
@@ -954,23 +990,7 @@ def collect(
     is stopped and the exception passes through.
     """
     try:
-        if checkpoint is None:
-            result = frame.collect()
-        else:
-            query = frame.collect(background=True)
-            while (finished := query.fetch()) is None:
-                try:
-                    checkpoint()
-                except BaseException:
-                    query.cancel()
-                    # Wait for the worker to hand over its (interrupted) result
-                    # before letting go of the query; dropping it earlier makes
-                    # the Polars worker thread panic with nowhere to send it.
-                    with contextlib.suppress(pl.exceptions.PolarsError):
-                        query.fetch_blocking()
-                    raise
-                time.sleep(_POLL_SECONDS)
-            result = finished
+        result = collect_stoppable(frame, checkpoint)
     except pl.exceptions.PolarsError as exc:
         raise NodeExecutionError(
             "데이터를 처리하는 중 오류가 발생했습니다. 합계가 표현 범위를 넘었을 수 있습니다."

@@ -19,6 +19,8 @@ class LimitsOut(ApiModel):
     csv_encodings: list[str]
     max_import_rows: int
     max_import_columns: int
+    import_timeout_seconds: float
+    import_max_concurrent: int
     preview_max_rows: int
     default_page_size: int
     api_max_rows: int
@@ -43,6 +45,8 @@ def get_limits(settings: SettingsDep) -> LimitsOut:
         csv_encodings=list(SUPPORTED_ENCODINGS),
         max_import_rows=settings.max_import_rows,
         max_import_columns=settings.max_import_columns,
+        import_timeout_seconds=settings.import_timeout_seconds,
+        import_max_concurrent=settings.import_max_concurrent,
         preview_max_rows=settings.preview_max_rows,
         default_page_size=settings.default_page_size,
         api_max_rows=settings.api_max_rows,

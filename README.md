@@ -181,6 +181,8 @@ docker volume rm datacraft-studio_datacraft_storage
 | `WEB_PORT` | `3000` | `127.0.0.1`에 공개할 웹 포트(허용 Host/Origin도 함께 바뀜) |
 | `API_MEMORY_LIMIT` | `4g` | API 컨테이너 메모리 상한(넘으면 컨테이너가 재시작되고 하던 작업은 "중단됨") |
 | `DATACRAFT_MAX_UPLOAD_BYTES` / `DATACRAFT_MAX_PARQUET_UPLOAD_BYTES` | 50 MiB / 100 MiB | 업로드 파일 크기. 128 MB를 넘기려면 `apps/web/next.config.ts`의 `proxyClientMaxBodySize`도 올리고 다시 빌드 |
+| `DATACRAFT_IMPORT_TIMEOUT_SECONDS` | `240` | 파일 하나를 읽고 검사해 저장하는 시간 한도(업로드가 끝난 뒤부터). 웹 프록시의 300초보다 짧게 둡니다 |
+| `DATACRAFT_IMPORT_MAX_CONCURRENT` | `1` | 동시에 불러올 수 있는 파일 수(넘으면 거부) |
 | `DATACRAFT_PIPELINE_TIMEOUT_SECONDS` | `600` | 파이프라인 실행 시간 한도 |
 | `DATACRAFT_PIPELINE_MAX_JOIN_ROWS` | `10000000` | 결합 결과 행 수 한도(실행 전에 계산) |
 | `DATACRAFT_SQL_TIMEOUT_SECONDS` | `15` | SQL·차트 데이터·버전 비교 시간 한도 |
@@ -231,8 +233,9 @@ docker volume rm datacraft-studio_datacraft_storage
 - **SQL이 거부됨:** `SELECT`/`WITH ... SELECT` 한 문장만 실행합니다. 화면에 거부 사유가 나옵니다.
   테이블 자리에는 데이터셋 이름을 씁니다(공백·한글이 있으면 `"매출 정리"`처럼 큰따옴표).
   파일 읽기 함수(`read_csv_auto` 등)와 변경 문장은 항상 거부됩니다.
-- **SQL·품질 진단·내보내기가 시간 한도로 멈춤:** `.env`의 `DATACRAFT_SQL_TIMEOUT_SECONDS`,
-  `DATACRAFT_QUALITY_TIMEOUT_SECONDS`, `DATACRAFT_EXPORT_TIMEOUT_SECONDS`를 늘립니다. 멈춘 작업은 아무
+- **가져오기·SQL·품질 진단·내보내기가 시간 한도로 멈춤:** `.env`의 `DATACRAFT_IMPORT_TIMEOUT_SECONDS`,
+  `DATACRAFT_SQL_TIMEOUT_SECONDS`, `DATACRAFT_QUALITY_TIMEOUT_SECONDS`, `DATACRAFT_EXPORT_TIMEOUT_SECONDS`를
+  늘립니다(가져오기 한도를 300초 넘게 올리려면 `apps/web/next.config.ts`의 `proxyTimeout`도 올리고 다시 빌드). 멈춘 작업은 아무
   결과도 남기지 않습니다. 메모리 한도(413)에 걸리면 `DATACRAFT_SQL_MEMORY_LIMIT_MB`를 늘립니다.
 - **API 컨테이너가 메모리 부족으로 다시 시작됨:** `.env`의 `API_MEMORY_LIMIT`를 늘리거나(Docker Desktop의
   WSL 메모리 안에서) 데이터를 나눠 불러옵니다. 하던 가져오기·실행은 "중단됨"으로 기록되고, 이미 게시된

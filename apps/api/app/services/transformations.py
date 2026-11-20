@@ -412,7 +412,9 @@ def _evaluate(
             version = session.get(DatasetVersion, node.params.dataset_version_id)
             if version is None:  # pragma: no cover - checked during compilation
                 raise NodeExecutionError("원본 데이터셋 버전을 찾을 수 없습니다.")
-            tables[node.id] = store.read_frame(version.physical_table)
+            tables[node.id] = store.read_frame(
+                version.physical_table, checkpoint=tracker.checkpoint
+            )
             inputs = {INPUT_PORT: tables[node.id].lazy()}
             schemas = {INPUT_PORT: item.schema}
             tracker.report("reading", step_done=True)
@@ -440,7 +442,7 @@ def _check_join_size(
     tracker: _RunTracker,
     settings: Settings,
 ) -> None:
-    rows = join_row_count(node, left, right)
+    rows = join_row_count(node, left, right, tracker.checkpoint)
     if rows > settings.pipeline_max_join_rows:
         raise AppError(
             ErrorCode.RESOURCE_LIMIT,

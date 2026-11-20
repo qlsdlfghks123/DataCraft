@@ -210,13 +210,15 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
         <Button type="submit" disabled={file === null || uploading}>
           {uploading ? "불러오는 중…" : "불러오기"}
         </Button>
-        {uploading ? (
+        {/* Only sending the file can be cancelled; once it has arrived the
+            server finishes or stops within its time limit (ADR-019). */}
+        {phase.kind === "uploading" && phase.progress < 1 ? (
           <Button
             type="button"
             variant="outline"
             onClick={() => handleRef.current?.cancel()}
           >
-            취소
+            보내기 취소
           </Button>
         ) : null}
       </div>
@@ -229,8 +231,8 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
           />
           <p className="text-sm text-muted-foreground">
             {phase.progress < 1
-              ? `파일을 보내는 중입니다 (${Math.round(phase.progress * 100)}%)`
-              : "파일을 검사하고 저장하는 중입니다…"}
+              ? `파일을 보내는 중입니다 (${Math.round(phase.progress * 100)}%). 이 단계는 취소할 수 있습니다.`
+              : `서버가 파일을 검사하고 저장하는 중입니다. 이 단계는 취소할 수 없고, 최대 ${formatNumber(limits.import_timeout_seconds)}초 안에 끝나거나 아무것도 저장하지 않고 중단됩니다.`}
           </p>
         </div>
       ) : null}

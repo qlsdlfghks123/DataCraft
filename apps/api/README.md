@@ -42,6 +42,13 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 - Imports are idempotent by default: a file whose bytes are already published
   (or, for a new version, whose normalized content equals the latest version)
   is refused with `DUPLICATE_DATA`. Sending `duplicate=allow` keeps a copy.
+- Imports are bounded (ADR-019): after the upload has arrived, reading,
+  typing, hashing and loading must finish within
+  `DATACRAFT_IMPORT_TIMEOUT_SECONDS` (default 240, below the web proxy's 300);
+  otherwise `408 RESOURCE_LIMIT` and nothing is kept. The file read itself is
+  checked when it ends; the DuckDB load is interrupted. At most
+  `DATACRAFT_IMPORT_MAX_CONCURRENT` imports (default 1) run at once; another
+  is refused with `429` before its body is read.
 - Every import has a `job` row. At startup any job still `queued` or `running`
   becomes `interrupted`, so nothing stays running forever. `GET /api/v1/jobs`
   lists jobs; errors carry a stable code and a user-safe message only.

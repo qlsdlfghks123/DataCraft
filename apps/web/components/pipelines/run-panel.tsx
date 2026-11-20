@@ -23,6 +23,7 @@ import {
   RUN_STATUS_LABELS,
   isActiveRun,
   isRetryableRun,
+  isStoring,
   progressText,
   runDuration,
 } from "@/lib/pipeline/runs";
@@ -74,6 +75,7 @@ function FocusRun({
 }) {
   if (isActiveRun(run)) {
     const percent = run.progress?.percent ?? 0;
+    const storing = isStoring(run);
     return (
       <Alert role="status">
         <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
@@ -85,15 +87,23 @@ function FocusRun({
           <p className="mt-2">
             {progressText(run)} · {percent}%
           </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-2"
-            disabled={busy || run.cancel_requested}
-            onClick={() => onCancel(run.id)}
-          >
-            {run.cancel_requested ? "취소하는 중…" : "실행 취소"}
-          </Button>
+          {storing ? (
+            // Once the result is being stored the run finishes: a half-stored
+            // version is never published (ADR-008, ADR-019).
+            <p className="mt-2 text-sm">
+              결과를 저장하는 중이라 지금은 취소할 수 없습니다. 저장이 끝나면 실행도 끝납니다.
+            </p>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              disabled={busy || run.cancel_requested}
+              onClick={() => onCancel(run.id)}
+            >
+              {run.cancel_requested ? "취소하는 중…" : "실행 취소"}
+            </Button>
+          )}
         </AlertDescription>
       </Alert>
     );
@@ -262,7 +272,8 @@ export function RunPanel({
                         <Button
                           variant="ghost"
                           size="sm"
-                          disabled={busy || run.cancel_requested}
+                          disabled={busy || run.cancel_requested || isStoring(run)}
+                          title={isStoring(run) ? "결과를 저장하는 중에는 취소할 수 없습니다" : undefined}
                           onClick={() => onCancel(run.id)}
                         >
                           취소

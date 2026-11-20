@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     max_import_columns: int = Field(default=1000, gt=0)
     # Uploads are refused when free disk space would drop below this reserve.
     min_free_disk_bytes: int = Field(default=256 * MIB, ge=0)
+    # Reading, checking and storing one uploaded file is stopped after this
+    # long and nothing is kept. Below the web proxy's 300 s (next.config.ts),
+    # so the browser receives this message rather than a gateway error.
+    import_timeout_seconds: float = Field(default=240.0, gt=0)
+    # Imports processed at the same time; another one is refused (each import
+    # holds its whole table in memory).
+    import_max_concurrent: int = Field(default=1, gt=0)
 
     preview_max_rows: int = Field(default=100, gt=0)
     default_page_size: int = Field(default=50, gt=0)

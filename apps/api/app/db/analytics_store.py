@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -201,6 +202,55 @@ _GROUP_ORDERS: dict[str, str] = {
 }
 
 
+@dataclass
+class _Stop:
+    #: Why the statement was interrupted, once it was.
+    reason: BaseException | None = None
+
+
+@contextmanager
+def _stopper(
+    cursor: duckdb.DuckDBPyConnection,
+    *,
+    timeout_seconds: float | None = None,
+    checkpoint: Callable[[], None] | None = None,
+) -> Iterator[_Stop]:
+    """Interrupt ``cursor`` once the time is up or ``checkpoint`` raises.
+
+    The reason is kept in the yielded ``_Stop``. Like ``_run_bounded``, the
+    watcher keeps interrupting until the block ends, because an interrupt that
+    arrives before the statement has started is lost. Leaving the block stops
+    the watcher, so nothing after it (a rollback) is ever interrupted.
+    """
+    stop = _Stop()
+    if timeout_seconds is None and checkpoint is None:
+        yield stop
+        return
+    deadline = None if timeout_seconds is None else time.monotonic() + timeout_seconds
+    ended = threading.Event()
+
+    def watch() -> None:
+        while not ended.wait(_INTERRUPT_INTERVAL_SECONDS):
+            if stop.reason is None:
+                if deadline is not None and time.monotonic() >= deadline:
+                    stop.reason = QueryInterrupted(timed_out=True)
+                elif checkpoint is not None:
+                    try:
+                        checkpoint()
+                    except BaseException as exc:  # handed to the caller
+                        stop.reason = exc
+            if stop.reason is not None:
+                cursor.interrupt()
+
+    watcher = threading.Thread(target=watch, name="store-stopper", daemon=True)
+    watcher.start()
+    try:
+        yield stop
+    finally:
+        ended.set()
+        watcher.join()
+
+
 def quote_identifier(name: str) -> str:
     """Quote a column identifier for DuckDB. NUL cannot be represented and is refused."""
     if not name or "\x00" in name:
@@ -327,12 +377,20 @@ class AnalyticsStore:
     # --- mutations (serialized) ---------------------------------------------
 
     def create_table(
-        self, table_name: str, frame: pl.DataFrame, column_types: Sequence[tuple[str, str]]
+        self,
+        table_name: str,
+        frame: pl.DataFrame,
+        column_types: Sequence[tuple[str, str]],
+        *,
+        timeout_seconds: float | None = None,
     ) -> int:
         """Create ``table_name`` from ``frame`` atomically and return its row count.
 
         ``column_types`` lists ``(column name, logical type)`` in frame order.
-        Either the complete table exists afterwards or nothing does.
+        Either the complete table exists afterwards or nothing does. With
+        ``timeout_seconds`` the load is interrupted when it takes longer, rolled
+        back, and ``QueryInterrupted`` raised; without it (publishing a
+        pipeline result) the load always finishes.
         """
         require_table_name(table_name)
         if [name for name, _ in column_types] != frame.columns:
@@ -352,9 +410,17 @@ class AnalyticsStore:
                 cursor.execute(f"CREATE TABLE {table_name} ({', '.join(definitions)})")
                 cursor.register(view_name, arrow_table)
                 try:
-                    cursor.execute(f"INSERT INTO {table_name} SELECT * FROM {view_name}")  # noqa: S608
+                    # Only the load itself is stopped; the rollback below is not.
+                    with _stopper(cursor, timeout_seconds=timeout_seconds) as stop:
+                        try:
+                            cursor.execute(f"INSERT INTO {table_name} SELECT * FROM {view_name}")  # noqa: S608
+                        except duckdb.InterruptException as exc:
+                            raise (stop.reason or QueryInterrupted(timed_out=False)) from exc
                 finally:
-                    cursor.unregister(view_name)
+                    # After an interrupted load the transaction only accepts a
+                    # rollback; the registration ends with the cursor anyway.
+                    with contextlib.suppress(duckdb.Error):
+                        cursor.unregister(view_name)
                 row = cursor.execute(f"SELECT count(*) FROM {table_name}").fetchone()  # noqa: S608
                 inserted = int(row[0]) if row else -1
                 if inserted != frame.height:
@@ -1036,15 +1102,31 @@ class AnalyticsStore:
                 with contextlib.suppress(duckdb.Error):
                     cursor.execute("ROLLBACK")
 
-    def read_frame(self, table_name: str, columns: Sequence[str] | None = None) -> pl.DataFrame:
-        """The whole table (without the row index) as a Polars frame, in original order."""
+    def read_frame(
+        self,
+        table_name: str,
+        columns: Sequence[str] | None = None,
+        *,
+        checkpoint: Callable[[], None] | None = None,
+    ) -> pl.DataFrame:
+        """The whole table (without the row index) as a Polars frame, in original order.
+
+        ``checkpoint`` is called while the table is read; when it raises (the
+        run was cancelled or ran out of time) the read is interrupted and that
+        exception passes through.
+        """
         require_table_name(table_name)
         select_list = self._select_list(table_name, columns)
-        with self._cursor() as cursor:
-            arrow_table = cursor.sql(
-                f"SELECT {select_list} FROM {table_name} "  # noqa: S608
-                f"ORDER BY {quote_identifier(ROW_INDEX_COLUMN)}"
-            ).to_arrow_table()
+        with self._cursor() as cursor, _stopper(cursor, checkpoint=checkpoint) as stop:
+            try:
+                arrow_table = cursor.sql(
+                    f"SELECT {select_list} FROM {table_name} "  # noqa: S608
+                    f"ORDER BY {quote_identifier(ROW_INDEX_COLUMN)}"
+                ).to_arrow_table()
+            except (duckdb.InterruptException, OSError) as exc:
+                if stop.reason is not None:
+                    raise stop.reason from exc
+                raise
         frame = pl.from_arrow(arrow_table)
         if not isinstance(frame, pl.DataFrame):  # pragma: no cover - a table always yields a frame
             raise AnalyticsStoreError("unexpected result")

@@ -30,7 +30,7 @@ from app.services.datasets import (
     list_datasets,
     preview_rows,
 )
-from app.services.imports import ensure_disk_space, run_import
+from app.services.imports import ImportGate, ensure_disk_space, run_import
 from app.services.upload_stream import receive_upload
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -147,9 +147,11 @@ def get_preview(
 _UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
     400: {"model": ErrorResponse},
     404: {"model": ErrorResponse},
+    408: {"model": ErrorResponse},
     409: {"model": ErrorResponse},
     413: {"model": ErrorResponse},
     415: {"model": ErrorResponse},
+    429: {"model": ErrorResponse},
     507: {"model": ErrorResponse},
 }
 
@@ -188,18 +190,22 @@ async def import_file(
     file). With ``dataset_id`` the file becomes the next version of that dataset.
     """
     largest_limit = max(settings.max_upload_bytes, settings.max_parquet_upload_bytes)
-    ensure_disk_space(settings, largest_limit)
+    gate: ImportGate = request.app.state.import_gate
+    # Taken before the body is read, so a refused import does not upload first.
+    with gate.slot():
+        ensure_disk_space(settings, largest_limit)
 
-    upload = await receive_upload(
-        content_type=request.headers.get("content-type"),
-        content_length=request.headers.get("content-length"),
-        body=request.stream(),
-        staging_path=settings.storage.new_staging_path(),
-        limit_for=lambda file_format: settings.upload_limit_bytes(file_format.value),
-        max_any_format_bytes=largest_limit,
-    )
-    # Parsing, loading and the catalog writes are blocking work.
-    result = await run_in_threadpool(run_import, session, store, settings, upload)
+        upload = await receive_upload(
+            content_type=request.headers.get("content-type"),
+            content_length=request.headers.get("content-length"),
+            body=request.stream(),
+            staging_path=settings.storage.new_staging_path(),
+            limit_for=lambda file_format: settings.upload_limit_bytes(file_format.value),
+            max_any_format_bytes=largest_limit,
+        )
+        # Parsing, loading and the catalog writes are blocking work, bounded by
+        # DATACRAFT_IMPORT_TIMEOUT_SECONDS (ADR-019).
+        result = await run_in_threadpool(run_import, session, store, settings, upload)
     return ImportResponse(
         dataset=dataset_out(result.dataset),
         version=dataset_version_out(result.version),

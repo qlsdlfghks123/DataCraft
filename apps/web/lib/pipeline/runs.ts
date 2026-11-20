@@ -34,6 +34,14 @@ export function isActiveRun(run: Pick<PipelineRun, "status">): boolean {
   return run.status === "queued" || run.status === "running";
 }
 
+/**
+ * A running run that is storing its result. From here on a cancellation is no
+ * longer honoured: the run finishes, so no half-stored version is published.
+ */
+export function isStoring(run: Pick<PipelineRun, "status" | "progress">): boolean {
+  return run.status === "running" && run.progress?.stage === "storing";
+}
+
 /** Only a run that ended without a result can be tried again. */
 export function isRetryableRun(run: Pick<PipelineRun, "status">): boolean {
   return (

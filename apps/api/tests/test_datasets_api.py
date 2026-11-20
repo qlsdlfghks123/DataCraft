@@ -395,6 +395,8 @@ def test_limits_endpoint_reports_enforced_values(tmp_path: Path) -> None:
         "csv_encodings": ["utf-8", "cp949"],
         "max_import_rows": 5_000_000,
         "max_import_columns": 1000,
+        "import_timeout_seconds": 240.0,
+        "import_max_concurrent": 1,
         "preview_max_rows": 7,
         "default_page_size": 50,
         "api_max_rows": 1000,

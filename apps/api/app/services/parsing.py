@@ -25,6 +25,7 @@ import datetime
 import io
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -44,6 +45,8 @@ from app.domain.text_types import (
 )
 
 CsvEncoding = Literal["utf-8", "cp949"]
+#: Called between steps of a parse; raises to stop it (the import ran out of time).
+Checkpoint = Callable[[], None]
 LogicalType = Literal[
     "integer", "float", "decimal", "boolean", "string", "date", "datetime", "time"
 ]
@@ -384,7 +387,12 @@ def _finalize(
     warnings: list[ParseWarning],
     limits: ParseLimits,
     text_inference: Literal["all", "temporal", "none"],
+    checkpoint: Checkpoint | None = None,
 ) -> ParsedTable:
+    # Reading the file itself cannot be interrupted; the time limit is
+    # checked right after it and before every column is typed.
+    stop = checkpoint or (lambda: None)
+    stop()
     _check_shape(frame.height, frame.width, limits)
 
     names = normalize_column_names(original_names)
@@ -406,6 +414,7 @@ def _finalize(
     for position, (series, name, shown) in enumerate(
         zip(frame.get_columns(), names, display_names, strict=True), start=1
     ):
+        stop()
         if series.dtype == pl.String and text_inference != "none":
             series = infer_text_column(
                 series,
@@ -467,7 +476,9 @@ def detect_delimiter(utf8_data: bytes) -> str:
     return max(CSV_DELIMITERS, key=lambda delimiter: counts[delimiter])
 
 
-def parse_csv(path: Path, *, encoding: CsvEncoding, limits: ParseLimits) -> ParsedTable:
+def parse_csv(
+    path: Path, *, encoding: CsvEncoding, limits: ParseLimits, checkpoint: Checkpoint | None = None
+) -> ParsedTable:
     utf8_data = decode_text(path.read_bytes(), encoding)
     if not utf8_data.strip():
         raise _empty()
@@ -497,13 +508,16 @@ def parse_csv(path: Path, *, encoding: CsvEncoding, limits: ParseLimits) -> Pars
         warnings=[],
         limits=limits,
         text_inference="all",
+        checkpoint=checkpoint,
     )
 
 
 # --- JSON / JSONL -----------------------------------------------------------
 
 
-def parse_json(path: Path, *, lines: bool, limits: ParseLimits) -> ParsedTable:
+def parse_json(
+    path: Path, *, lines: bool, limits: ParseLimits, checkpoint: Checkpoint | None = None
+) -> ParsedTable:
     data = path.read_bytes().removeprefix(_UTF8_BOM)
     try:
         data.decode("utf-8")
@@ -528,13 +542,16 @@ def parse_json(path: Path, *, lines: bool, limits: ParseLimits) -> ParsedTable:
         warnings=[],
         limits=limits,
         text_inference="temporal",
+        checkpoint=checkpoint,
     )
 
 
 # --- Parquet ----------------------------------------------------------------
 
 
-def parse_parquet(path: Path, *, limits: ParseLimits) -> ParsedTable:
+def parse_parquet(
+    path: Path, *, limits: ParseLimits, checkpoint: Checkpoint | None = None
+) -> ParsedTable:
     try:
         # Shape and types are checked from the file footer before any data is read.
         schema = pl.read_parquet_schema(path)
@@ -558,6 +575,7 @@ def parse_parquet(path: Path, *, limits: ParseLimits) -> ParsedTable:
         warnings=[],
         limits=limits,
         text_inference="none",
+        checkpoint=checkpoint,
     )
 
 
@@ -603,7 +621,9 @@ def _reconcile_xlsx_columns(typed: pl.DataFrame, as_text: pl.DataFrame) -> pl.Da
     return pl.DataFrame(columns)
 
 
-def parse_xlsx(path: Path, *, limits: ParseLimits) -> ParsedTable:
+def parse_xlsx(
+    path: Path, *, limits: ParseLimits, checkpoint: Checkpoint | None = None
+) -> ParsedTable:
     warnings: list[ParseWarning] = []
     try:
         workbook = fastexcel.read_excel(path)
@@ -642,6 +662,7 @@ def parse_xlsx(path: Path, *, limits: ParseLimits) -> ParsedTable:
         warnings=warnings,
         limits=limits,
         text_inference="none",
+        checkpoint=checkpoint,
     )
 
 
@@ -654,14 +675,19 @@ def parse_file(
     *,
     limits: ParseLimits,
     encoding: CsvEncoding = "utf-8",
+    checkpoint: Checkpoint | None = None,
 ) -> ParsedTable:
-    """Parse a stored upload into a normalized table."""
+    """Parse a stored upload into a normalized table.
+
+    ``checkpoint`` is called after the file was read and before each column
+    is typed; when it raises, parsing stops and the exception passes through.
+    """
     if file_format is FileFormat.CSV:
-        return parse_csv(path, encoding=encoding, limits=limits)
+        return parse_csv(path, encoding=encoding, limits=limits, checkpoint=checkpoint)
     if file_format is FileFormat.JSON:
-        return parse_json(path, lines=False, limits=limits)
+        return parse_json(path, lines=False, limits=limits, checkpoint=checkpoint)
     if file_format is FileFormat.JSONL:
-        return parse_json(path, lines=True, limits=limits)
+        return parse_json(path, lines=True, limits=limits, checkpoint=checkpoint)
     if file_format is FileFormat.PARQUET:
-        return parse_parquet(path, limits=limits)
-    return parse_xlsx(path, limits=limits)
+        return parse_parquet(path, limits=limits, checkpoint=checkpoint)
+    return parse_xlsx(path, limits=limits, checkpoint=checkpoint)

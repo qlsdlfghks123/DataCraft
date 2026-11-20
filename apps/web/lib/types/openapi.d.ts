@@ -1732,6 +1732,10 @@ export interface components {
             default_page_size: number;
             /** Export Timeout Seconds */
             export_timeout_seconds: number;
+            /** Import Max Concurrent */
+            import_max_concurrent: number;
+            /** Import Timeout Seconds */
+            import_timeout_seconds: number;
             /** Max Export Bytes */
             max_export_bytes: number;
             /** Max Import Columns */
@@ -3400,6 +3404,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -3429,6 +3442,15 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

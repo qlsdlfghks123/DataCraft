@@ -5,6 +5,7 @@ import {
   activeRun,
   isActiveRun,
   isRetryableRun,
+  isStoring,
   progressText,
   RUN_STATUS_LABELS,
   runDuration,
@@ -35,6 +36,19 @@ describe("run states", () => {
       "interrupted",
       "cancelled",
     ]);
+  });
+
+  it("knows when a run is storing its result and can no longer be cancelled", () => {
+    const at = (stage: "reading" | "computing" | "storing") => ({
+      stage,
+      completed_steps: 1,
+      total_steps: 3,
+      percent: 33,
+    });
+
+    expect(isStoring(makeRun({ status: "running", progress: at("storing") }))).toBe(true);
+    expect(isStoring(makeRun({ status: "running", progress: at("computing") }))).toBe(false);
+    expect(isStoring(makeRun({ status: "succeeded", progress: at("storing") }))).toBe(false);
   });
 
   it("finds the unfinished run of a list", () => {

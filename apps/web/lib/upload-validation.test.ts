@@ -17,6 +17,8 @@ const LIMITS: Limits = {
   pipeline_timeout_seconds: 600,
   pipeline_max_join_rows: 10_000_000,
   max_import_columns: 10,
+  import_timeout_seconds: 240,
+  import_max_concurrent: 1,
   preview_max_rows: 100,
   default_page_size: 50,
   api_max_rows: 1000,
