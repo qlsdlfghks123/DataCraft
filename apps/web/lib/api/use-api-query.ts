@@ -9,7 +9,12 @@ type Settled<T> =
   | { key: string; ok: false; error: ApiError };
 
 export type ApiQuery<T> = {
-  /** Latest data. While a new key loads, the previous data stays available. */
+  /**
+   * Latest data. While a new key loads, the previous data stays available
+   * (and `isLoading` is true), so it may belong to an older key. Never combine
+   * it with the current props: let the fetcher return the inputs of the
+   * request together with its data and use those (see the chart preview, T27).
+   */
   data: T | null;
   error: ApiError | null;
   isLoading: boolean;

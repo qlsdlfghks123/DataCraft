@@ -342,9 +342,22 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
   const check = version ? checkDraft(draft, columns) : { config: null, problems: [] };
   const config = check.config;
   const configKey = config ? JSON.stringify(config) : "";
+  // The data travels together with the version and settings it was computed
+  // for: while newer settings are being computed, the previous result is
+  // still drawn with its own settings, never with the new ones (T27).
   const preview = useApiQuery(`chart-preview:${pickedVersion}:${configKey}`, (signal) =>
-    config && version ? previewChart(version.id, config, signal) : Promise.resolve(null),
+    config && version
+      ? previewChart(version.id, config, signal).then((data) => ({
+          versionId: version.id,
+          configKey,
+          config,
+          data,
+        }))
+      : Promise.resolve(null),
   );
+  const shown = preview.data;
+  const showsOlderSettings =
+    shown !== null && (shown.versionId !== pickedVersion || shown.configKey !== configKey);
 
   // Without a complete configuration (also while the dataset is still loading)
   // the form itself is compared with the saved settings.
@@ -614,13 +627,26 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
               error={preview.error}
               onRetry={preview.reload}
             />
-          ) : preview.data === null || preview.data === undefined ? (
+          ) : shown === null ? (
             <p role="status" className="py-16 text-center text-sm text-muted-foreground">
               차트 데이터를 계산하는 중입니다…
             </p>
           ) : (
-            <div aria-busy={preview.isLoading} className="flex flex-col">
-              <ChartView config={config} data={preview.data} />
+            <div aria-busy={preview.isLoading} className="flex flex-col gap-2">
+              {preview.isLoading ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {showsOlderSettings
+                    ? "바뀐 설정으로 다시 계산하는 중입니다. 아래는 이전 설정으로 그린 결과입니다."
+                    : "다시 계산하는 중입니다…"}
+                </p>
+              ) : null}
+              {/* Drawn with the settings it was computed for, never with newer ones. */}
+              <div
+                data-older-settings={showsOlderSettings || undefined}
+                className={cn("flex flex-col", showsOlderSettings && "opacity-50")}
+              >
+                <ChartView config={shown.config} data={shown.data} />
+              </div>
             </div>
           )}
         </section>

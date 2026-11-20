@@ -405,6 +405,99 @@ describe("ChartBuilder (saved chart)", () => {
   });
 });
 
+describe("ChartBuilder (preview while recomputing)", () => {
+  // Review case (2026-11-16): a slow answer for new settings used to leave the
+  // previous numbers drawn under the new settings (sum 1,000 shown as "평균").
+  function deferred<T>() {
+    let resolve: (value: T) => void = () => {};
+    const promise = new Promise<T>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+
+  function series(values: number[]): ChartData {
+    return {
+      ...SERIES,
+      categories: ["서울"],
+      values,
+      exact_values: values.map(() => null),
+      total_groups: 1,
+    } as ChartData;
+  }
+
+  const table = (name: string) => screen.queryByRole("table", { name });
+  const waiting = () => screen.queryByText(/바뀐 설정으로 다시 계산하는 중입니다/);
+
+  it("keeps drawing the previous result with its own settings until the new one arrives", async () => {
+    api.previewChart.mockResolvedValueOnce(series([1000]));
+    render(<ChartBuilder chart={savedChart()} />);
+    const sumTable = await screen.findByRole("table", { name: "region별 amount 합계 값 표" });
+    expect(within(sumTable).getByText("1,000")).toBeTruthy();
+
+    const slow = deferred<ChartData>();
+    api.previewChart.mockReturnValueOnce(slow.promise);
+    choose("값", "mean");
+
+    // New settings, old answer: the old answer keeps its old label.
+    expect(await screen.findByText(/바뀐 설정으로 다시 계산하는 중입니다/)).toBeTruthy();
+    expect(screen.getByRole("img", { name: "막대 차트: region별 amount 합계" })).toBeTruthy();
+    expect(table("region별 amount 평균 값 표")).toBeNull();
+    expect(within(table("region별 amount 합계 값 표") as HTMLElement).getByText("1,000")).toBeTruthy();
+
+    slow.resolve(series([5]));
+
+    const meanTable = await screen.findByRole("table", { name: "region별 amount 평균 값 표" });
+    expect(within(meanTable).getByText("5")).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "막대 차트: region별 amount 합계" })).toBeNull();
+    expect(waiting()).toBeNull();
+  });
+
+  it("never pairs another version's data with the new version", async () => {
+    api.previewChart.mockResolvedValueOnce(series([1000]));
+    render(<ChartBuilder chart={savedChart()} />);
+    await screen.findByRole("table", { name: "region별 amount 합계 값 표" });
+
+    const slow = deferred<ChartData>();
+    api.previewChart.mockReturnValueOnce(slow.promise);
+    fireEvent.click(await screen.findByRole("button", { name: "최신 버전 사용" }));
+
+    expect(await screen.findByText(/바뀐 설정으로 다시 계산하는 중입니다/)).toBeTruthy();
+    slow.resolve(series([7]));
+    await waitFor(() => expect(waiting()).toBeNull());
+    expect(api.previewChart).toHaveBeenLastCalledWith("v2", savedChart().config, expect.anything());
+    const latest = screen.getByRole("table", { name: "region별 amount 합계 값 표" });
+    expect(within(latest).getByText("7")).toBeTruthy();
+  });
+
+  it("does not draw bar data as a scatter plot while the scatter data loads", async () => {
+    api.previewChart.mockResolvedValueOnce(series([1000]));
+    render(<ChartBuilder chart={savedChart()} />);
+    await screen.findByRole("img", { name: "막대 차트: region별 amount 합계" });
+
+    const slow = deferred<ChartData>();
+    api.previewChart.mockReturnValue(slow.promise);
+    fireEvent.click(screen.getByRole("radio", { name: "산점도" }));
+    choose("가로축 열", "amount");
+    choose("세로축 열", "price");
+
+    expect(await screen.findByText(/바뀐 설정으로 다시 계산하는 중입니다/)).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /산점도/ })).toBeNull();
+
+    slow.resolve({
+      kind: "points",
+      points: [[1200, 1.5]],
+      exact_points: [["1200", null]],
+      approximate: false,
+      valid_rows: 1,
+      sampled: false,
+      row_count: 6,
+    });
+    expect(await screen.findByRole("img", { name: /산점도 차트/ })).toBeTruthy();
+    expect(screen.queryByRole("img", { name: /막대 차트/ })).toBeNull();
+  });
+});
+
 describe("ChartBuilder (unsaved edits)", () => {
   const DRAFT_KEY = "datacraft:draft:chart:chart-1";
   const notice = () => screen.findByRole("region", { name: "저장하지 않은 편집 내용" });

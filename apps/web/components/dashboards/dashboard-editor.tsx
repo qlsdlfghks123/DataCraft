@@ -93,8 +93,10 @@ function BackLink() {
 
 /** The chart of one widget: loads its data and draws it to fill the tile. */
 function WidgetChart({ chart }: { chart: Chart }) {
+  // Paired with the configuration it was computed for, so a changed chart is
+  // never drawn with the previous data under its new settings (T27).
   const data = useApiQuery(`chart-data:${chart.id}:${chart.updated_at}`, (signal) =>
-    getChartData(chart.id, signal),
+    getChartData(chart.id, signal).then((values) => ({ config: chart.config, values })),
   );
   if (data.error) {
     return (
@@ -114,8 +116,8 @@ function WidgetChart({ chart }: { chart: Chart }) {
   }
   return (
     <ChartView
-      config={chart.config}
-      data={data.data}
+      config={data.data.config}
+      data={data.data.values}
       // While the table view is open the chart keeps a readable height and
       // the tile body scrolls to the table, instead of squeezing the chart.
       canvasClassName="min-h-24 w-full flex-1 [:has(>details[open])>&]:min-h-48"
