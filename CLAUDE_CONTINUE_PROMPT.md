@@ -1,21 +1,21 @@
-# Claude Code 이어서 작업하기 프롬프트 (v1.0.0 이후)
+# Claude Code 이어서 작업하기 프롬프트 (v1.0.1 이후)
 
-DataCraft Studio는 `TASKS.md`의 T00~T23을 모두 마치고 로컬 태그 `v1.0.0`을 달았습니다. 이후 유지보수나
-기능 추가를 새 Claude Code 세션에서 이어 갈 때 아래 `---` 사이의 내용을 그대로 붙여넣으세요. 현재 폴더는
-DataCraft Studio 프로젝트 루트여야 합니다.
+DataCraft Studio는 `TASKS.md`의 T00~T29를 마치고 로컬 태그 `v1.0.1`을 달았습니다(T25~T29는 2026-11-16 v1.0.0
+검토 보고서의 우선 수정 항목). 다음 작업은 T30~T33(사용 흐름 개선)입니다. 새 Claude Code 세션에서 이어 갈 때
+아래 `---` 사이의 내용을 그대로 붙여넣으세요. 현재 폴더는 DataCraft Studio 프로젝트 루트여야 합니다.
 
 ---
 
-당신은 이 저장소의 수석 소프트웨어 아키텍트이자 단독 구현 엔지니어입니다. DataCraft Studio **v1.0.0**은
-`TASKS.md`의 T00~T23이 모두 완료·커밋되어 있습니다. 사용자가 요청한 유지보수나 기능 추가를 진행하세요.
-요청이 없으면 아래 "알려진 미완·후속 사항"에서 무엇을 할지 먼저 사용자에게 물어보세요(새 Task는
-`TASKS.md`에 T25부터 추가하고 수용 기준·테스트를 적은 뒤 진행).
+당신은 이 저장소의 수석 소프트웨어 아키텍트이자 단독 구현 엔지니어입니다. DataCraft Studio **v1.0.1**은
+`TASKS.md`의 T00~T29가 모두 완료·커밋되어 있습니다. 사용자가 요청한 작업을 진행하세요. 요청이 없으면
+`TASKS.md`의 다음 미완료 작업(T30부터)을 순서대로 진행하세요. 새 작업은 `TASKS.md`에 T34부터 수용 기준·테스트와
+함께 추가한 뒤 진행합니다.
 
 ## 먼저 할 일
 
-1. `AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `docs/decisions/ADR-016-v1-release-scope.md`,
+1. `AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `TASKS.md`, `docs/decisions/ADR-016`~`ADR-019`,
    `docs/release-checklist.md`, `apps/api/README.md`, `apps/web/README.md`, 그리고 이 파일의 "주의사항"을 읽으세요.
-2. `git status --short`와 `git log --oneline -10`으로 저장소가 깨끗한지, `v1.0.0` 태그 뒤에 이 문서 커밋만
+2. `git status --short`와 `git log --oneline -10`으로 저장소가 깨끗한지, `v1.0.1` 태그 뒤에 문서 커밋만
    있는지 확인하세요. `backups/`, `logs/`는 Git 제외 폴더입니다.
 3. 아래 "검사 명령"으로 기준선을 확인한 뒤 작업을 시작하세요.
 
@@ -27,10 +27,10 @@ DataCraft Studio 프로젝트 루트여야 합니다.
 - 완성된 앱은 외부 LLM API·클라우드·텔레메트리·외부 요청을 사용하지 않습니다.
 - UI 문구는 한국어, 코드 식별자와 커밋 메시지는 영어입니다. 사용자에게 하는 보고도 한국어로 하세요.
 - 커밋 메시지 끝에는 실제로 작업한 모델 이름으로 `Co-Authored-By: Claude <모델> <noreply@anthropic.com>`을
-  붙입니다(T00~T22는 Fable 5.2, T23은 Opus 5.5).
+  붙입니다(T00~T22는 Fable 5.2, T23~T29는 Opus 5.5).
 - 진행 보고 형식: `Task / 구현사항 / 테스트 결과 / Git commit hash / 다음 Task`.
 - 설계를 문서와 다르게 정하면 `docs/decisions/ADR-0xx-*.md`에 근거를 남기고 `ARCHITECTURE.md`의 ADR 목록에
-  한 줄을 추가하세요(다음 번호는 **ADR-017**).
+  한 줄을 추가하세요(다음 번호는 **ADR-020**).
 - 버그를 고치면 회귀 테스트를 함께 넣으세요. 원격 push는 요청받기 전까지 하지 마세요.
 
 ## 현재 상태
@@ -43,10 +43,39 @@ DataCraft Studio 프로젝트 루트여야 합니다.
 | T19~T21 | 품질 진단(ADR-013)·내보내기(ADR-014)·출처·버전 비교·보관 되돌리기·백업/복원(ADR-015) | `a845962`, `1d3a046`, `7b12d7a` |
 | T22 | PRD 데모 E2E·오프라인/재시작 릴리스 점검·보안 스윕·100k×20 벤치마크 | `de552c5` |
 | T23 | `.env` 설정 전달 수정, 홈 "최근 실행", 버전 1.0.0, 대시보드 표 보기·노드 초점 수정, README·릴리스 점검표·ADR-016 | `000089f`, `358609a`, `3eb59bf`, `1f9cd58`, `4c40228`, `c3f3e5e`, `91ddf11` |
-| T24 | 바탕화면 바로 가기: `scripts/open-app.ps1`(Docker Desktop·앱 자동 시작, 진행 창, Edge 앱 창), `scripts/create-shortcut.ps1` | 이 문서와 같은 커밋 |
+| T24 | 바탕화면 바로 가기: `scripts/open-app.ps1`(Docker Desktop·앱 자동 시작, 진행 창, Edge 앱 창), `scripts/create-shortcut.ps1` | `557e1bd` |
+| (계획) | 검토 보고서 후속 T25~T33 등록 | `0693508` |
+| T25 | 숫자 정밀도: 자료형 `decimal`, 정확한 차트 합계와 정확한 값 표시, SQL DECIMAL 보존(ADR-017) | `a6a675c` |
+| T26 | 편집 보호: 브라우저 초안·복구, 이탈 확인, 노드 삭제 실행 취소, 행 수 차트가 "저장 안 됨"으로 보이던 버그(ADR-018) | `b18f2eb` (+ 테스트 경쟁 수정 `784b7df`) |
+| T27 | 차트 미리보기: 데이터를 그 데이터를 만든 설정과 함께 그림 | `a7c090b` |
+| T28 | 긴 작업: 가져오기 시간 한도·동시 실행 1개, 파이프라인 원본 읽기·결합 행 수 계산 취소, 화면의 취소 가능 단계 구분(ADR-019) | `1f4041b` |
+| T29 | 버전 1.0.1, 릴리스 점검표 정리, 점검 결과, 태그 `v1.0.1` | `dbb9d37` + 결과 문서 커밋 |
 
 태그: `v0.1.0-foundation`, `v0.2.0-datasets`, `v0.3.0-mvp`, `v0.5.0-pipelines`, `v0.8.0-analytics`,
-`v1.0.0`(`91ddf11`, 로컬만). 마이그레이션은 `0006`까지, ADR은 016까지 있습니다.
+`v1.0.0`(`91ddf11`), `v1.0.1`(T29 결과 문서 커밋). 모두 로컬에만 있습니다. 마이그레이션은 `0006`까지(T25~T28은
+마이그레이션 없음), ADR은 019까지 있습니다.
+
+### T25~T29에서 생긴 것
+
+- **자료형 `decimal`**(정밀 소수, `DECIMAL(38, s)`): `parsing.py`의 `_infer_number`(유효숫자 15자리 규칙,
+  경고 `DECIMAL_KEPT`·`FLOAT_PRECISION_REDUCED`), `analytics_store.duckdb_column_type`, `nodes.py`의
+  `dtype_matches`·`TableSchema.matches`·`_decimal_literal`·`_key_casts`(결합 키 소수 자릿수 맞춤). 자료형이 들어가는
+  목록(웹 `COLUMN_TYPE_LABELS`, 차트 `NUMERIC`, 파이프라인 `parseLiteral`)은 `ColumnType` 유니언이 바뀌면
+  타입 검사가 찾아 줍니다.
+- **차트 응답**: `values`(그리는 실수)와 `exact_values`/`exact_points`(정수·정밀 소수의 정확한 문자열),
+  `approximate`. 웹은 `lib/charts/option.ts`의 `displayValue`·`formatExact`로 표·툴팁에 정확한 값을 보입니다.
+  차트 설정 비교는 반드시 `lib/charts/model.ts`의 `configKey`(서버의 `column: null`과 폼의 생략을 같게 봄).
+- **편집 보호**: `lib/drafts.ts`(localStorage 키 `datacraft:draft:<kind>:<id|new>`), `lib/use-draft.ts`,
+  `components/unsaved-changes.tsx`(`LeaveGuard`, `DraftNotice`, `leavingHref`), `components/pipelines/undo.ts`.
+  "변경 버리고 이동"은 초안을 지우고 편집기 상태도 저장된 내용으로 되돌립니다(Cache Components가 화면을 보존하므로).
+- **미리보기 일치**: `useApiQuery`의 `data`는 이전 키의 것일 수 있습니다. 데이터와 props를 섞지 말고, fetcher가
+  요청 입력을 함께 돌려주게 하세요(`chart-builder.tsx`의 미리보기, 대시보드 `WidgetChart`).
+- **긴 작업**: 설정 `DATACRAFT_IMPORT_TIMEOUT_SECONDS`(240), `DATACRAFT_IMPORT_MAX_CONCURRENT`(1) — `Settings`,
+  `.env.example`, `compose.yaml` 세 곳과 `/settings/limits`(웹 설정 화면, 테스트 `LIMITS` 두 곳)에 있습니다.
+  `imports.py`의 `ImportGate`·`ImportClock`, `analytics_store._stopper`(DuckDB 문장을 시간·checkpoint로 중단),
+  `create_table(timeout_seconds=)`, `read_frame(checkpoint=)`, `nodes.collect_stoppable`, `join_row_count(…, checkpoint)`.
+- 버전 1.0.1: `apps/api/app/__init__.py`, `pyproject.toml`, `uv.lock`, `openapi.json`(info), `apps/web/package.json`,
+  `package-lock.json`(3·9행).
 
 ### T23에서 생긴 것
 
@@ -94,10 +123,10 @@ powershell -ExecutionPolicy Bypass -File scripts/backup-restore-check.ps1
 powershell -ExecutionPolicy Bypass -File scripts/release-check.ps1
 ```
 
-v1.0.0 기준선: API pytest 1,799건 수집 — 1,798건 통과, 1건 skip(Windows 심볼릭 링크 권한), ruff·mypy 통과.
-웹 Vitest 305건(25개 파일), lint·typecheck·build 통과. Playwright 스펙 21개(`release-check.ps1`에서 20개 통과 +
+v1.0.1 기준선: API pytest 1,876건 수집 — 1,875건 통과, 1건 skip(Windows 심볼릭 링크 권한), ruff·mypy 통과.
+웹 Vitest 363건(29개 파일), lint·typecheck·build 통과. Playwright 27개(`release-check.ps1`에서 26개 통과 +
 재시작 뒤 `demo-after-restart` 1개). `release-check.ps1` 11항목, `backup-restore-check.ps1` 13항목 통과.
-계약·문서 검사 통과. 자세한 결과는 `docs/release-checklist.md` 5절, 원본 로그는 `logs/t23/`(Git 제외).
+계약·문서 검사 통과. 자세한 결과는 `docs/release-checklist.md` 5절, 원본 로그는 `logs/t25/`~`logs/t29/`(Git 제외).
 
 API를 바꾸면 반드시 계약을 다시 만드세요:
 
@@ -122,10 +151,11 @@ npm run gen:api
 - **사용자 데이터 볼륨 `datacraft-studio_datacraft_storage`는 절대 삭제하지 마세요.** Docker 검증은 항상 별도
   프로젝트 `datacraft-e2e`(포트 3100, 전용 볼륨)로 하세요. 테스트 볼륨 `datacraft-e2e_datacraft_storage`는 지워도
   됩니다(스크립트들이 시작·끝에 지움). 검사 전후 `docker volume ls`로 확인하세요.
-- **3000번 사용자 스택은 2026-11-16에 사용자 승인을 받아 v1.0.0으로 올렸습니다.** 그 전 이미지는 T04 무렵
-  것(버전 0.1.0, 빈 카탈로그 0001)이었고, `backup.ps1`은 `analytics.duckdb`가 없는 볼륨을 거부하므로 같은 방식의
-  수동 tar로 `backups\datacraft-datacraft-studio-20261116-105214-pre-v1.0.0.tar.gz`에 백업했습니다. 다시 올릴
-  때도 먼저 사용자에게 묻고 `scripts/backup.ps1` 뒤 `docker compose up --build -d`.
+- **3000번 사용자 스택은 2026-11-16에 사용자 승인을 받아 v1.0.0으로 올렸고, v1.0.1 태그 시점에는 그대로
+  v1.0.0입니다**(T25~T29 점검은 모두 일회용 스택에서 했음). 그 전 백업은
+  `backups\datacraft-datacraft-studio-20261116-105214-pre-v1.0.0.tar.gz`. 올릴 때는 먼저 사용자에게 묻고
+  `scripts/backup.ps1` 뒤 `docker compose up --build -d`. v1.0.1은 마이그레이션이 없고, 기존 데이터셋 버전의
+  자료형은 바뀌지 않습니다(새로 불러오는 파일에만 정밀 소수 규칙 적용).
 - 사용자는 바탕화면 "DataCraft Studio" 아이콘(T24, `scripts/open-app.ps1`)으로 앱을 엽니다. 아이콘은 Docker
   Desktop과 멈춘 컨테이너를 켜지만 컨테이너를 새로 만들지 않습니다. 실험할 때는
   `-Project datacraft-e2e -Port 3100 -NoWindow`를 쓰세요.
@@ -137,12 +167,17 @@ npm run gen:api
 **작업 도구**
 
 - Bash 도구에서 heredoc으로 여러 줄 스크립트나 파일 내용을 넘기면, 본문에 따옴표·역슬래시가 섞여 있을 때
-  셸이 깨집니다. 여러 줄 수정은 Write/Edit 도구나 Python 스크립트로 하세요. Python `pathlib.write_text`는
-  Windows에서 CRLF로 씁니다. 저장소는 LF(`.ps1`만 CRLF)이므로 `write_bytes(s.encode())`나 `newline="\n"`.
+  셸이 깨집니다. **T25~T28에서 실제로 `\\`가 `\`로, `\d`가 `d`로 바뀌어 정규식이 망가졌고, 작은따옴표 안의
+  아포스트로피(`server's`)가 `node -e '…'`를 끊었습니다.** 여러 줄 수정은 Write/Edit 도구로 하거나, 스크립트를
+  Write로 스크래치 폴더에 쓴 뒤 실행하세요. Python `pathlib.write_text`는 Windows에서 CRLF로 씁니다. 저장소는
+  LF(`.ps1`만 CRLF)이므로 `write_bytes(s.encode())`나 `newline="\n"`. 수정 뒤에는 바뀐 줄을 `grep`으로 확인하세요.
+- 시스템 Python(3.8)이 PATH에 있습니다. 저장소 스크립트는 `uv run --project apps/api python …`으로 돌리세요.
 - **백그라운드로 API 전체 테스트를 돌리는 동안에는 `apps/api`의 코드, `alembic/versions/`, `tests/`를 고치지
   마세요.** Docker 빌드(`up --build`)가 도는 동안에는 `apps/web`, `apps/api` 소스를 고치지 마세요.
 - API 전체 테스트는 Docker 작업과 동시에 돌리면 20분 이상 걸립니다(혼자면 7~10분). 출력을 파일로 받아 진행
-  점(`.`, `s`, `F`, `E`)을 세거나 `-rfE`로 실패만 보세요.
+  점(`.`, `s`, `F`, `E`)을 세거나 `-rfE`로 실패만 보세요(`addopts`에 `-q`가 있어 `-q`를 더 주면 요약 줄이 안 나옴).
+  **웹 빌드·Docker와 동시에 돌리면 `test_crash_recovery`의 자식 프로세스가 120초 시간 초과로 실패할 수 있습니다**
+  (T25에서 겪음, 단독 재실행에서 통과). 무거운 검사는 하나씩 돌리세요.
 - 커밋을 기능별로 나눌 때 한 파일의 일부만 담아야 하면(`git add -p`는 대화형이라 못 씀) 원하는 내용을
   `git hash-object -w --stdin`으로 쓰고 `git update-index --cacheinfo`로 스테이징하세요.
 - **Windows PowerShell 5.1 함정:** (1) `$ErrorActionPreference='Stop'`에서 네이티브 명령의 stderr를
@@ -179,6 +214,19 @@ npm run gen:api
 - Polars `write_csv`: 빈 문자열은 `""`, null은 빈 칸. NaN·무한대가 있는 실수 열과 시간 열은 이 앱의 CSV
   가져오기로 다시 읽으면 문자열이 됩니다.
 - ruff는 한글을 2칸으로 셉니다. `assert a and b`는 PT018로 걸립니다.
+- Polars 2.1 `Decimal`: 결합 키는 소수 자릿수까지 같아야 합니다(`_key_casts`). 문자열을 작은 자릿수의
+  `Decimal`로 `cast`하면 **반올림**합니다(가장 긴 소수 자릿수를 쓰세요). `fill_null(Decimal)`은 자릿수를 넓힙니다.
+  합계가 38자리를 넘으면 `ComputeError`(감싸지 않음). Python `str(Decimal)`은 `1E-7`처럼 지수 표기가 되므로
+  `format(value, "f")`.
+- DuckDB: `sum(BIGINT)`는 HUGEINT, `sum(DECIMAL(38,s))`는 넘치면 `OutOfRangeException`. 문장이 인터럽트되면
+  트랜잭션은 `ROLLBACK`만 받습니다(`unregister`도 실패하므로 `contextlib.suppress`).
+- React 19 ESLint(`react-hooks`): effect 안의 동기 `setState`(`set-state-in-effect`)와 컴포넌트 밖 변수 재대입
+  (`globals`)이 오류입니다. 저장소 읽기처럼 마운트 뒤 한 번 할 일은 `setTimeout(…, 0)` 콜백에서 하세요.
+- Next.js `cacheComponents`가 보존한 숨겨진 화면은 effect가 해제됩니다(이탈 확인 리스너도 꺼짐). 다시 보이면
+  상태는 그대로이므로 "버리기"는 상태도 되돌려야 합니다.
+- Playwright `page.reload()`에서 `beforeunload` 대화상자는 기본으로 닫혀(머무름) 새로고침이 안 됩니다.
+  `page.on("dialog", d => d.accept())`. 웹 단위 테스트의 파일 선택은 `userEvent.upload`(직접 `files` 배열을
+  넣으면 `files.item`이 없음). `vitest.setup.ts`가 테스트마다 `localStorage`를 비웁니다.
 
 **테스트 관례**
 
@@ -193,12 +241,17 @@ npm run gen:api
   섞이므로 그 데이터를 만든 바로 뒤에 확인하세요(`demo.spec.ts`의 홈 "최근 실행" 확인처럼).
 - `demo.spec.ts`는 빈 볼륨을 전제로 합니다. SQL 시간 제한 시나리오는 실제 15초를 기다립니다.
 
-## 알려진 미완·후속 사항 (ADR-016)
+## 알려진 미완·후속 사항 (ADR-016~019, `TASKS.md` T30~T33)
 
-- 저장 쿼리·쿼리 이력 없음(ADR-010), SQL 결과 직접 내보내기 없음(ADR-014).
+- 다음 작업(`TASKS.md`): T30 파이프라인 시작 안내, T31 품질 진단 요약·정리 연결, T32 형변환·문자 정리·계산열
+  노드와 가져오기 미리보기(XLSX 시트 선택 포함), T33 SQL 결과 내보내기·저장 쿼리·저장 공간 정보.
+- 저장 쿼리·쿼리 이력 없음(ADR-010), SQL 결과 직접 내보내기 없음(ADR-014) — T33.
 - 데이터 물리 삭제 없음(보관과 되돌리기만, ADR-015). 내보낸 파일을 지우는 기능도 없음.
 - 차트는 계열 하나뿐, 대시보드에 필터·표 위젯 없음. 차트는 데이터셋 버전에 고정.
-- 가져오기·품질 진단·내보내기는 요청 안에서 동기로 실행되며 취소 버튼이 없고 시간 한도로만 멈춤.
+- 가져오기는 업로드가 끝난 뒤 취소할 수 없고 시간 한도(240초)로 멈춤. 파일 읽기 한 번은 중간에 끊지 못함.
+  품질 진단·내보내기도 시간 한도로만 멈춤(ADR-019).
+- JSON의 숫자는 읽을 때 64비트 실수(ADR-017). 실수 ↔ 정밀 소수 형변환 노드 없음(T32).
+- 실행 취소는 파이프라인 노드·연결 삭제에만 있음(ADR-018).
 - 품질 진단: 고유값 개수·키 중복 없음, 날짜/날짜·시간 혼합은 형식 혼합으로 보지 않음(ADR-013).
 - `GET /pipeline-runs`에는 페이지 이동이 없음(홈 화면용 최근 목록).
 - 오프라인 점검은 두 컨테이너의 외부 이름 해석·접속 차단과 브라우저 요청 차단으로 보입니다. 웹 컨테이너가

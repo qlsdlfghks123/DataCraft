@@ -96,7 +96,57 @@ docker compose -p datacraft-e2e down -v
 
 ## 5. v1.0.1 점검 결과
 
-(T29에서 채운다.)
+2026-11-20~21, 같은 개발 PC(Windows 11 Home, Intel Core 7 150U, 15.7 GB, Docker 29.9.3)에서 버전 커밋
+`dbb9d37`로 실행했다. 태그 `v1.0.1`은 이 결과를 적은 문서 커밋에 붙으며, `dbb9d37`과는 문서
+(`docs/release-checklist.md`, `TASKS.md`, `CLAUDE_CONTINUE_PROMPT.md`)만 다르다. 원본 로그는 Git 밖의 `logs/t29/`,
+작업별 로그는 `logs/t25/`, `logs/t26/`, `logs/t28/`에 있다.
+
+v1.0.1에 들어간 것(2026-11-16 검토 보고서의 우선 수정 항목): T25 숫자 정밀도(ADR-017), T26 편집 보호(ADR-018),
+T27 차트 미리보기와 설정 일치, T28 긴 작업의 시간 한도·취소·동시 실행 제한(ADR-019).
+
+### 자동 검사
+
+| 검사 | 결과 |
+|---|---|
+| `ruff format --check` / `ruff check` / `mypy` | 통과 (121개 파일 / 통과 / 113개 파일 문제 없음) |
+| API `pytest -q` | **1,875 통과, 1 건너뜀**(Windows 심볼릭 링크 권한), 실패 0. v1.0.0보다 77건 많음(숫자 정밀도 파싱·노드·전 구간 시험, 긴 작업 시험 등) |
+| 웹 `lint` / `typecheck` / `npm test` / `build` | 통과 / 통과 / **363 통과**(29개 파일) / 통과 |
+| `tests/e2e`: `tsc --noEmit` | 통과 |
+| `check-api-contract.ps1`, `check-docs.ps1`, `git diff --check` | 통과 |
+| `release-check.ps1` | **11개 항목 모두 통과**: 오프라인 점검 스택 기동, API 이름 해석·접속 불가, 웹 이름 해석 불가, `127.0.0.1:3100`만 공개, API 포트 없음, `smoke-test.ps1`(21항목) 통과, Playwright **26개 통과**(1개는 재시작 뒤 실행용으로 건너뜀, 새 `unsaved-edits.spec.ts` 6개 포함), 재시작 후 정상, `demo-after-restart` 통과, 정합성 정상 |
+| `backup-restore-check.ps1` | **13개 항목 모두 통과** |
+
+작업 중 검사에서 찾아 고친 것: 저장된 "행 수" 차트가 열자마자 "저장하지 않은 변경 사항"으로 보이던 v1.0.0
+버그(T26, 이탈 확인 E2E가 찾음), 시간이 다 되어 중단된 DuckDB 적재가 원인 대신 `TransactionException`을
+내던 문제(T28, 단위 시험이 찾음), 부하가 있을 때 실패하던 보관 목록 테스트의 경쟁 조건(`784b7df`).
+
+### 깨끗한 설치
+
+- `dbb9d37`을 저장소 밖 새 폴더로 `git clone`(`.env`·`node_modules`·`.venv` 없음), `.env.example`을 `.env`로
+  복사해 `WEB_PORT=3100`과 기본값이 아닌 한도 셋(가져오기 200초, 동시 가져오기 2개, 파이프라인 900초)을 적었다.
+- `docker compose -p datacraft-e2e build --no-cache` 뒤 `up -d`: 빌드 시작부터 두 서비스 `healthy`까지 212초,
+  공개 포트는 `127.0.0.1:3100->3000` 하나, API는 `8000/tcp`(호스트 공개 없음).
+- `smoke-test.ps1 -WebPort 3100 -Project datacraft-e2e` 통과. `/backend/health`: `ok`, 버전 **1.0.1**, 저장 공간·
+  카탈로그·분석 저장소·정합성 모두 `ok`. `/backend/settings/limits`: 가져오기 200초, 동시 가져오기 2개,
+  파이프라인 900초로 `.env` 값이 전달됨.
+- **바탕화면 실행기(`scripts/open-app.ps1 -Project datacraft-e2e -Port 3100 -NoWindow`)**: 실행 중 1초,
+  멈춘 컨테이너 31초(컨테이너 ID 그대로, 새로 만들지 않음), 컨테이너 없음 32초 — 세 경우 모두 `READY`.
+  v1.0.0 태그에는 없던 실행기가 이 버전에는 들어 있다.
+- 점검 뒤 `docker compose -p datacraft-e2e down -v`로 지웠고, 남은 볼륨은 사용자 볼륨
+  `datacraft-studio_datacraft_storage` 하나다.
+
+### 사람이 볼 항목
+
+이번 패치에서 바뀐 화면(편집 보호의 확인 창·초안 복구, 차트의 근삿값 안내와 정확한 값 표, 업로드의 취소 가능
+단계 표시, 실행 패널의 저장 중 안내, 설정 화면의 새 한도 두 줄)은 컴포넌트 시험과 Playwright로 확인했다.
+4절의 키보드·대비·문구 점검을 사람이 내장 브라우저로 다시 하지는 않았다(**NOT RUN**: 이번 변경은 새 대화상자와
+안내 문장이 대부분이며, 대화상자는 Base UI `AlertDialog`의 초점 가두기·Esc 닫기를 그대로 쓴다). 다음 릴리스
+점검이나 사용자 확인 때 4절 1·7·8번을 본다.
+
+### 사용하는 3000번 스택
+
+점검은 모두 일회용 `datacraft-e2e` 스택에서 했다. 사용하는 3000번 스택은 README 3절의 업데이트 절차(백업 →
+받기 → 다시 빌드)로 올린다. v1.0.1에는 마이그레이션이 없고, 이미 저장된 데이터셋 버전의 자료형은 바뀌지 않는다.
 
 ## 6. v1.0.0 점검 결과 (기록)
 
