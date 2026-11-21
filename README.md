@@ -284,7 +284,7 @@ Docker를 쓰는 검사는 모두 별도의 일회용 Compose 프로젝트 `data
 |---|---|
 | `PRD.md` | 제품 요구사항, 사용자 스토리, 데모 시나리오 |
 | `ARCHITECTURE.md` | 구조, 데이터 모델, API, SQL 보안 모델, 결정 기록(ADR) 목록 |
-| `docs/decisions/` | ADR-008~016 상세(실행기, SQL 샌드박스, SQL Studio, 차트, 대시보드, 품질, 내보내기, 이력·백업, v1.0.0 범위와 PRD 대비 차이) |
+| `docs/decisions/` | ADR-008~019 상세(실행기, SQL 샌드박스, SQL Studio, 차트, 대시보드, 품질, 내보내기, 이력·백업, v1.0.0 범위와 PRD 대비 차이, 정밀 숫자, 편집 보호, 긴 작업) |
 | `docs/release-checklist.md` | 릴리스 점검표와 v1.0.0 점검 결과 |
 | `docs/benchmarks/README.md` | 100,000행 × 20열 실측 |
 | `apps/api/README.md`, `apps/web/README.md` | 서비스별 동작 규칙과 오류 코드 |
