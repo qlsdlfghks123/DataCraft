@@ -151,11 +151,12 @@ npm run gen:api
 - **사용자 데이터 볼륨 `datacraft-studio_datacraft_storage`는 절대 삭제하지 마세요.** Docker 검증은 항상 별도
   프로젝트 `datacraft-e2e`(포트 3100, 전용 볼륨)로 하세요. 테스트 볼륨 `datacraft-e2e_datacraft_storage`는 지워도
   됩니다(스크립트들이 시작·끝에 지움). 검사 전후 `docker volume ls`로 확인하세요.
-- **3000번 사용자 스택은 2026-11-16에 사용자 승인을 받아 v1.0.0으로 올렸고, v1.0.1 태그 시점에는 그대로
-  v1.0.0입니다**(T25~T29 점검은 모두 일회용 스택에서 했음). 그 전 백업은
-  `backups\datacraft-datacraft-studio-20261116-105214-pre-v1.0.0.tar.gz`. 올릴 때는 먼저 사용자에게 묻고
-  `scripts/backup.ps1` 뒤 `docker compose up --build -d`. v1.0.1은 마이그레이션이 없고, 기존 데이터셋 버전의
-  자료형은 바뀌지 않습니다(새로 불러오는 파일에만 정밀 소수 규칙 적용).
+- **3000번 사용자 스택은 2026-11-21에 사용자 승인을 받아 v1.0.1로 올렸습니다**(그 전 v1.0.0, 2026-11-16).
+  직전 백업은 `backups\datacraft-datacraft-studio-20261121-151953.tar.gz`(체크섬 확인). 올리기 전후로 데이터셋·
+  파이프라인·실행 기록·차트·대시보드·보관 목록의 API 응답이 같았고, 차트 데이터는 새 필드(`exact_values`,
+  `approximate`)만 늘었습니다(`logs/live-update/`). 다시 올릴 때도 먼저 사용자에게 묻고 `scripts/backup.ps1` 뒤
+  `docker compose up --build -d`. v1.0.1은 마이그레이션이 없고, 기존 데이터셋 버전의 자료형은 바뀌지 않습니다
+  (새로 불러오는 파일에만 정밀 소수 규칙 적용).
 - 사용자는 바탕화면 "DataCraft Studio" 아이콘(T24, `scripts/open-app.ps1`)으로 앱을 엽니다. 아이콘은 Docker
   Desktop과 멈춘 컨테이너를 켜지만 컨테이너를 새로 만들지 않습니다. 실험할 때는
   `-Project datacraft-e2e -Port 3100 -NoWindow`를 쓰세요.
