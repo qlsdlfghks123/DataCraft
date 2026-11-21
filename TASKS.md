@@ -194,6 +194,40 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
   - 읽기 전용 검사를 유지한 SQL 결과 CSV/Parquet 내보내기, 저장 쿼리, 항목별 사용 용량·마지막 백업 시각 표시.
   - 테스트: SQL 내보내기 보안·왕복 테스트, 저장 쿼리 API·화면 테스트.
 
+## AI 도우미 (v1.1, 2026-11-21 사용자 결정)
+
+설계: `docs/superpowers/specs/2026-11-21-ai-assistant-design.md`(승인), 구현 계획: `docs/superpowers/plans/2026-11-21-ai-assistant.md`. T34~T39를 T30~T33보다 먼저 진행한다. T34가 원칙 문서(AGENTS·PRD·ARCHITECTURE·아래 "차단 조건")를 먼저 고치며, 그 전에는 AI 코드를 넣지 않는다.
+
+- [ ] **T34 — 선택적 외부 AI 도우미 원칙 변경**
+  - ADR-020 작성(ADR-002 대체), AGENTS.md·PRD.md·ARCHITECTURE.md·README.md·TASKS.md 차단 조건·GIT_COMMIT_PLAN.md 갱신. 핵심 기능은 외부 서비스 없이 동작하고, AI 도우미만 `ai-relay`를 통해 OpenAI를 부를 수 있다.
+  - 수용 기준: 원칙 문서 어디에도 "외부 AI 금지"와 "AI 도우미 허용"이 충돌하는 문장이 남지 않는다.
+  - 테스트: `check-docs.ps1`, `git diff --check`.
+
+- [ ] **T35 — AI 중계 서비스와 Compose 프로필**
+  - API 이미지로 실행하는 `ai-relay`(Responses API, `store: false`, 기본 모델 `gpt-5.4-mini`), 프로필 `ai`, 네트워크 `ai_link`(internal)·`ai_egress`, 키는 relay 환경에만.
+  - 수용 기준: 프로필 없이 띄우면 v1.0.1과 같은 서비스·네트워크, relay에는 볼륨이 없고 저장소 모듈을 import하지 않는다, 키가 응답·로그에 없다.
+  - 테스트: 가짜 전송(MockTransport) relay 시험, 배포 설정 시험, `docker compose config`.
+
+- [ ] **T36 — API 도우미 엔드포인트와 제안 검증**
+  - `/assistant/status`, `/assistant/sql`, `/assistant/pipeline`, 보낼 내용 미리보기, 맥락 예산, 오류 코드, 동시 요청 한도. AI가 만든 SQL은 SQL 게이트로, 그래프는 `analyze_graph`로 검사하고 변경 요약을 만든다.
+  - 수용 기준: 데이터 값·물리 테이블 이름이 맥락에 없다, 거부 말뭉치 SQL을 AI가 돌려줘도 `valid: false`, 질문·답이 로그에 없다.
+  - 테스트: pytest(가짜 relay), 계약 검사.
+
+- [ ] **T37 — 도우미 창과 SQL Studio 연결**
+  - 오른쪽 도우미 창(상태 안내, 맥락 칩, 보낼 내용 보기, 취소, 새 대화, 토큰 표시), SQL 제안 카드("편집기에 넣기", "되돌리기"), 설정 화면 상태 한 줄.
+  - 수용 기준: 넣기만으로는 실행되지 않는다, 한 번에 한 요청, 키보드만으로 사용 가능.
+  - 테스트: Vitest, lint/typecheck/build.
+
+- [ ] **T38 — 파이프라인 편집기 연결**
+  - 전체 그래프 제안 카드(변경 요약, 삭제 경고, 검증 결과, 질문 뒤 캔버스 변경 경고), "캔버스에 적용"과 Ctrl+Z 한 번으로 되돌리기, 초안·이탈 확인 연동.
+  - 수용 기준: 적용은 저장하지 않은 변경이 되고 한 번에 되돌릴 수 있다.
+  - 테스트: Vitest, lint/typecheck/build.
+
+- [ ] **T39 — AI 검사와 v1.1.0 릴리스**
+  - 가짜 OpenAI 서버로 E2E, `release-check.ps1`에 AI 프로필 단계(api 외부 접속 불가 유지, relay 볼륨 없음, web→relay 불가, api·web에 키 없음), README "AI 도우미" 절, 버전 1.1.0, 태그 `v1.1.0`.
+  - 수용 기준: 프로필 없는 스택의 기존 오프라인 점검이 그대로 통과하고 AI 단계도 통과한다.
+  - 테스트: 전체 자동 검사, `release-check.ps1`, `backup-restore-check.ps1`.
+
 ## 작업별 기록 템플릿
 
 ```text

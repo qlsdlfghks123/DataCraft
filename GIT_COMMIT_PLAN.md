@@ -48,6 +48,12 @@
 | T31 | 개선 | `feat(quality): summarize findings and link to affected rows` | unit/UI tests |
 | T32 | 개선 | `feat(pipeline): add cast, text cleanup and computed column nodes` | node golden tests |
 | T33 | 개선 | `feat(sql): export results and save queries` | SQL export security tests |
+| T34 | AI 도우미 | `docs: allow an optional external AI assistant (ADR-020)` | check-docs, diff check |
+| T35 | AI 도우미 | `feat(ai): add the OpenAI relay service` + `feat(compose): run the AI relay behind an opt-in profile` | relay pytest (mock transport), deployment config tests, compose config |
+| T36 | AI 도우미 | `feat(assistant): build assistant prompts from the catalog` + `feat(assistant): add assistant endpoints with checked proposals` | pytest, ruff, mypy, API contract |
+| T37 | AI 도우미 | `feat(web): add the AI assistant panel to SQL Studio` | web unit tests, lint/typecheck/build |
+| T38 | AI 도우미 | `feat(web): apply AI pipeline proposals with undo` | web unit tests, lint/typecheck/build |
+| T39 | AI 도우미 | `test(e2e): verify the assistant with a fake OpenAI server` + `chore(release): set version 1.1.0` | release-check (offline + AI profile), full suite, tag `v1.1.0` |
 
 실제 파일 분포에 따라 `feat`, `fix`, `test`, `chore`, `docs` 등의 접두어를 조정할 수 있지만, 목적과 순서는 유지한다.
 

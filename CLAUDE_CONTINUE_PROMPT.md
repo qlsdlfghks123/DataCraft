@@ -1,30 +1,43 @@
-# Claude Code 이어서 작업하기 프롬프트 (v1.0.1 이후)
+# Claude Code 이어서 작업하기 프롬프트 (v1.0.1 이후 — AI 도우미 T34~T39)
 
-DataCraft Studio는 `TASKS.md`의 T00~T29를 마치고 로컬 태그 `v1.0.1`을 달았습니다(T25~T29는 2026-11-16 v1.0.0
-검토 보고서의 우선 수정 항목). 다음 작업은 T30~T33(사용 흐름 개선)입니다. 새 Claude Code 세션에서 이어 갈 때
-아래 `---` 사이의 내용을 그대로 붙여넣으세요. 현재 폴더는 DataCraft Studio 프로젝트 루트여야 합니다.
+DataCraft Studio는 `TASKS.md`의 T00~T29를 마치고 로컬 태그 `v1.0.1`을 달았습니다. 2026-11-21 사후검토 뒤
+사용자가 **선택적 외부 AI 도우미(OpenAI)**를 넣기로 정했고, 설계가 승인되었습니다. 다음 작업은 T34~T39(AI 도우미)이며,
+T30~T33(사용 흐름 개선)은 그 뒤입니다. 새 Claude Code 세션에서 이어 갈 때 아래 `---` 사이의 내용을 그대로
+붙여넣으세요. 현재 폴더는 DataCraft Studio 프로젝트 루트여야 합니다.
 
 ---
 
 당신은 이 저장소의 수석 소프트웨어 아키텍트이자 단독 구현 엔지니어입니다. DataCraft Studio **v1.0.1**은
 `TASKS.md`의 T00~T29가 모두 완료·커밋되어 있습니다. 사용자가 요청한 작업을 진행하세요. 요청이 없으면
-`TASKS.md`의 다음 미완료 작업(T30부터)을 순서대로 진행하세요. 새 작업은 `TASKS.md`에 T34부터 수용 기준·테스트와
-함께 추가한 뒤 진행합니다.
+**T34부터 T39까지 `docs/superpowers/plans/2026-11-21-ai-assistant.md`(구현 계획)를 작업 순서대로** 진행하고,
+그다음 T30~T33을 진행하세요. 새 작업은 `TASKS.md`에 T40부터 수용 기준·테스트와 함께 추가한 뒤 진행합니다.
+
+**실행 방식:** `superpowers:executing-plans`로 계획의 Task 1~10을 이 세션에서 직접 구현하고(Native), 마지막에
+브랜치 전체를 리뷰 한 번 받습니다. 사용자가 다른 방식을 말하면 그것을 따르세요.
 
 ## 먼저 할 일
 
-1. `AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `TASKS.md`, `docs/decisions/ADR-016`~`ADR-019`,
-   `docs/release-checklist.md`, `apps/api/README.md`, `apps/web/README.md`, 그리고 이 파일의 "주의사항"을 읽으세요.
+1. `docs/superpowers/specs/2026-11-21-ai-assistant-design.md`(승인된 설계)와
+   `docs/superpowers/plans/2026-11-21-ai-assistant.md`(구현 계획)를 먼저 읽으세요. 그다음 `AGENTS.md`, `README.md`,
+   `ARCHITECTURE.md`, `TASKS.md`, `docs/decisions/ADR-009`·`ADR-010`·`ADR-016`~`ADR-019`,
+   `docs/reviews/2026-11-21-v1.0.1-post-review.md`, `docs/release-checklist.md`, `apps/api/README.md`,
+   `apps/web/README.md`, 그리고 이 파일의 "주의사항"을 읽으세요.
 2. `git status --short`와 `git log --oneline -10`으로 저장소가 깨끗한지, `v1.0.1` 태그 뒤에 문서 커밋만
    있는지 확인하세요. `backups/`, `logs/`는 Git 제외 폴더입니다.
-3. 아래 "검사 명령"으로 기준선을 확인한 뒤 작업을 시작하세요.
+3. 아래 "검사 명령"으로 기준선을 확인한 뒤 작업을 시작하세요(2026-11-21 사후검토에서 같은 기준선을 재확인함).
+4. T34(원칙 문서 변경)를 끝내기 전에는 AI 코드를 넣지 마세요. 지금 원칙 문서에는 아직 "외부 LLM API 금지"가
+   적혀 있고, T34가 그것을 ADR-020과 함께 고칩니다.
 
 ## 작업 규칙
 
 - 반복 승인을 요청하지 말고 자율적으로 진행하세요. 단, 데이터 삭제·위험한 시스템 작업·권한이 필요한 작업은
   반드시 먼저 확인받으세요.
 - 실행하지 않은 검사를 통과했다고 쓰지 마세요. 실행 못 한 검사는 NOT RUN과 이유를 남기세요.
-- 완성된 앱은 외부 LLM API·클라우드·텔레메트리·외부 요청을 사용하지 않습니다.
+- 핵심 기능은 외부 LLM API·클라우드·텔레메트리·외부 요청 없이 동작합니다. T34 이후의 예외는 하나뿐입니다:
+  Compose 프로필 `ai`로 켜는 AI 도우미가 데이터 없는 `ai-relay` 컨테이너를 통해서만 OpenAI를 부릅니다(ADR-020).
+  API 컨테이너는 계속 인터넷과 끊겨 있어야 합니다.
+- **실제 OpenAI API 키는 입력하거나 읽지 마세요.** 키는 사용자가 `.env`에 직접 넣습니다. 테스트는 가짜 전송·가짜
+  서버만 쓰고 실제 OpenAI를 부르지 않습니다(테스트용 값 `test-key-not-secret`만 사용).
 - UI 문구는 한국어, 코드 식별자와 커밋 메시지는 영어입니다. 사용자에게 하는 보고도 한국어로 하세요.
 - 커밋 메시지 끝에는 실제로 작업한 모델 이름으로 `Co-Authored-By: Claude <모델> <noreply@anthropic.com>`을
   붙입니다(T00~T22는 Fable 5.2, T23~T29는 Opus 5.5).
@@ -50,6 +63,8 @@ DataCraft Studio는 `TASKS.md`의 T00~T29를 마치고 로컬 태그 `v1.0.1`을
 | T27 | 차트 미리보기: 데이터를 그 데이터를 만든 설정과 함께 그림 | `a7c090b` |
 | T28 | 긴 작업: 가져오기 시간 한도·동시 실행 1개, 파이프라인 원본 읽기·결합 행 수 계산 취소, 화면의 취소 가능 단계 구분(ADR-019) | `1f4041b` |
 | T29 | 버전 1.0.1, 릴리스 점검표 정리, 점검 결과, 태그 `v1.0.1` | `dbb9d37` + 결과 문서 커밋 |
+| (검토) | v1.0.1 사후검토(`docs/reviews/`), README의 ADR 범위 수정 | `6d2762b` |
+| (계획) | AI 도우미 설계·구현 계획, `TASKS.md` T34~T39·`GIT_COMMIT_PLAN.md` 등록, 이 파일 갱신 | 이 문서를 담은 커밋 |
 
 태그: `v0.1.0-foundation`, `v0.2.0-datasets`, `v0.3.0-mvp`, `v0.5.0-pipelines`, `v0.8.0-analytics`,
 `v1.0.0`(`91ddf11`), `v1.0.1`(T29 결과 문서 커밋). 모두 로컬에만 있습니다. 마이그레이션은 `0006`까지(T25~T28은
@@ -242,10 +257,25 @@ npm run gen:api
   섞이므로 그 데이터를 만든 바로 뒤에 확인하세요(`demo.spec.ts`의 홈 "최근 실행" 확인처럼).
 - `demo.spec.ts`는 빈 볼륨을 전제로 합니다. SQL 시간 제한 시나리오는 실제 15초를 기다립니다.
 
-## 알려진 미완·후속 사항 (ADR-016~019, `TASKS.md` T30~T33)
+## AI 도우미 작업에서 미리 알아 둘 것 (2026-11-21 조사)
 
-- 다음 작업(`TASKS.md`): T30 파이프라인 시작 안내, T31 품질 진단 요약·정리 연결, T32 형변환·문자 정리·계산열
-  노드와 가져오기 미리보기(XLSX 시트 선택 포함), T33 SQL 결과 내보내기·저장 쿼리·저장 공간 정보.
+- OpenAI: Responses API `POST /v1/responses`, 구조화된 출력은 `text.format = {type: "json_schema", name, schema,
+  strict: true}`, 결과는 `output`의 `type: "message"` 항목 `content[0]`(`output_text` 또는 `refusal`),
+  `status`가 `incomplete`이면 `incomplete_details.reason`(`max_output_tokens`, `content_filter`). 기본 저장을 막으려면
+  `store: false`. 지시문은 `instructions` 필드.
+- 모델: 기본 `gpt-5.4-mini`(사용자 요청 "GPT-5 계열 가성비"). `gpt-5-mini`·`gpt-5-nano`는 **2026-12-11 종료 예정**,
+  `gpt-5.4-nano` 날짜 스냅숏은 2027-04-01 종료. 구현 시점에 OpenAI 지원 중단 목록을 다시 확인하세요.
+- HTTP 클라이언트 `httpx2`(import 이름 `httpx2`, `Client`·`MockTransport`·`TimeoutException` 있음)는 지금 dev
+  의존성입니다. relay·API 런타임에 쓰려면 `dependencies`로 옮기세요(T35).
+- Compose 프로필은 `.env`의 `COMPOSE_PROFILES=ai`로도 켜집니다. 사용자 3000번 스택에 AI를 켜는 것은 T39 뒤
+  사용자 승인과 `scripts/backup.ps1` 다음이며, 키는 사용자가 넣습니다.
+- 사후검토의 남은 위험: 원격 저장소가 없고 백업도 같은 디스크(R1, 사용자에게 권고함), v1.0.1 사람 점검 NOT RUN(R2).
+
+## 알려진 미완·후속 사항 (ADR-016~019, `TASKS.md` T30~T39)
+
+- 다음 작업(`TASKS.md`): T34~T39 AI 도우미(원칙 문서 → relay → API → SQL Studio 창 → 파이프라인 창 → 검사·v1.1.0).
+  그 뒤 T30 파이프라인 시작 안내, T31 품질 진단 요약·정리 연결, T32 형변환·문자 정리·계산열 노드와 가져오기
+  미리보기(XLSX 시트 선택 포함), T33 SQL 결과 내보내기·저장 쿼리·저장 공간 정보.
 - 저장 쿼리·쿼리 이력 없음(ADR-010), SQL 결과 직접 내보내기 없음(ADR-014) — T33.
 - 데이터 물리 삭제 없음(보관과 되돌리기만, ADR-015). 내보낸 파일을 지우는 기능도 없음.
 - 차트는 계열 하나뿐, 대시보드에 필터·표 위젯 없음. 차트는 데이터셋 버전에 고정.
