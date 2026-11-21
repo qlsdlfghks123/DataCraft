@@ -94,7 +94,7 @@ AI 서비스는 OpenAI API다. v1.0.1 사후검토에서 사용자가 말한 "SQ
 ### 6.2 켜고 끄기와 API 키
 
 - 켜기: `.env`에 `COMPOSE_PROFILES=ai`와 `OPENAI_API_KEY=...`를 적고 `docker compose up -d`.
-  끄기: 두 줄을 지우고 `docker compose up -d --remove-orphans`. README에 절차와 비용 안내를 적는다.
+  끄기: 두 줄을 지우고 `docker compose up -d --remove-orphans`. README에 절차와 비용 안내를 적는다. (2026-11-21 정정: 프로필이 꺼진 서비스는 orphan으로 보지 않으므로 `--remove-orphans`로 지워지지 않는다. 끄기는 두 줄을 지운 뒤 `docker compose rm --stop --force ai-relay`, 그다음 `docker compose up -d`. T39에서 일회용 스택으로 확인.)
 - `OPENAI_API_KEY`는 `ai-relay` 서비스의 환경에만 전달한다. api·web에는 전달하지 않는다.
   저장 볼륨에 쓰지 않으므로 백업 파일에도 들어가지 않는다.
 - 키는 사용자가 직접 넣는다. 개발 에이전트는 키를 입력하거나 보지 않는다.

@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     # They are accepted as ``Host`` only and never as a browser ``Origin``.
     internal_hosts: str = "api:8000,127.0.0.1:8000,localhost:8000"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # Optional AI assistant (ADR-020): the only address the API may call out to.
+    ai_relay_url: str = "http://ai-relay:8100"
 
     max_upload_bytes: int = Field(default=50 * MIB, gt=0)
     max_parquet_upload_bytes: int = Field(default=100 * MIB, gt=0)

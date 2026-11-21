@@ -203,7 +203,7 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
   - 수용 기준: 원칙 문서 어디에도 "외부 AI 금지"와 "AI 도우미 허용"이 충돌하는 문장이 남지 않는다.
   - 테스트: `check-docs.ps1`, `git diff --check`.
 
-- [ ] **T35 — AI 중계 서비스와 Compose 프로필**
+- [x] **T35 — AI 중계 서비스와 Compose 프로필**
   - API 이미지로 실행하는 `ai-relay`(Responses API, `store: false`, 기본 모델 `gpt-5.4-mini`), 프로필 `ai`, 네트워크 `ai_link`(internal)·`ai_egress`, 키는 relay 환경에만.
   - 수용 기준: 프로필 없이 띄우면 v1.0.1과 같은 서비스·네트워크, relay에는 볼륨이 없고 저장소 모듈을 import하지 않는다, 키가 응답·로그에 없다.
   - 테스트: 가짜 전송(MockTransport) relay 시험, 배포 설정 시험, `docker compose config`.

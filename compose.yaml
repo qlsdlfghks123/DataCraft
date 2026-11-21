@@ -36,6 +36,9 @@ services:
       DATACRAFT_QUALITY_TIMEOUT_SECONDS: ${DATACRAFT_QUALITY_TIMEOUT_SECONDS:-60}
       DATACRAFT_EXPORT_TIMEOUT_SECONDS: ${DATACRAFT_EXPORT_TIMEOUT_SECONDS:-120}
       DATACRAFT_MAX_EXPORT_BYTES: ${DATACRAFT_MAX_EXPORT_BYTES:-2147483648}
+      # The optional AI assistant (profile `ai`). Fixed: the relay's service name.
+      # The API has no route to the internet; it reaches only the relay.
+      DATACRAFT_AI_RELAY_URL: http://ai-relay:8100
     volumes:
       - datacraft_storage:/app/storage
     # No `ports:` on purpose. The API is reachable only from the web service
@@ -44,6 +47,7 @@ services:
       - "8000"
     networks:
       - backend
+      - ai_link
     # Hard memory ceiling for imports and queries. If it is exceeded the
     # container is restarted; unfinished work is then cleaned up at startup
     # and reported as interrupted, and published data is unaffected.
@@ -81,12 +85,81 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Optional AI assistant relay (ADR-020). Off by default: it starts only when
+  # COMPOSE_PROFILES=ai (or `--profile ai`) is set. It holds the OpenAI key and
+  # no data: no volume, no database, and it is not on `backend`, so the web
+  # service cannot reach it. It is the only service with a route to the internet.
+  # The api service does not depend on it and runs fine without it.
+  ai-relay:
+    # No `build:` of its own: it is the API image with a different command.
+    # `pull_policy: never` keeps Compose from trying to pull this local-only
+    # tag from a registry when the image is missing; `up --build` builds the
+    # api service (which tags this image) first.
+    image: datacraft-studio/api:local
+    pull_policy: never
+    profiles: ["ai"]
+    restart: unless-stopped
+    command:
+      [
+        "uvicorn",
+        "app.ai_relay.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8100",
+        "--workers",
+        "1",
+        "--no-server-header",
+        "--no-access-log",
+      ]
+    environment:
+      # The key lives only here. Empty when no key is set (the relay then
+      # reports "not configured"). Never put it in another service.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      DATACRAFT_AI_MODEL: ${DATACRAFT_AI_MODEL:-gpt-5.4-mini}
+      DATACRAFT_AI_MAX_OUTPUT_TOKENS: ${DATACRAFT_AI_MAX_OUTPUT_TOKENS:-4000}
+      DATACRAFT_AI_UPSTREAM_TIMEOUT_SECONDS: ${DATACRAFT_AI_UPSTREAM_TIMEOUT_SECONDS:-80}
+    expose:
+      - "8100"
+    networks:
+      - ai_link
+      - ai_egress
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8100/v1/status', headers={'Host': 'ai-relay:8100'}), timeout=2)",
+        ]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 5
+    mem_limit: 256m
+    read_only: true
+    tmpfs:
+      - /tmp
+      # The api image declares VOLUME /app/storage; without a mount here Docker
+      # would create a persistent anonymous volume. A tmpfs covers the path, so
+      # the relay has no volume at all.
+      - /app/storage:size=1m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
 networks:
   # Carries the published loopback port for the web service.
   frontend: {}
   # Internal-only: containers on it cannot open outbound connections.
   backend:
     internal: true
+  # Internal-only link between the api and the AI relay (no route out).
+  ai_link:
+    internal: true
+  # Outbound route to the internet; used by the AI relay and nothing else.
+  ai_egress: {}
 
 volumes:
   datacraft_storage: {}
