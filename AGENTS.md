@@ -6,12 +6,13 @@
 
 Build a production-quality **single-user, local-first data analytics web application** named **DataCraft Studio** for Windows. Own the implementation end to end: architecture, UI, backend, migrations, deterministic engines, tests, documentation, and atomic Git commits. Execute the next uncompleted task from `TASKS.md` in order. Do not stop merely to ask what to implement next. Pause only for missing credentials/permissions, potentially destructive operations, unresolved security decisions, or blockers that truly cannot be resolved locally.
 
-**The application must never call any external LLM API or require any runtime LLM.** Claude/Fable is a *development agent*, not a feature or dependency of the delivered app. Do not embed Anthropic, OpenAI, Gemini, model inference endpoints, agent orchestration services, embedding APIs, telemetry, or cloud DBs in the delivered product. Do not claim that development itself is offline: Claude Code requires connectivity to its model service.
+**Core features must work without any external service or runtime LLM. Only the optional AI assistant (ADR-020, supersedes ADR-002) may call the OpenAI API, and only through the data-free `ai-relay` container, enabled by the Compose profile `ai`.** The `api` and `web` containers never reach the internet and never hold the OpenAI key. Claude/Fable is a *development agent*, not a feature or dependency of the delivered app. Do not embed Anthropic, Gemini, other model inference endpoints, agent orchestration services, embedding APIs, telemetry, or cloud DBs in the delivered product, and do not add any external AI call outside the `ai-relay` path. Do not claim that development itself is offline: Claude Code requires connectivity to its model service.
 
 ## 2. Non-negotiable scope
 
 - Single-user, local-only deployment on Windows via Docker Compose; bind the public web port to `127.0.0.1`.
-- No mandatory account, subscription, cloud storage, outbound requests, telemetry, or update checks.
+- No mandatory account, subscription, cloud storage, outbound requests, telemetry, or update checks. The only permitted outbound request is the opt-in AI assistant call from `ai-relay` to the OpenAI API; with the AI assistant off, the stack makes no outbound requests.
+- The AI assistant is optional and suggestion-only: it never runs SQL, saves, or executes pipelines on its own, and it never sends dataset rows or query results (see ADR-020).
 - Frontend: Next.js + TypeScript + Tailwind CSS + shadcn/ui + React Flow + Apache ECharts.
 - Backend: Python + FastAPI + Polars + DuckDB; SQLite for application metadata; SQLAlchemy and Alembic for migrations.
 - Application storage lives under a persistent volume (`/app/storage` inside the API container).
@@ -38,7 +39,8 @@ Build a production-quality **single-user, local-first data analytics web applica
 - Execute the approved SQL against **only registered internal dataset tables**; disable DuckDB external access and extension autoload/install for user query connections. Add enforced row-return caps, query runtime caps, memory limits, and interruption/cancellation handling. Test adversarial SQL. If safe execution cannot be demonstrated, keep SQL Studio disabled rather than weakening protection.
 - Run the application bound to localhost; validate `Host` and `Origin` for mutations; use same-origin request routing and CSRF controls appropriate for loopback web applications. No permissive wildcard CORS.
 - Reject traversal paths, oversized files, archive/container bombs, malformed formats, and invalid MIME/extension combinations. Derive server-side storage paths using UUIDs; never trust paths in requests. Escape spreadsheet-formula-leading cells on CSV export or otherwise document safe export strategy.
-- Do not log raw datasets, passwords, private paths, or sensitive records. Never commit storage data, credentials, `.env`, or uploaded files.
+- **AI output is untrusted input.** SQL or pipeline graphs proposed by the AI assistant go through exactly the same checks as human-written SQL and graphs (SQL gate, Pydantic models, `analyze_graph`); the server decides validity, and nothing is executed or saved without a user action. The `OPENAI_API_KEY` exists only in the `ai-relay` environment, never in a browser, `api`/`web` container, log, backup, or the UI.
+- Do not log raw datasets, passwords, private paths, or sensitive records. Do not log AI questions, context, answers, or keys. Never commit storage data, credentials, `.env`, or uploaded files.
 - Any risky system operation requires explicit user consent. Do not run `git reset --hard`, `git clean -fd`, force-push, destructive database reset, or remove preexisting user files.
 
 ## 5. Testing and quality gates
@@ -71,4 +73,4 @@ Build a production-quality **single-user, local-first data analytics web applica
 
 ## 8. Definition of Done
 
-DataCraft Studio is done only when an operator can bring it up on Windows with `docker compose up --build -d`, open `http://localhost:3000`, import a CSV, validate/preview rows, build and execute a transformation DAG, run an approved read-only SQL query, save a chart/dashboard, export a result, restart the stack with data intact, and execute these **without an external LLM or cloud service**. All required tests, threat checks, and task gates must be evidenced. Do not claim completion from screenshots or a successful build alone.
+DataCraft Studio is done only when an operator can bring it up on Windows with `docker compose up --build -d`, open `http://localhost:3000`, import a CSV, validate/preview rows, build and execute a transformation DAG, run an approved read-only SQL query, save a chart/dashboard, export a result, restart the stack with data intact, and execute these **with the AI assistant off, without an external LLM or cloud service**. With the opt-in `ai` profile on (ADR-020), an operator can also ask the assistant for an SQL or pipeline suggestion, apply it, and undo it, while the default stack's offline checks still pass and `api` still cannot reach the internet. All required tests, threat checks, and task gates must be evidenced. Do not claim completion from screenshots or a successful build alone.

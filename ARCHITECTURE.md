@@ -3,7 +3,7 @@
 ## 1. 핵심 설계 결정(ADR)
 
 - **ADR-001 / Local-only:** Windows Docker Compose 기반. 외부 공개 포트는 `127.0.0.1:3000` 하나뿐이다. 모바일/원격 클라이언트와 클라우드 서비스는 범위 밖.
-- **ADR-002 / No runtime LLM:** 분석과 진단은 SQL, Polars, DuckDB, 검증 규칙 및 통계 알고리즘으로 구현한다. 모델 SDK·API 키·모델 서버를 런타임에 넣지 않는다.
+- **ADR-002 / No runtime LLM — 대체됨(ADR-020):** 분석과 진단은 SQL, Polars, DuckDB, 검증 규칙 및 통계 알고리즘으로 구현한다. 모델 SDK·API 키·모델 서버를 런타임에 넣지 않는다. 핵심 기능에는 이 원칙이 그대로 남고, 선택 기능인 AI 도우미만 ADR-020이 예외로 허용한다.
 - **ADR-003 / Split storage:** SQLite는 메타데이터와 작업 상태, DuckDB는 실제 데이터셋 행을 보관하며 원본과 내보내기는 볼륨 파일로 보관한다.
 - **ADR-004 / Single DuckDB owner:** 단일 API 프로세스가 내장 DuckDB 파일을 관리한다. 파일을 복수 프로세스에서 동시 read/write하지 않는다. 모든 연결과 쓰기 트랜잭션은 AnalyticsStore를 통해 관리하고 쓰기는 직렬화한다. Uvicorn worker=1. 자동 재시작/별도 CLI가 DB 파일을 동시에 열지 않도록 개발 스크립트에서 명시한다.
 - **ADR-005 / Transform engine:** 타입이 정의된 DAG → 검증 → 위상 정렬 → Polars LazyFrame 연산 → 결과 물리화 → DuckDB 등록 → 메타데이터 커밋 순서로 처리한다.
@@ -21,6 +21,7 @@
 - **ADR-017 / Exact numbers:** 실수(Float64)로 정확히 담을 수 없는 숫자는 조용히 바꾸지 않는다. 논리 자료형 `decimal`(정밀 소수, `DECIMAL(38, s)`)을 두어 CSV에서 유효숫자 15자리를 넘는 소수와 Parquet Decimal을 보존하고, 담을 수 없으면 실수로 저장하며 경고한다. 차트 합계는 정확하게(정수 HUGEINT, 소수 DECIMAL) 계산하고, 그리는 위치(실수)와 표·툴팁에 보이는 정확한 값을 나눠 근삿값이면 화면에 알린다. SQL 결과의 DECIMAL도 문자열로 정확히 돌려준다. 상세: `docs/decisions/ADR-017-exact-numbers.md`.
 - **ADR-018 / Unsaved edits:** 파이프라인·차트·대시보드 편집기는 저장하지 않은 내용을 이 브라우저의 `localStorage`에 초안으로 두고, 다시 열 때 복구·버리기를 묻는다. 저장하지 않은 변경이 있으면 새로고침·창 닫기에 브라우저 경고를, 앱 안 이동에 "저장하고 이동 / 변경 버리고 이동 / 계속 편집" 확인을 띄운다. 파이프라인 노드·연결 삭제는 실행 취소(Ctrl+Z)할 수 있다. 서버는 초안을 모른다. 상세: `docs/decisions/ADR-018-unsaved-edits.md`.
 - **ADR-019 / Long-running work:** 가져오기는 업로드가 도착한 뒤 시간 한도(`DATACRAFT_IMPORT_TIMEOUT_SECONDS`, 웹 프록시 300초보다 짧게)를 받고 동시에 하나만 처리하며, 넘거나 겹치면 아무것도 남기지 않고 거부한다. 파이프라인은 원본 읽기와 결합 행 수 계산에서도 취소·시간 한도를 확인한다. 결과 저장(게시) 단계는 일부러 끝까지 가며 화면이 그렇게 알린다. 상세: `docs/decisions/ADR-019-long-running-work.md`.
+- **ADR-020 / Optional AI assistant:** ADR-002를 대체한다. 핵심 기능은 외부 서비스 없이 동작하고, 선택 기능인 AI 도우미만 OpenAI API를 부를 수 있다. 호출은 데이터·볼륨이 없는 `ai-relay` 컨테이너(Compose 프로필 `ai`)만 하며, `api`는 internal 네트워크 `ai_link`로 중계만 부르고 인터넷에 닿지 않는다. API 키는 `ai-relay` 환경에만 있다. AI 출력은 신뢰하지 않는 입력이라 사람이 만든 SQL·그래프와 같은 검사를 거치고, 제안만 하며 실행·저장은 사용자가 한다. 상세: `docs/decisions/ADR-020-optional-ai-assistant.md`.
 
 ## 2. 시스템 구조
 
@@ -34,9 +35,13 @@ flowchart LR
   E --> D[AnalyticsStore: DuckDB]
   E --> P[Polars LazyFrame]
   P --> D
+  A -.->|optional: profile ai, internal ai_link| R[ai-relay: no data, no volume]
+  R -.->|ai_egress| O[api.openai.com]
 ```
 
-`docker-compose.yml`은 `web`, `api` 2개 서비스를 둔다. `api`는 호스트에 공개하지 않고 Compose 내부 네트워크로만 접근시킨다. Next.js는 `/backend/:path*` 요청을 `http://api:8000/api/v1/:path*`로 rewrite한다. CORS는 필요하지 않으며 다른 출처를 허용하지 않는다.
+`docker-compose.yml`은 `web`, `api` 2개 서비스를 둔다. `api`는 호스트에 공개하지 않고 Compose 내부 네트워크로만 접근시킨다. 선택 기능인 AI 도우미(ADR-020)를 켜면(`.env`의 `COMPOSE_PROFILES=ai`) 서비스 `ai-relay`가 더해진다. `api`와 `ai-relay`만 internal 네트워크 `ai_link`로 이어지고, `ai-relay`만 외부로 나가는 네트워크 `ai_egress`에 속한다. 프로필을 켜지 않으면 서비스와 네트워크 경로는 v1.0.1과 같다.
+
+Next.js는 `/backend/:path*` 요청을 `http://api:8000/api/v1/:path*`로 rewrite한다. CORS는 필요하지 않으며 다른 출처를 허용하지 않는다.
 
 ### 권장 저장 위치
 

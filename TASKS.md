@@ -198,7 +198,7 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
 
 설계: `docs/superpowers/specs/2026-11-21-ai-assistant-design.md`(승인), 구현 계획: `docs/superpowers/plans/2026-11-21-ai-assistant.md`. T34~T39를 T30~T33보다 먼저 진행한다. T34가 원칙 문서(AGENTS·PRD·ARCHITECTURE·아래 "차단 조건")를 먼저 고치며, 그 전에는 AI 코드를 넣지 않는다.
 
-- [ ] **T34 — 선택적 외부 AI 도우미 원칙 변경**
+- [x] **T34 — 선택적 외부 AI 도우미 원칙 변경**
   - ADR-020 작성(ADR-002 대체), AGENTS.md·PRD.md·ARCHITECTURE.md·README.md·TASKS.md 차단 조건·GIT_COMMIT_PLAN.md 갱신. 핵심 기능은 외부 서비스 없이 동작하고, AI 도우미만 `ai-relay`를 통해 OpenAI를 부를 수 있다.
   - 수용 기준: 원칙 문서 어디에도 "외부 AI 금지"와 "AI 도우미 허용"이 충돌하는 문장이 남지 않는다.
   - 테스트: `check-docs.ps1`, `git diff --check`.
@@ -244,5 +244,5 @@ Next task:
 
 - SQL 무해성 검증 실패 → SQL Studio를 출시하지 않고 수정한다.
 - 원본 데이터 손상/불변성 위반 → 다음 단계 진행 금지.
-- 인터넷 또는 LLM API에 런타임 필수 의존성 발생 → 아키텍처 위반, 수정 필수.
+- 핵심 기능이 인터넷 또는 LLM API에 의존하게 됨 → 아키텍처 위반, 수정 필수.
 - 빌드/테스트 미실행 또는 실패 → 해당 태스크를 완료로 표시하거나 완료 커밋을 생성하지 않는다.
