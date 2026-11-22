@@ -33,16 +33,18 @@ memory limit (``AnalyticsStore.run_approved_select``).
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 import unicodedata
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
 import duckdb
 import sqlglot
 from sqlglot import exp
+from sqlglot.dialects.duckdb import DuckDB
 
 from app.db.types import is_physical_table_name
 
@@ -651,3 +653,96 @@ def approve(sql: str, catalog: Mapping[str, QueryTable], *, max_rows: int) -> Ap
         raise _unsupported("해석할 수 없는 구문") from exc
     _confirm_single_select(generated)
     return ApprovedQuery(sql=generated, tables=tuple(binder.used.values()), row_limit=max_rows)
+
+
+# --- the allowlist described, for the AI assistant's instructions ---------------
+
+#: Argument lists tried on each candidate name by ``allowed_function_names``.
+_PROBE_CALLS = ("(1)", "(1, 2)", "()", "('day', 1)", "('day', 1, 2)")
+_PLAIN_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+
+
+def _is_allowed_call(node: exp.Expression) -> bool:
+    if type(node) is exp.Anonymous:
+        return str(node.this).lower() in _NAMED_FUNCTIONS
+    return type(node) in _FUNCTIONS
+
+
+def _accepts_call(name: str, call: str) -> bool:
+    """Whether the gate accepts ``SELECT <name><call>`` and the SQL it writes keeps ``name``."""
+    try:
+        root = sqlglot.parse_one(f"SELECT {name}{call}", read="duckdb")
+        if not isinstance(root, exp.Select) or len(root.expressions) != 1:
+            return False
+        node: exp.Expression = root.expressions[0]
+        if not _is_allowed_call(node):
+            return False
+        _check_tree(root)
+        written = node.sql(dialect="duckdb")
+    except Exception:
+        # A refusal, or a parser error for this argument list: not accepted this way.
+        return False
+    return written.upper().startswith(f"{name}(")
+
+
+@functools.cache
+def allowed_function_names() -> tuple[str, ...]:
+    """Every function a query may call, upper case and sorted.
+
+    Derived from the allowlist, not written by hand: each name the DuckDB
+    dialect knows is tried, and it is listed when the gate accepts a call of
+    it as one of ``_FUNCTIONS`` / ``_NAMED_FUNCTIONS`` and the SQL generated
+    from the checked tree keeps that name. Each function therefore appears
+    under the DuckDB spelling the gate itself writes; aliases it also accepts
+    (``IFNULL``, ``SUBSTR`` ...) are not listed.
+    """
+    parser = DuckDB.Parser
+    candidates = {
+        *parser.FUNCTIONS,
+        *parser.FUNCTION_PARSERS,
+        *(name.upper() for name in _NAMED_FUNCTIONS),
+    }
+    return tuple(
+        sorted(
+            name
+            for name in candidates
+            if _PLAIN_NAME_RE.match(name)
+            and any(_accepts_call(name, call) for call in _PROBE_CALLS)
+        )
+    )
+
+
+@functools.cache
+def allowed_cast_types() -> tuple[str, ...]:
+    """Types a value may be converted to (``CAST``, ``TRY_CAST``, ``::``), as DuckDB writes them."""
+    return tuple(sorted({exp.DataType.build(kind).sql(dialect="duckdb") for kind in _CAST_TYPES}))
+
+
+def referenced_datasets(sql: str, names: Iterable[str]) -> frozenset[str]:
+    """The names among ``names`` that ``sql`` uses as a table, matched as ``approve`` does.
+
+    Only parses: nothing is checked or bound, so a query the gate refuses still
+    tells which datasets it is about. Text that does not parse references none.
+    A CTE that shadows a dataset name counts as a reference to that dataset.
+    """
+    if not sql.strip() or len(sql) > MAX_SQL_LENGTH or "\x00" in sql:
+        return frozenset()
+    try:
+        statements = [s for s in sqlglot.parse(sql, read="duckdb") if s is not None]
+    except Exception:
+        return frozenset()
+    # Exact (NFC) match first, then a case-insensitive match that is unique.
+    exact = {unicodedata.normalize("NFC", name): name for name in names}
+    folded: dict[str, list[str]] = {}
+    for name in exact.values():
+        folded.setdefault(_normalize(name), []).append(name)
+    found: set[str] = set()
+    for statement in statements:
+        for table in statement.find_all(exp.Table):
+            match = exact.get(unicodedata.normalize("NFC", table.name))
+            if match is None:
+                candidates = folded.get(_normalize(table.name), [])
+                match = candidates[0] if len(candidates) == 1 else None
+            if match is not None:
+                found.add(match)
+    return frozenset(found)

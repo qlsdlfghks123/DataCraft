@@ -39,6 +39,9 @@ services:
       # The optional AI assistant (profile `ai`). Fixed: the relay's service name.
       # The API has no route to the internet; it reaches only the relay.
       DATACRAFT_AI_RELAY_URL: http://ai-relay:8100
+      DATACRAFT_AI_TIMEOUT_SECONDS: ${DATACRAFT_AI_TIMEOUT_SECONDS:-90}
+      DATACRAFT_AI_MAX_CONTEXT_CHARS: ${DATACRAFT_AI_MAX_CONTEXT_CHARS:-60000}
+      DATACRAFT_AI_MAX_CONCURRENT: ${DATACRAFT_AI_MAX_CONCURRENT:-2}
     volumes:
       - datacraft_storage:/app/storage
     # No `ports:` on purpose. The API is reachable only from the web service

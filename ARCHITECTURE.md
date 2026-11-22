@@ -41,6 +41,8 @@ flowchart LR
 
 `docker-compose.yml`은 `web`, `api` 2개 서비스를 둔다. `api`는 호스트에 공개하지 않고 Compose 내부 네트워크로만 접근시킨다. 선택 기능인 AI 도우미(ADR-020)를 켜면(`.env`의 `COMPOSE_PROFILES=ai`) 서비스 `ai-relay`가 더해진다. `api`와 `ai-relay`만 internal 네트워크 `ai_link`로 이어지고, `ai-relay`만 외부로 나가는 네트워크 `ai_egress`에 속한다. 프로필을 켜지 않으면 서비스와 네트워크 경로는 v1.0.1과 같다.
 
+AI 도우미의 `api` 쪽 설정: 중계 주소 `DATACRAFT_AI_RELAY_URL`(Compose가 `http://ai-relay:8100`으로 고정), 중계 응답을 기다리는 시간 `DATACRAFT_AI_TIMEOUT_SECONDS`(기본 90초, 웹 프록시 300초보다 짧게), 질문 하나에 보내는 대화·맥락 글자 수 `DATACRAFT_AI_MAX_CONTEXT_CHARS`(기본 60,000자, 넘으면 질문과 관계없는 데이터셋의 열 정보를 빼고, 그래도 넘으면 `AI_CONTEXT_TOO_LARGE` 413), 동시에 처리하는 질문 수 `DATACRAFT_AI_MAX_CONCURRENT`(기본 2). 모델·출력 토큰·OpenAI 대기 시간은 `ai-relay`의 설정이다(`.env.example`).
+
 Next.js는 `/backend/:path*` 요청을 `http://api:8000/api/v1/:path*`로 rewrite한다. CORS는 필요하지 않으며 다른 출처를 허용하지 않는다.
 
 ### 권장 저장 위치

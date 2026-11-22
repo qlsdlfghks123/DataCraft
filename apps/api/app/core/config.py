@@ -73,6 +73,14 @@ class Settings(BaseSettings):
     # Largest export file; a larger one is stopped and removed.
     max_export_bytes: int = Field(default=2048 * MIB, gt=0)
 
+    # Optional AI assistant (ADR-020). How long the API waits for the relay's
+    # answer; below the web proxy's 300 s so the browser gets this message.
+    ai_timeout_seconds: float = Field(default=90.0, gt=0)
+    # Characters of conversation and context sent with one question.
+    ai_max_context_chars: int = Field(default=60_000, gt=0)
+    # Assistant questions handled at the same time; more are refused.
+    ai_max_concurrent: int = Field(default=2, gt=0)
+
     @property
     def allowed_host_list(self) -> list[str]:
         return _split_hosts(self.allowed_hosts)
