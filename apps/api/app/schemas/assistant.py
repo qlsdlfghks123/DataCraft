@@ -13,7 +13,9 @@ from pydantic import Field, StringConstraints
 
 from app.domain.pipeline import NodeId, PipelineGraph
 from app.schemas.common import ApiModel
-from app.schemas.sql import SqlText
+from app.schemas.pipelines import ValidationOut
+from app.schemas.sql import SqlTableRefOut, SqlText
+from app.services.sql_guard import DenyReason
 
 MAX_HISTORY_TURNS = 10
 MAX_TURN_TEXT_LENGTH = 8000
@@ -70,3 +72,81 @@ class ContextPreviewOut(ApiModel):
     instructions: str
     messages: list[ContextMessageOut]
     schema_name: str
+
+
+class AssistantStatusOut(ApiModel):
+    """``off``: no relay answers (the ``ai`` profile is not on). ``not_configured``: no key."""
+
+    state: Literal["off", "not_configured", "ready"]
+    #: The model the relay uses; only when ``ready``.
+    model: str | None
+
+
+class AssistantUsageOut(ApiModel):
+    """Tokens OpenAI counted for one answer."""
+
+    input_tokens: int
+    output_tokens: int
+
+
+class SqlProposalOut(ApiModel):
+    """A query the AI proposed and the SQL gate's decision on it. It was never run."""
+
+    sql: str
+    valid: bool
+    #: Stable reason code and Korean explanation when the gate refuses it.
+    reason: DenyReason | None
+    message: str | None
+    #: Datasets the query would read; empty when it is refused.
+    tables: list[SqlTableRefOut]
+
+
+class SqlAssistantOut(ApiModel):
+    #: Plain text, never markup.
+    reply: str
+    #: None when the answer proposes no query.
+    proposal: SqlProposalOut | None
+    usage: AssistantUsageOut
+
+
+class NodeChangeOut(ApiModel):
+    id: str
+    type: str
+
+
+class GraphChangesOut(ApiModel):
+    """How a proposed graph differs from the graph the question was asked about.
+
+    A node is the same when its id and type are the same; it changed when its
+    params differ. Positions are ignored. ``removed`` is shown as a warning.
+    """
+
+    added: list[NodeChangeOut]
+    removed: list[NodeChangeOut]
+    changed: list[NodeChangeOut]
+    edges_added: int
+    edges_removed: int
+    #: Names of the graph-level settings whose values differ, sorted.
+    settings_changed: list[str] = Field(default_factory=list)
+
+
+class PipelineProposalOut(ApiModel):
+    """A complete graph the AI proposed, checked like a graph from the editor.
+
+    Nodes carry no position: the editor keeps the place of every node it
+    already has and places the new ones.
+    """
+
+    graph: PipelineGraph
+    changes: GraphChangesOut
+    validation: ValidationOut
+
+
+class PipelineAssistantOut(ApiModel):
+    #: Plain text, never markup.
+    reply: str
+    #: None when the answer proposes no graph or its graph could not be read.
+    proposal: PipelineProposalOut | None
+    #: Why a proposed graph was dropped (it could not be read as a graph).
+    proposal_error: str | None
+    usage: AssistantUsageOut

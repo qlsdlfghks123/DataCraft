@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    assistant,
     charts,
     dashboards,
     datasets,
@@ -39,3 +40,4 @@ api_router.include_router(dashboards.router)
 api_router.include_router(quality.router)
 api_router.include_router(jobs.router)
 api_router.include_router(settings.router)
+api_router.include_router(assistant.router)

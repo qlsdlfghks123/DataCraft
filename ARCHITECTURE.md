@@ -202,6 +202,11 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` | `/exports?dataset_version_id=` | 버전에서 만든 파일 목록(최신순) |
 | `POST` | `/datasets/{id}/versions/{version_id}/export` | CSV/Parquet 내보내기 생성(같은 버전·형식이면 기존 파일) |
 | `GET` | `/jobs/{id}` | 실행 진행 상황 |
+| `GET` | `/assistant/status` | AI 도우미 상태: `off`(relay 없음) / `not_configured`(키 없음) / `ready`(모델 이름), ADR-020 |
+| `POST` | `/assistant/sql` | SQL Studio 질문 → 답과 SQL 제안(SQL 게이트로 검사만 하고 실행하지 않음), 토큰 수 |
+| `POST` | `/assistant/sql/context-preview` | `/assistant/sql`이 relay로 보낼 지시문·메시지 그대로(아무것도 보내지 않음) |
+| `POST` | `/assistant/pipeline` | 파이프라인 질문 → 답과 전체 그래프 제안, 변경 요약(노드 추가·삭제·노드 설정 변경, 연결 변경, 그래프 설정 변경)과 검증 결과(저장·실행 없음, 노드 ID가 겹치는 제안은 버림) |
+| `POST` | `/assistant/pipeline/context-preview` | `/assistant/pipeline`이 relay로 보낼 지시문·메시지 그대로(아무것도 보내지 않음) |
 
 모든 엔드포인트는 Pydantic response model, 일관된 오류 코드(`INVALID_FORMAT`, `QUERY_DENIED`, `PIPELINE_CYCLE`, `RESOURCE_LIMIT`, `INTERNAL_ERROR` 등), 요청 ID, 상태코드를 가져야 한다. 오류 응답에 내부 파일 경로와 traceback을 담지 않는다.
 

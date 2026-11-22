@@ -23,10 +23,9 @@ from app.schemas.pipelines import (
     RunRequest,
     ValidateRequest,
     ValidationOut,
-    column_out,
-    issue_out,
     pipeline_out,
     run_out,
+    validation_out,
 )
 from app.services import transformations
 from app.services.transformations import RunServices
@@ -142,16 +141,7 @@ def validate(
         result = transformations.validate_revision(
             session, transformations.get_revision(session, pipeline)
         )
-    return ValidationOut(
-        valid=result.valid,
-        issues=[issue_out(issue) for issue in result.issues],
-        output_columns=[column_out(column) for column in result.output_columns],
-        node_schemas={
-            node_id: [column_out(column) for column in columns]
-            for node_id, columns in result.node_schemas.items()
-        },
-        execution_order=result.execution_order,
-    )
+    return validation_out(result)
 
 
 @router.post(

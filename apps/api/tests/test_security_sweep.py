@@ -12,12 +12,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import create_app
+from app.services.assistant import RelayClient
 from tests.conftest import BROWSER_HEADERS, WEB_ORIGIN
 
 UUID = "00000000-0000-4000-8000-000000000000"
@@ -43,10 +45,19 @@ def concrete(path: str, value: str = UUID) -> str:
     return re.sub(r"\{[^}]+\}", value, path)
 
 
+def _relay_is_off(request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectError("no relay in tests")
+
+
 @pytest.fixture(scope="module")
 def sweep_app(tmp_path_factory: pytest.TempPathFactory) -> FastAPI:
     storage = tmp_path_factory.mktemp("sweep") / "storage"
-    return create_app(Settings(storage_dir=storage))
+    app = create_app(Settings(storage_dir=storage))
+    # The sweep reaches every handler; the assistant's must not try the network.
+    app.state.assistant_relay = RelayClient(
+        "http://ai-relay:8100", 5.0, transport=httpx2.MockTransport(_relay_is_off)
+    )
+    return app
 
 
 def test_the_sweep_sees_every_feature(sweep_app: FastAPI) -> None:
@@ -61,6 +72,9 @@ def test_the_sweep_sees_every_feature(sweep_app: FastAPI) -> None:
         "/api/v1/exports/{export_id}",
         "/api/v1/datasets/{dataset_id}/compare",
         "/api/v1/archive",
+        "/api/v1/assistant/status",
+        "/api/v1/assistant/sql",
+        "/api/v1/assistant/pipeline",
     ):
         assert expected in paths
     assert "/docs" not in paths

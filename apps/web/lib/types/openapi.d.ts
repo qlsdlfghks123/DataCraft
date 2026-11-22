@@ -24,6 +24,117 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/pipeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Pipeline
+         * @description Answer a pipeline question with a complete graph, checked and compared, never saved.
+         *
+         *     A proposed graph that cannot be read is dropped: the answer then has
+         *     ``proposal: null`` and ``proposal_error``. Errors as for ``/assistant/sql``.
+         */
+        post: operations["ask_pipeline_api_v1_assistant_pipeline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/pipeline/context-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Pipeline
+         * @description Exactly what ``POST /assistant/pipeline`` would send for this request. Nothing is sent.
+         */
+        post: operations["preview_pipeline_api_v1_assistant_pipeline_context_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/sql": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Sql
+         * @description Answer a SQL Studio question. A proposed query is checked by the SQL gate, never run.
+         *
+         *     Errors: ``AI_CONTEXT_TOO_LARGE`` (413), ``RESOURCE_LIMIT`` (429, too many
+         *     questions at once), ``AI_RATE_LIMITED`` (429), ``AI_AUTH_FAILED`` and
+         *     ``AI_BAD_RESPONSE`` (502), ``AI_UNAVAILABLE`` and ``AI_NOT_CONFIGURED``
+         *     (503), ``AI_TIMEOUT`` (504).
+         */
+        post: operations["ask_sql_api_v1_assistant_sql_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/sql/context-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Sql
+         * @description Exactly what ``POST /assistant/sql`` would send for this request. Nothing is sent.
+         */
+        post: operations["preview_sql_api_v1_assistant_sql_context_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Status
+         * @description Whether the assistant can answer.
+         *
+         *     ``off``: no relay answers. ``not_configured``: the relay has no key.
+         *     ``ready``: questions can be asked; ``model`` names the model.
+         */
+        get: operations["status_api_v1_assistant_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/charts": {
         parameters: {
             query?: never;
@@ -912,6 +1023,44 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * AssistantStatusOut
+         * @description ``off``: no relay answers (the ``ai`` profile is not on). ``not_configured``: no key.
+         */
+        AssistantStatusOut: {
+            /** Model */
+            model: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "off" | "not_configured" | "ready";
+        };
+        /**
+         * AssistantTurn
+         * @description One earlier message of the conversation.
+         */
+        AssistantTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Sql */
+            sql?: string | null;
+            /** Text */
+            text: string;
+        };
+        /**
+         * AssistantUsageOut
+         * @description Tokens OpenAI counted for one answer.
+         */
+        AssistantUsageOut: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+        };
         /** BarConfig */
         BarConfig: {
             /**
@@ -1133,6 +1282,28 @@ export interface components {
             row_count_change: number;
             rows: components["schemas"]["RowComparisonOut"] | null;
             target: components["schemas"]["VersionSideOut"];
+        };
+        /** ContextMessageOut */
+        ContextMessageOut: {
+            /** Content */
+            content: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+        };
+        /**
+         * ContextPreviewOut
+         * @description Exactly what would be sent to the relay for a question (the key is never part of it).
+         */
+        ContextPreviewOut: {
+            /** Instructions */
+            instructions: string;
+            /** Messages */
+            messages: components["schemas"]["ContextMessageOut"][];
+            /** Schema Name */
+            schema_name: string;
         };
         /** DashboardCreate */
         DashboardCreate: {
@@ -1531,6 +1702,27 @@ export interface components {
             /** Message */
             message: string;
         };
+        /**
+         * GraphChangesOut
+         * @description How a proposed graph differs from the graph the question was asked about.
+         *
+         *     A node is the same when its id and type are the same; it changed when its
+         *     params differ. Positions are ignored. ``removed`` is shown as a warning.
+         */
+        GraphChangesOut: {
+            /** Added */
+            added: components["schemas"]["NodeChangeOut"][];
+            /** Changed */
+            changed: components["schemas"]["NodeChangeOut"][];
+            /** Edges Added */
+            edges_added: number;
+            /** Edges Removed */
+            edges_removed: number;
+            /** Removed */
+            removed: components["schemas"]["NodeChangeOut"][];
+            /** Settings Changed */
+            settings_changed?: string[];
+        };
         /** GraphIssueOut */
         GraphIssueOut: {
             /** Code */
@@ -1804,6 +1996,13 @@ export interface components {
             /** Non Matching */
             non_matching: number;
         };
+        /** NodeChangeOut */
+        NodeChangeOut: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+        };
         /**
          * NumericSummaryOut
          * @description Statistics of the finite values (NaN and infinity left out).
@@ -1873,6 +2072,30 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** PipelineAssistantOut */
+        PipelineAssistantOut: {
+            proposal: components["schemas"]["PipelineProposalOut"] | null;
+            /** Proposal Error */
+            proposal_error: string | null;
+            /** Reply */
+            reply: string;
+            usage: components["schemas"]["AssistantUsageOut"];
+        };
+        /** PipelineAssistantRequest */
+        PipelineAssistantRequest: {
+            graph: components["schemas"]["PipelineGraph"];
+            /** History */
+            history?: components["schemas"]["AssistantTurn"][];
+            /**
+             * Include Columns
+             * @default true
+             */
+            include_columns: boolean;
+            /** Question */
+            question: string;
+            /** Selected Node Id */
+            selected_node_id?: string | null;
+        };
         /** PipelineCreate */
         PipelineCreate: {
             /**
@@ -1927,6 +2150,18 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * PipelineProposalOut
+         * @description A complete graph the AI proposed, checked like a graph from the editor.
+         *
+         *     Nodes carry no position: the editor keeps the place of every node it
+         *     already has and places the new ones.
+         */
+        PipelineProposalOut: {
+            changes: components["schemas"]["GraphChangesOut"];
+            graph: components["schemas"]["PipelineGraph"];
+            validation: components["schemas"]["ValidationOut"];
         };
         /** PipelineSummaryOut */
         PipelineSummaryOut: {
@@ -2474,6 +2709,42 @@ export interface components {
             /** Dataset Version Id */
             dataset_version_id?: string | null;
         };
+        /** SqlAssistantOut */
+        SqlAssistantOut: {
+            proposal: components["schemas"]["SqlProposalOut"] | null;
+            /** Reply */
+            reply: string;
+            usage: components["schemas"]["AssistantUsageOut"];
+        };
+        /** SqlAssistantRequest */
+        SqlAssistantRequest: {
+            /**
+             * Current Sql
+             * @default
+             */
+            current_sql: string;
+            /** History */
+            history?: components["schemas"]["AssistantTurn"][];
+            /**
+             * Include Columns
+             * @default true
+             */
+            include_columns: boolean;
+            /**
+             * Include Current Sql
+             * @default true
+             */
+            include_current_sql: boolean;
+            /**
+             * Include Last Error
+             * @default true
+             */
+            include_last_error: boolean;
+            /** Last Error */
+            last_error?: string | null;
+            /** Question */
+            question: string;
+        };
         /** SqlCancelOut */
         SqlCancelOut: {
             /** Cancelled */
@@ -2490,6 +2761,22 @@ export interface components {
              * @enum {string}
              */
             type: "integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time";
+        };
+        /**
+         * SqlProposalOut
+         * @description A query the AI proposed and the SQL gate's decision on it. It was never run.
+         */
+        SqlProposalOut: {
+            /** Message */
+            message: string | null;
+            /** Reason */
+            reason: ("EMPTY" | "TOO_LONG" | "PARSE_ERROR" | "MULTIPLE_STATEMENTS" | "NOT_SELECT" | "UNSUPPORTED_SYNTAX" | "FUNCTION_NOT_ALLOWED" | "TABLE_NOT_ALLOWED" | "UNKNOWN_TABLE" | "IDENTIFIER_NOT_ALLOWED" | "TOO_COMPLEX") | null;
+            /** Sql */
+            sql: string;
+            /** Tables */
+            tables: components["schemas"]["SqlTableRefOut"][];
+            /** Valid */
+            valid: boolean;
         };
         /** SqlQueryRequest */
         SqlQueryRequest: {
@@ -2702,6 +2989,320 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArchiveOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ask_pipeline_api_v1_assistant_pipeline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineAssistantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineAssistantOut"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_pipeline_api_v1_assistant_pipeline_context_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineAssistantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextPreviewOut"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ask_sql_api_v1_assistant_sql_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SqlAssistantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SqlAssistantOut"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_sql_api_v1_assistant_sql_context_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SqlAssistantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContextPreviewOut"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    status_api_v1_assistant_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantStatusOut"];
                 };
             };
             /** @description Unprocessable Content */

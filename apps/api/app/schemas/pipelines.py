@@ -14,6 +14,7 @@ from app.domain.nodes import ColumnSchema
 from app.domain.pipeline import PipelineGraph, UuidText
 from app.schemas.common import ApiModel
 from app.schemas.datasets import ColumnType
+from app.services.transformations import ValidationResult
 from app.workers.jobs import JobRunner
 
 PipelineName = Annotated[str, Field(min_length=1, max_length=200)]
@@ -240,3 +241,16 @@ def issue_out(issue: GraphIssue) -> GraphIssueOut:
 
 def column_out(column: ColumnSchema) -> SchemaColumnOut:
     return SchemaColumnOut(name=column.name, type=column.type)
+
+
+def validation_out(result: ValidationResult) -> ValidationOut:
+    return ValidationOut(
+        valid=result.valid,
+        issues=[issue_out(issue) for issue in result.issues],
+        output_columns=[column_out(column) for column in result.output_columns],
+        node_schemas={
+            node_id: [column_out(column) for column in columns]
+            for node_id, columns in result.node_schemas.items()
+        },
+        execution_order=result.execution_order,
+    )

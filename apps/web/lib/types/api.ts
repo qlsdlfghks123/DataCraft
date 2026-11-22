@@ -95,6 +95,20 @@ export type Provenance = Schemas["ProvenanceOut"];
 export type VersionComparison = Schemas["ComparisonOut"];
 export type ArchiveList = Schemas["ArchiveOut"];
 
+export type AssistantStatus = Schemas["AssistantStatusOut"];
+export type AssistantState = AssistantStatus["state"];
+export type AssistantTurn = Schemas["AssistantTurn"];
+export type AssistantUsage = Schemas["AssistantUsageOut"];
+export type ContextPreview = Schemas["ContextPreviewOut"];
+export type SqlAssistantRequest = Schemas["SqlAssistantRequest"];
+export type SqlAssistantAnswer = Schemas["SqlAssistantOut"];
+export type SqlProposal = Schemas["SqlProposalOut"];
+export type PipelineAssistantRequest = Schemas["PipelineAssistantRequest"];
+export type PipelineAssistantAnswer = Schemas["PipelineAssistantOut"];
+export type PipelineProposal = Schemas["PipelineProposalOut"];
+export type GraphChanges = Schemas["GraphChangesOut"];
+export type NodeChange = Schemas["NodeChangeOut"];
+
 /** A preview cell: the API sends JSON scalars only. */
 export type Cell = string | number | boolean | null;
 export type CsvEncoding = "utf-8" | "cp949";

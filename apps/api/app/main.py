@@ -26,6 +26,7 @@ from app.db.sqlite import (
     create_sqlite_engine,
     run_migrations,
 )
+from app.services.assistant import AssistantGate, RelayClient
 from app.services.imports import ImportGate
 from app.services.quality import QualityGate
 from app.services.query_executor import QueryRegistry
@@ -105,6 +106,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url=f"{API_V1_PREFIX}/openapi.json",
     )
     app.state.settings = settings
+    # Optional AI assistant (ADR-020): the only address the API calls out to is
+    # the relay on the internal network, and questions at once are capped.
+    app.state.assistant_relay = RelayClient(settings.ai_relay_url, settings.ai_timeout_seconds)
+    app.state.assistant_gate = AssistantGate(settings.ai_max_concurrent)
 
     register_exception_handlers(app)
     # Middleware added last runs first: request context wraps the guard so

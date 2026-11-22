@@ -163,6 +163,95 @@
         "title": "ArchivedPipelineOut",
         "type": "object"
       },
+      "AssistantStatusOut": {
+        "additionalProperties": false,
+        "description": "``off``: no relay answers (the ``ai`` profile is not on). ``not_configured``: no key.",
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "state": {
+            "enum": [
+              "off",
+              "not_configured",
+              "ready"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "model"
+        ],
+        "title": "AssistantStatusOut",
+        "type": "object"
+      },
+      "AssistantTurn": {
+        "additionalProperties": false,
+        "description": "One earlier message of the conversation.",
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "sql": {
+            "anyOf": [
+              {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sql"
+          },
+          "text": {
+            "maxLength": 8000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "text"
+        ],
+        "title": "AssistantTurn",
+        "type": "object"
+      },
+      "AssistantUsageOut": {
+        "additionalProperties": false,
+        "description": "Tokens OpenAI counted for one answer.",
+        "properties": {
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_tokens",
+          "output_tokens"
+        ],
+        "title": "AssistantUsageOut",
+        "type": "object"
+      },
       "BarConfig": {
         "additionalProperties": false,
         "properties": {
@@ -914,6 +1003,57 @@
           "rows"
         ],
         "title": "ComparisonOut",
+        "type": "object"
+      },
+      "ContextMessageOut": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "ContextMessageOut",
+        "type": "object"
+      },
+      "ContextPreviewOut": {
+        "additionalProperties": false,
+        "description": "Exactly what would be sent to the relay for a question (the key is never part of it).",
+        "properties": {
+          "instructions": {
+            "title": "Instructions",
+            "type": "string"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ContextMessageOut"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "schema_name": {
+            "title": "Schema Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instructions",
+          "messages",
+          "schema_name"
+        ],
+        "title": "ContextPreviewOut",
         "type": "object"
       },
       "DashboardCreate": {
@@ -1992,6 +2132,57 @@
         "title": "FindingOut",
         "type": "object"
       },
+      "GraphChangesOut": {
+        "additionalProperties": false,
+        "description": "How a proposed graph differs from the graph the question was asked about.\n\nA node is the same when its id and type are the same; it changed when its\nparams differ. Positions are ignored. ``removed`` is shown as a warning.",
+        "properties": {
+          "added": {
+            "items": {
+              "$ref": "#/components/schemas/NodeChangeOut"
+            },
+            "title": "Added",
+            "type": "array"
+          },
+          "changed": {
+            "items": {
+              "$ref": "#/components/schemas/NodeChangeOut"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "edges_added": {
+            "title": "Edges Added",
+            "type": "integer"
+          },
+          "edges_removed": {
+            "title": "Edges Removed",
+            "type": "integer"
+          },
+          "removed": {
+            "items": {
+              "$ref": "#/components/schemas/NodeChangeOut"
+            },
+            "title": "Removed",
+            "type": "array"
+          },
+          "settings_changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Settings Changed",
+            "type": "array"
+          }
+        },
+        "required": [
+          "added",
+          "removed",
+          "changed",
+          "edges_added",
+          "edges_removed"
+        ],
+        "title": "GraphChangesOut",
+        "type": "object"
+      },
       "GraphIssueOut": {
         "additionalProperties": false,
         "properties": {
@@ -2652,6 +2843,25 @@
         "title": "MixedTypeOut",
         "type": "object"
       },
+      "NodeChangeOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "title": "NodeChangeOut",
+        "type": "object"
+      },
       "NumericSummaryOut": {
         "additionalProperties": false,
         "description": "Statistics of the finite values (NaN and infinity left out).",
@@ -2880,6 +3090,92 @@
         "title": "ParseWarningOut",
         "type": "object"
       },
+      "PipelineAssistantOut": {
+        "additionalProperties": false,
+        "properties": {
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineProposalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposal_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Error"
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AssistantUsageOut"
+          }
+        },
+        "required": [
+          "reply",
+          "proposal",
+          "proposal_error",
+          "usage"
+        ],
+        "title": "PipelineAssistantOut",
+        "type": "object"
+      },
+      "PipelineAssistantRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/PipelineGraph"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/AssistantTurn"
+            },
+            "maxItems": 10,
+            "title": "History",
+            "type": "array"
+          },
+          "include_columns": {
+            "default": true,
+            "title": "Include Columns",
+            "type": "boolean"
+          },
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "selected_node_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Node Id"
+          }
+        },
+        "required": [
+          "question",
+          "graph"
+        ],
+        "title": "PipelineAssistantRequest",
+        "type": "object"
+      },
       "PipelineCreate": {
         "additionalProperties": false,
         "properties": {
@@ -3062,6 +3358,28 @@
           "current_revision"
         ],
         "title": "PipelineOut",
+        "type": "object"
+      },
+      "PipelineProposalOut": {
+        "additionalProperties": false,
+        "description": "A complete graph the AI proposed, checked like a graph from the editor.\n\nNodes carry no position: the editor keeps the place of every node it\nalready has and places the new ones.",
+        "properties": {
+          "changes": {
+            "$ref": "#/components/schemas/GraphChangesOut"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/PipelineGraph"
+          },
+          "validation": {
+            "$ref": "#/components/schemas/ValidationOut"
+          }
+        },
+        "required": [
+          "graph",
+          "changes",
+          "validation"
+        ],
+        "title": "PipelineProposalOut",
         "type": "object"
       },
       "PipelineSummaryOut": {
@@ -4537,6 +4855,92 @@
         "title": "SourceParams",
         "type": "object"
       },
+      "SqlAssistantOut": {
+        "additionalProperties": false,
+        "properties": {
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SqlProposalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AssistantUsageOut"
+          }
+        },
+        "required": [
+          "reply",
+          "proposal",
+          "usage"
+        ],
+        "title": "SqlAssistantOut",
+        "type": "object"
+      },
+      "SqlAssistantRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "current_sql": {
+            "default": "",
+            "maxLength": 20000,
+            "title": "Current Sql",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/AssistantTurn"
+            },
+            "maxItems": 10,
+            "title": "History",
+            "type": "array"
+          },
+          "include_columns": {
+            "default": true,
+            "title": "Include Columns",
+            "type": "boolean"
+          },
+          "include_current_sql": {
+            "default": true,
+            "title": "Include Current Sql",
+            "type": "boolean"
+          },
+          "include_last_error": {
+            "default": true,
+            "title": "Include Last Error",
+            "type": "boolean"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "SqlAssistantRequest",
+        "type": "object"
+      },
       "SqlCancelOut": {
         "additionalProperties": false,
         "properties": {
@@ -4583,6 +4987,71 @@
           "type"
         ],
         "title": "SqlColumnOut",
+        "type": "object"
+      },
+      "SqlProposalOut": {
+        "additionalProperties": false,
+        "description": "A query the AI proposed and the SQL gate's decision on it. It was never run.",
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "EMPTY",
+                  "TOO_LONG",
+                  "PARSE_ERROR",
+                  "MULTIPLE_STATEMENTS",
+                  "NOT_SELECT",
+                  "UNSUPPORTED_SYNTAX",
+                  "FUNCTION_NOT_ALLOWED",
+                  "TABLE_NOT_ALLOWED",
+                  "UNKNOWN_TABLE",
+                  "IDENTIFIER_NOT_ALLOWED",
+                  "TOO_COMPLEX"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/SqlTableRefOut"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sql",
+          "valid",
+          "reason",
+          "message",
+          "tables"
+        ],
+        "title": "SqlProposalOut",
         "type": "object"
       },
       "SqlQueryRequest": {
@@ -5168,6 +5637,376 @@
         "summary": "List Archived",
         "tags": [
           "history"
+        ]
+      }
+    },
+    "/api/v1/assistant/pipeline": {
+      "post": {
+        "description": "Answer a pipeline question with a complete graph, checked and compared, never saved.\n\nA proposed graph that cannot be read is dropped: the answer then has\n``proposal: null`` and ``proposal_error``. Errors as for ``/assistant/sql``.",
+        "operationId": "ask_pipeline_api_v1_assistant_pipeline_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineAssistantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineAssistantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "summary": "Ask Pipeline",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/pipeline/context-preview": {
+      "post": {
+        "description": "Exactly what ``POST /assistant/pipeline`` would send for this request. Nothing is sent.",
+        "operationId": "preview_pipeline_api_v1_assistant_pipeline_context_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineAssistantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Preview Pipeline",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/sql": {
+      "post": {
+        "description": "Answer a SQL Studio question. A proposed query is checked by the SQL gate, never run.\n\nErrors: ``AI_CONTEXT_TOO_LARGE`` (413), ``RESOURCE_LIMIT`` (429, too many\nquestions at once), ``AI_RATE_LIMITED`` (429), ``AI_AUTH_FAILED`` and\n``AI_BAD_RESPONSE`` (502), ``AI_UNAVAILABLE`` and ``AI_NOT_CONFIGURED``\n(503), ``AI_TIMEOUT`` (504).",
+        "operationId": "ask_sql_api_v1_assistant_sql_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlAssistantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlAssistantOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "summary": "Ask Sql",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/sql/context-preview": {
+      "post": {
+        "description": "Exactly what ``POST /assistant/sql`` would send for this request. Nothing is sent.",
+        "operationId": "preview_sql_api_v1_assistant_sql_context_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlAssistantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Preview Sql",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/api/v1/assistant/status": {
+      "get": {
+        "description": "Whether the assistant can answer.\n\n``off``: no relay answers. ``not_configured``: the relay has no key.\n``ready``: questions can be asked; ``model`` names the model.",
+        "operationId": "status_api_v1_assistant_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantStatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "assistant"
         ]
       }
     },

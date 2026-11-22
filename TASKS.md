@@ -208,7 +208,7 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
   - 수용 기준: 프로필 없이 띄우면 v1.0.1과 같은 서비스·네트워크, relay에는 볼륨이 없고 저장소 모듈을 import하지 않는다, 키가 응답·로그에 없다.
   - 테스트: 가짜 전송(MockTransport) relay 시험, 배포 설정 시험, `docker compose config`.
 
-- [ ] **T36 — API 도우미 엔드포인트와 제안 검증**
+- [x] **T36 — API 도우미 엔드포인트와 제안 검증**
   - `/assistant/status`, `/assistant/sql`, `/assistant/pipeline`, 보낼 내용 미리보기, 맥락 예산, 오류 코드, 동시 요청 한도. AI가 만든 SQL은 SQL 게이트로, 그래프는 `analyze_graph`로 검사하고 변경 요약을 만든다.
   - 수용 기준: 데이터 값·물리 테이블 이름이 맥락에 없다, 거부 말뭉치 SQL을 AI가 돌려줘도 `valid: false`, 질문·답이 로그에 없다.
   - 테스트: pytest(가짜 relay), 계약 검사.
