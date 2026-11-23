@@ -693,6 +693,30 @@ describe("AssistantPanel below 1280px", () => {
     expect(api.getAssistantStatus).toHaveBeenCalledTimes(1);
   });
 
+  it("continues at the toggle of the screen on show when the sheet closes", async () => {
+    narrowScreen();
+    // Next.js keeps a visited screen hidden in the page (display: none), with
+    // its own toggle; here it comes first. Only a shown element has boxes.
+    const hidden = document.createElement("button");
+    hidden.setAttribute("data-assistant-toggle", "");
+    const shown = document.createElement("button");
+    shown.setAttribute("data-assistant-toggle", "");
+    shown.getClientRects = () => [new DOMRect(0, 0, 96, 32)] as unknown as DOMRectList;
+    document.body.append(hidden, shown);
+    try {
+      const { rerender } = renderPanel();
+      await screen.findByRole("dialog", { name: "AI 도우미" });
+
+      rerender({ open: false });
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(shown));
+    } finally {
+      hidden.remove();
+      shown.remove();
+    }
+  });
+
   it("gives the question box the focus once the status is known", async () => {
     narrowScreen();
     const status = deferred<AssistantStatus>();

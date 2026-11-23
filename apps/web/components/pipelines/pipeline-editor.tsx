@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -10,12 +18,24 @@ import {
   ReactFlowProvider,
   useEdgesState,
   useNodesState,
+  useReactFlow,
   type Connection,
 } from "@xyflow/react";
 import { ChevronLeft } from "lucide-react";
+import { cn } from "cn";
 
 import "@xyflow/react/dist/style.css";
 
+import {
+  AssistantPanel,
+  type AssistantAnswer,
+  type ContextChip,
+} from "@/components/assistant/assistant-panel";
+import { AssistantToggle, useAssistantOpen } from "@/components/assistant/assistant-toggle";
+import {
+  GraphProposalCard,
+  GraphProposalError,
+} from "@/components/assistant/graph-proposal-card";
 import { ErrorNotice } from "@/components/error-notice";
 import {
   FLOW_NODE_TYPE,
@@ -46,16 +66,19 @@ import {
 import { RunPanel } from "@/components/pipelines/run-panel";
 import {
   MAX_UNDO,
-  describeRemoval,
+  describeUndo,
   removalOf,
-  undoRemoval,
+  undoDiscardsEdits,
+  undoEntry,
   type Removal,
+  type UndoEntry,
 } from "@/components/pipelines/undo";
 import { ValidationPanel } from "@/components/pipelines/validation-panel";
 import { DraftNotice, LeaveGuard } from "@/components/unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { askPipeline, previewPipelineContext } from "@/lib/api/assistant";
 import { ApiError, toApiError } from "@/lib/api/client";
 import {
   cancelRun,
@@ -71,10 +94,13 @@ import { useApiQuery } from "@/lib/api/use-api-query";
 import { draftKey } from "@/lib/drafts";
 import { useDraft } from "@/lib/use-draft";
 import {
+  GRAPH_SETTING_LABELS,
   INPUT_HANDLE,
   LEFT_HANDLE,
   NODE_TYPES,
+  NULL_COMPARISON_LABELS,
   RIGHT_HANDLE,
+  applyProposal,
   connectableSources,
   createNode,
   inputColumns,
@@ -82,28 +108,47 @@ import {
   nextNodePosition,
   nodeSummary,
   nodeTypeInfo,
+  normalizeSettings,
   semanticKey,
   setNodeInput,
   wouldCreateCycle,
 } from "@/lib/pipeline/model";
 import { RUN_POLL_INTERVAL_MS, activeRun } from "@/lib/pipeline/runs";
 import type {
+  AssistantTurn,
   GraphIssue,
   GraphNode,
   GraphNodeType,
   NullComparisonPolicy,
   Pipeline,
+  PipelineAssistantRequest,
   PipelineGraph,
+  PipelineProposal,
   SchemaColumn,
 } from "@/lib/types/api";
 
 const NODE_COMPONENTS = { [FLOW_NODE_TYPE]: NodeCard };
+const FIT_VIEW_OPTIONS = { padding: 0.2, maxZoom: 1 };
 const VALIDATION_DELAY_MS = 400;
 const SELECT_CLASS =
   "h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /** What an unsaved pipeline draft keeps (`lib/drafts.ts`). */
 type PipelineDraft = { name: string; graph: PipelineGraph };
+
+const ASSISTANT_NOTE =
+  "데이터 행은 보내지 않습니다. 그래프 안의 필터 값도 함께 보냅니다. ‘데이터셋 열 정보’를 꺼도 그래프와 검증 문제에 나오는 열 이름은 보냅니다.";
+
+/**
+ * An answer of the AI assistant as this screen keeps it: the checked proposal
+ * (or why there is none) and `semanticKey` of the graph the question was
+ * asked about, so the card can tell when the canvas changed since.
+ */
+type ProposalPayload = {
+  proposal: PipelineProposal | null;
+  error: string | null;
+  askedKey: string;
+};
 
 /** True when a key press is meant for a text field, not for the canvas. */
 function isTyping(target: EventTarget | null): boolean {
@@ -158,7 +203,9 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   const nameId = useId();
   const policyId = useId();
   const inputSelectId = useId();
+  const undoNoteId = useId();
   const initialGraph = initial.current_revision.graph;
+  const { fitView } = useReactFlow();
 
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(
     toFlowNodes(initialGraph),
@@ -180,14 +227,19 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   const [focusRunId, setFocusRunId] = useState<string | null>(null);
   const [runRequest, setRunRequest] = useState<"start" | "cancel" | "retry" | null>(null);
   const [runError, setRunError] = useState<ApiError | null>(null);
-  // Removed nodes and connections, newest last, for "실행 취소".
-  const [removals, setRemovals] = useState<Removal[]>([]);
+  // Removals and applied AI proposals, newest last, for "실행 취소".
+  const [undoEntries, setUndoEntries] = useState<UndoEntry[]>([]);
+  const undoButtonRef = useRef<HTMLButtonElement>(null);
+  const [assistantOpen, setAssistantOpen] = useAssistantOpen();
+  const [includeColumns, setIncludeColumns] = useState(true);
 
   const graph = useMemo(
     () => fromFlow(nodes, edges, { on_null_comparison: policy }),
     [nodes, edges, policy],
   );
   const graphEdges = graph.edges;
+  // The content of the graph without its layout.
+  const graphKey = useMemo(() => semanticKey(graph), [graph]);
   const currentKey = useMemo(() => JSON.stringify({ name, graph }), [name, graph]);
   const [savedKey, setSavedKey] = useState(currentKey);
   const dirty = currentKey !== savedKey;
@@ -199,7 +251,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   });
 
   // Validation follows the content of the graph, not its layout.
-  const validationKey = useDebounced(semanticKey(graph), VALIDATION_DELAY_MS);
+  const validationKey = useDebounced(graphKey, VALIDATION_DELAY_MS);
   const validation = useApiQuery(`validate:${initial.id}:${validationKey}`, (signal) =>
     validateGraph(initial.id, graph, signal),
   );
@@ -260,7 +312,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
     setPolicy(restored.graph.settings?.on_null_comparison ?? "exclude");
     setNodes(toFlowNodes(restored.graph));
     setEdges(toFlowEdges(restored.graph.edges));
-    setRemovals([]);
+    setUndoEntries([]);
   }
 
   /** Leaves without saving: forgets the draft and shows the saved pipeline again. */
@@ -271,25 +323,119 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
     setPolicy(saved.graph.settings?.on_null_comparison ?? "exclude");
     setNodes(toFlowNodes(saved.graph));
     setEdges(toFlowEdges(saved.graph.edges));
-    setRemovals([]);
+    setUndoEntries([]);
   }
 
-  function remember(removal: Removal) {
+  function remember(entry: UndoEntry) {
+    setUndoEntries((current) => [...current, entry].slice(-MAX_UNDO));
+  }
+
+  function rememberRemoval(removal: Removal) {
     if (removal.nodes.length > 0 || removal.edges.length > 0) {
-      setRemovals((current) => [...current, removal].slice(-MAX_UNDO));
+      remember({ kind: "removal", removal });
     }
   }
 
   function undo() {
-    const last = removals.at(-1);
+    const last = undoEntries.at(-1);
     if (last === undefined) {
       return;
     }
-    const restored = undoRemoval(nodes, edges, last);
+    const restored = undoEntry(nodes, edges, last);
     setNodes(restored.nodes);
     setEdges(restored.edges);
-    setRemovals((current) => current.slice(0, -1));
+    if (restored.settings !== undefined) {
+      setPolicy(normalizeSettings(restored.settings).on_null_comparison);
+    }
+    setUndoEntries((current) => current.slice(0, -1));
   }
+
+  /**
+   * "캔버스에 적용": the proposal replaces the canvas as an unsaved change
+   * (kept as a draft like any edit). Nothing is saved or run, and one undo
+   * step puts the canvas from before back, settings included.
+   */
+  function applyAssistantGraph(proposed: PipelineGraph) {
+    const next = applyProposal(graph, proposed);
+    const appliedKey = semanticKey(next);
+    if (appliedKey === graphKey) {
+      // Already on the canvas: no change, and no undo step for it.
+      return;
+    }
+    remember({
+      kind: "replace",
+      nodes,
+      edges,
+      settings: { on_null_comparison: policy },
+      appliedKey,
+    });
+    const selectedId = selected?.id ?? null;
+    setNodes(
+      toFlowNodes(next).map((node) => ({ ...node, selected: node.id === selectedId })),
+    );
+    setEdges(toFlowEdges(next.edges));
+    setPolicy(normalizeSettings(next.settings).on_null_comparison);
+    // Show the whole proposal, also the nodes placed beside the old ones
+    // (React Flow fits once the new nodes are measured).
+    void fitView(FIT_VIEW_OPTIONS);
+  }
+
+  /** The body of a question (and of its preview): the canvas as it is now, saved or not. */
+  function assistantRequest(
+    question: string,
+    history: AssistantTurn[],
+  ): PipelineAssistantRequest {
+    return {
+      question,
+      history,
+      graph,
+      include_columns: includeColumns,
+      selected_node_id: selected?.id ?? null,
+    };
+  }
+
+  async function askAssistant(
+    question: string,
+    history: AssistantTurn[],
+    signal: AbortSignal,
+  ): Promise<AssistantAnswer> {
+    const request = assistantRequest(question, history);
+    // The proposal is about this graph; its card compares it with the canvas.
+    const askedKey = semanticKey(request.graph);
+    const answer = await askPipeline(request, signal);
+    const payload: ProposalPayload = {
+      proposal: answer.proposal,
+      error: answer.proposal_error,
+      askedKey,
+    };
+    return { reply: answer.reply, usage: answer.usage, payload };
+  }
+
+  function renderProposal(answer: AssistantAnswer) {
+    const payload = answer.payload as ProposalPayload;
+    if (payload.proposal !== null) {
+      return (
+        <GraphProposalCard
+          proposal={payload.proposal}
+          askedKey={payload.askedKey}
+          currentKey={graphKey}
+          onApply={applyAssistantGraph}
+        />
+      );
+    }
+    return payload.error !== null ? <GraphProposalError message={payload.error} /> : null;
+  }
+
+  const chips: ContextChip[] = [
+    { id: "columns", label: "데이터셋 열 정보", on: includeColumns },
+    // The whole graph is proposed, so the current one always goes with a question.
+    { id: "graph", label: "현재 그래프", on: true, locked: true },
+  ];
+
+  const lastUndo = undoEntries.at(-1) ?? null;
+  // Undoing an applied proposal the canvas no longer matches would also throw
+  // away what was edited after it; that is only done from the button.
+  const undoLosesEdits = lastUndo !== null && undoDiscardsEdits(lastUndo, graphKey);
 
   const undoFromKeyboard = useEffectEvent((event: KeyboardEvent) => {
     if (
@@ -297,9 +443,14 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
       !event.shiftKey &&
       event.key.toLowerCase() === "z" &&
       !isTyping(event.target) &&
-      removals.length > 0
+      undoEntries.length > 0
     ) {
       event.preventDefault();
+      if (undoLosesEdits) {
+        // Nothing changes; the keyboard goes to the button beside the warning.
+        undoButtonRef.current?.focus();
+        return;
+      }
       undo();
     }
   });
@@ -344,7 +495,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   }
 
   function deleteNode(nodeId: string) {
-    remember(removalOf(nodes, edges, [nodeId]));
+    rememberRemoval(removalOf(nodes, edges, [nodeId]));
     setNodes((current) => current.filter((node) => node.id !== nodeId));
     setEdges((current) =>
       current.filter((edge) => edge.source !== nodeId && edge.target !== nodeId),
@@ -416,7 +567,16 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
     <NodeIssuesContext.Provider value={issuesByNode}>
       <SourceNamesContext.Provider value={sourceNames}>
       {/* Wider than the page column: the canvas needs the room (see layout.tsx). */}
-      <div className="flex w-[calc(100cqw-4rem)] max-w-[104rem] flex-col gap-6 self-center">
+      <div
+        data-editor-layout=""
+        className={cn(
+          "grid w-[calc(100cqw-4rem)] max-w-[104rem] grid-cols-[minmax(0,1fr)] items-start gap-6 self-center",
+          // The assistant docks as a column from 1280px, from the top of the
+          // screen down; below, it is a sheet.
+          assistantOpen && "xl:grid-cols-[minmax(0,1fr)_24rem]",
+        )}
+      >
+      <div className="flex min-w-0 flex-col gap-6">
         <Link
           href="/pipelines"
           className="inline-flex w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -451,15 +611,15 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
             />
           </div>
           <div className="flex w-56 flex-col gap-1.5">
-            <Label htmlFor={policyId}>빈 값과의 비교</Label>
+            <Label htmlFor={policyId}>{GRAPH_SETTING_LABELS.on_null_comparison}</Label>
             <select
               id={policyId}
               value={policy}
               className={SELECT_CLASS}
               onChange={(event) => setPolicy(event.target.value as NullComparisonPolicy)}
             >
-              <option value="exclude">빈 값인 행은 제외</option>
-              <option value="include">빈 값인 행은 유지</option>
+              <option value="exclude">{NULL_COMPARISON_LABELS.exclude}</option>
+              <option value="include">{NULL_COMPARISON_LABELS.include}</option>
             </select>
           </div>
           <p className="pb-1.5 text-sm text-muted-foreground" aria-live="polite">
@@ -477,6 +637,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
                   ? "저장 후 실행"
                   : "실행"}
             </Button>
+            <AssistantToggle open={assistantOpen} onOpenChange={setAssistantOpen} />
           </div>
         </header>
 
@@ -501,13 +662,27 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
               </Button>
             ))}
           </div>
-          {removals.length > 0 ? (
+          {lastUndo !== null ? (
             <div className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite">
-              <span>{describeRemoval(removals[removals.length - 1])}</span>
-              <Button variant="outline" size="sm" onClick={undo} aria-keyshortcuts="Control+Z">
+              <span
+                id={undoNoteId}
+                className={undoLosesEdits ? "text-amber-700 dark:text-amber-400" : undefined}
+              >
+                {describeUndo(lastUndo, graphKey)}
+              </span>
+              <Button
+                ref={undoButtonRef}
+                variant="outline"
+                size="sm"
+                onClick={undo}
+                aria-describedby={undoLosesEdits ? undoNoteId : undefined}
+                aria-keyshortcuts={undoLosesEdits ? undefined : "Control+Z"}
+              >
                 실행 취소
               </Button>
-              <span className="text-xs text-muted-foreground">Ctrl+Z</span>
+              {undoLosesEdits ? null : (
+                <span className="text-xs text-muted-foreground">Ctrl+Z</span>
+              )}
             </div>
           ) : null}
           <p className="text-xs leading-relaxed text-muted-foreground">
@@ -517,7 +692,14 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
           </p>
         </section>
 
-        <div className="grid grid-cols-[minmax(0,1fr)_22rem] gap-4">
+        <div
+          className={cn(
+            "grid grid-cols-[minmax(0,1fr)_22rem] gap-4",
+            // Beside the docked assistant the canvas keeps a usable width: the
+            // node settings go under it until there is room for three columns.
+            assistantOpen && "xl:grid-cols-[minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_22rem]",
+          )}
+        >
           <section
             aria-label="파이프라인 캔버스"
             className="h-[36rem] overflow-hidden rounded-xl border border-border"
@@ -546,7 +728,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
               }
               deleteKeyCode={["Backspace", "Delete"]}
               onBeforeDelete={async (going) => {
-                remember(
+                rememberRemoval(
                   removalOf(
                     nodes,
                     edges,
@@ -557,7 +739,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
                 return true;
               }}
               fitView
-              fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+              fitViewOptions={FIT_VIEW_OPTIONS}
             >
               <Background />
               <Controls showInteractive={false} />
@@ -650,6 +832,26 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
           onCancel={(runId) => void requestRun("cancel", () => cancelRun(runId))}
           onRetry={(runId) => void requestRun("retry", () => retryRun(runId))}
         />
+      </div>
+      {/* Always mounted: a waiting question and the proposals survive closing. */}
+      <AssistantPanel
+        open={assistantOpen}
+        scope={`pipeline:${initial.id}`}
+        chips={chips}
+        onToggleChip={(id) => {
+          if (id === "columns") {
+            setIncludeColumns((current) => !current);
+          }
+        }}
+        ask={askAssistant}
+        preview={async (question, history) =>
+          previewPipelineContext(assistantRequest(question, history))
+        }
+        renderProposal={renderProposal}
+        note={ASSISTANT_NOTE}
+        onClose={() => setAssistantOpen(false)}
+        className="xl:col-start-2 xl:row-start-1"
+      />
       </div>
       </SourceNamesContext.Provider>
     </NodeIssuesContext.Provider>

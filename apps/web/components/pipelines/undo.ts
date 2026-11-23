@@ -1,18 +1,41 @@
 /**
- * Undoing removals on the pipeline canvas (T26).
+ * Undo on the pipeline canvas (T26, T38).
  *
  * A removal remembers the nodes and connections that disappeared. Undoing it
  * puts exactly those back into the canvas as it is now, so edits made after
  * the removal are kept. A connection only comes back when both of its nodes
  * exist and its input is still free (an input takes one connection).
+ *
+ * Applying an AI proposal replaces the whole graph. Its entry remembers the
+ * canvas from before (nodes with their places, connections and the graph
+ * settings); undoing it puts that canvas back as it was, in one step. When
+ * the canvas was edited after applying, that undo would throw the edits away
+ * too (`undoDiscardsEdits`): the editor then only does it from its button,
+ * after saying so, never from Ctrl+Z.
  */
 import { INPUT_HANDLE, nodeTypeInfo } from "@/lib/pipeline/model";
+import type { GraphSettings } from "@/lib/types/api";
 
 import type { FlowEdge, FlowNode } from "@/components/pipelines/flow";
 
 export type Removal = { nodes: FlowNode[]; edges: FlowEdge[] };
 
-/** Removals kept for undo; older ones are forgotten. */
+/** One step "실행 취소" can take back, newest last. */
+export type UndoEntry =
+  | { kind: "removal"; removal: Removal }
+  | {
+      kind: "replace";
+      nodes: FlowNode[];
+      edges: FlowEdge[];
+      settings: GraphSettings;
+      /** `semanticKey` of the graph the proposal put on the canvas. */
+      appliedKey: string;
+    };
+
+/** The canvas after an undo; `settings` only when the graph settings go back too. */
+export type UndoResult = { nodes: FlowNode[]; edges: FlowEdge[]; settings?: GraphSettings };
+
+/** Undo steps kept; older ones are forgotten. */
 export const MAX_UNDO = 20;
 
 /** What removing `nodeIds` (and their connections) and `edgeIds` takes away. */
@@ -70,6 +93,22 @@ export function undoRemoval(
   };
 }
 
+/**
+ * The canvas with one undo step taken: a removal is put back into the canvas
+ * as it is now; an applied proposal gives way to the canvas from before it,
+ * including the edits made after applying.
+ */
+export function undoEntry(
+  nodes: readonly FlowNode[],
+  edges: readonly FlowEdge[],
+  entry: UndoEntry,
+): UndoResult {
+  if (entry.kind === "removal") {
+    return undoRemoval(nodes, edges, entry.removal);
+  }
+  return { nodes: entry.nodes, edges: entry.edges, settings: entry.settings };
+}
+
 /** One line for the status message after a removal. */
 export function describeRemoval(removal: Removal): string {
   if (removal.nodes.length === 1) {
@@ -82,4 +121,23 @@ export function describeRemoval(removal: Removal): string {
   return removal.edges.length === 1
     ? "연결 1개를 삭제했습니다."
     : `연결 ${removal.edges.length}개를 삭제했습니다.`;
+}
+
+/**
+ * True when undoing `entry` would also throw away edits made after it: an
+ * applied proposal whose graph is no longer what the canvas (`currentKey`,
+ * its `semanticKey`) holds. Undoing a removal keeps later edits.
+ */
+export function undoDiscardsEdits(entry: UndoEntry, currentKey: string): boolean {
+  return entry.kind === "replace" && entry.appliedKey !== currentKey;
+}
+
+/** One line beside "실행 취소" for the step it would take back from the canvas `currentKey`. */
+export function describeUndo(entry: UndoEntry, currentKey: string): string {
+  if (entry.kind === "removal") {
+    return describeRemoval(entry.removal);
+  }
+  return undoDiscardsEdits(entry, currentKey)
+    ? "AI 제안 적용 전으로 되돌리면 적용한 뒤의 변경도 사라집니다."
+    : "AI 제안 적용을 되돌릴 수 있습니다";
 }

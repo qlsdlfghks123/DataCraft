@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_GRAPH,
   NODE_TYPES,
+  applyProposal,
   connectableSources,
   createNode,
   inputColumns,
@@ -330,6 +331,149 @@ describe("withLayout", () => {
   });
 });
 
+describe("applyProposal", () => {
+  const at = (x: number, y: number) => ({ x, y });
+  const source = (id: string, position?: { x: number; y: number }): GraphNode => ({
+    id,
+    type: "source",
+    params: { dataset_version_id: "v1" },
+    ...(position ? { position } : {}),
+  });
+  const filter = (id: string, value: string, position?: { x: number; y: number }): GraphNode => ({
+    id,
+    type: "filter",
+    params: { column: "역", operator: "eq", value },
+    ...(position ? { position } : {}),
+  });
+  const output = (id: string, position?: { x: number; y: number }): GraphNode => ({
+    id,
+    type: "output",
+    params: { dataset_name: "결과" },
+    ...(position ? { position } : {}),
+  });
+
+  // source (0,40) -> filter (300,40) -> output (600,40)
+  const current: PipelineGraph = {
+    schema_version: 1,
+    nodes: [source("s", at(0, 40)), filter("f", "서울", at(300, 40)), output("o", at(600, 40))],
+    edges: [edge("s", "f"), edge("f", "o")],
+    settings: { on_null_comparison: "exclude" },
+  };
+
+  it("keeps the place of every node the canvas already has and takes the rest from the proposal", () => {
+    // The server sends proposals without positions.
+    const proposal: PipelineGraph = {
+      schema_version: 1,
+      nodes: [source("s"), filter("f", "부산"), output("o")],
+      edges: [edge("s", "f"), edge("f", "o")],
+      settings: { on_null_comparison: "include" },
+    };
+
+    const applied = applyProposal(current, proposal);
+
+    expect(applied.nodes).toEqual([
+      source("s", at(0, 40)),
+      filter("f", "부산", at(300, 40)),
+      output("o", at(600, 40)),
+    ]);
+    expect(applied.edges).toEqual(proposal.edges);
+    expect(applied.settings).toEqual({ on_null_comparison: "include" });
+  });
+
+  it("places new nodes like nodes added from the palette", () => {
+    const proposal: PipelineGraph = {
+      schema_version: 1,
+      nodes: [
+        source("s"),
+        source("s2"),
+        filter("f", "서울"),
+        { id: "dd", type: "drop_duplicates", params: { subset: null } },
+        { id: "sort", type: "sort", params: { keys: [], nulls: "last" } },
+        output("o"),
+      ],
+      edges: [edge("s", "f"), edge("f", "dd"), edge("dd", "sort"), edge("sort", "o")],
+      settings: { on_null_comparison: "exclude" },
+    };
+
+    const positions = Object.fromEntries(
+      applyProposal(current, proposal).nodes.map((node) => [node.id, node.position]),
+    );
+
+    expect(positions).toEqual({
+      s: at(0, 40),
+      // A new source goes under the sources.
+      s2: at(0, 170),
+      f: at(300, 40),
+      // Any other new node goes one column right of the rightmost node.
+      dd: at(860, 40),
+      sort: at(1120, 40),
+      o: at(600, 40),
+    });
+  });
+
+  it("frees the places of the nodes the proposal removes", () => {
+    const withSort: PipelineGraph = {
+      ...current,
+      nodes: [
+        ...current.nodes,
+        { id: "old", type: "sort", params: { keys: [], nulls: "last" }, position: at(900, 40) },
+      ],
+    };
+    const proposal: PipelineGraph = {
+      schema_version: 1,
+      nodes: [
+        source("s"),
+        filter("f", "서울"),
+        output("o"),
+        { id: "new", type: "drop_duplicates", params: { subset: null } },
+      ],
+      edges: [edge("s", "f"), edge("f", "o")],
+      settings: { on_null_comparison: "exclude" },
+    };
+
+    const applied = applyProposal(withSort, proposal);
+
+    expect(applied.nodes.map((node) => node.id)).toEqual(["s", "f", "o", "new"]);
+    expect(applied.nodes[3].position).toEqual(at(860, 40));
+  });
+
+  it("keeps a position the proposal gives a new node", () => {
+    const proposal: PipelineGraph = {
+      ...current,
+      nodes: [
+        ...current.nodes,
+        { id: "dd", type: "drop_duplicates", params: { subset: null }, position: at(5, 500) },
+      ],
+    };
+
+    expect(applyProposal(current, proposal).nodes[3].position).toEqual(at(5, 500));
+  });
+
+  it("keeps the graph settings when the proposal has none", () => {
+    const proposal: PipelineGraph = { schema_version: 1, nodes: [source("s")], edges: [] };
+
+    const applied = applyProposal(
+      { ...current, settings: { on_null_comparison: "include" } },
+      proposal,
+    );
+
+    expect(applied.settings).toEqual({ on_null_comparison: "include" });
+  });
+
+  it("places the first nodes of an empty canvas from the origin", () => {
+    const proposal: PipelineGraph = {
+      schema_version: 1,
+      nodes: [source("s"), filter("f", "서울"), output("o")],
+      edges: [edge("s", "f"), edge("f", "o")],
+      settings: { on_null_comparison: "exclude" },
+    };
+
+    const positions = applyProposal(EMPTY_GRAPH, proposal).nodes.map((node) => node.position);
+
+    expect(positions).toEqual([at(0, 0), at(260, 0), at(520, 0)]);
+  });
+});
+
 describe("semanticKey", () => {
   const graph: PipelineGraph = {
     ...EMPTY_GRAPH,
@@ -347,6 +491,17 @@ describe("semanticKey", () => {
     };
 
     expect(semanticKey(moved)).toBe(semanticKey(graph));
+  });
+
+  it("ignores the order of nodes and edges", () => {
+    // Undoing a removal puts the node back at the end of the list.
+    const reordered = {
+      ...graph,
+      nodes: [graph.nodes[1], graph.nodes[0]],
+      edges: [...graph.edges].reverse(),
+    };
+
+    expect(semanticKey(reordered)).toBe(semanticKey(graph));
   });
 
   it("changes with parameters, edges and settings", () => {

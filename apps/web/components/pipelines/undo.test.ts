@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { FLOW_NODE_TYPE, type FlowEdge, type FlowNode } from "@/components/pipelines/flow";
-import { describeRemoval, removalOf, undoRemoval } from "@/components/pipelines/undo";
+import {
+  describeRemoval,
+  describeUndo,
+  removalOf,
+  undoDiscardsEdits,
+  undoEntry,
+  undoRemoval,
+  type UndoEntry,
+} from "@/components/pipelines/undo";
 import { createNode, edgeId } from "@/lib/pipeline/model";
 import type { GraphNodeType } from "@/lib/types/api";
 
@@ -83,5 +91,67 @@ describe("removals", () => {
   it("describes what was removed", () => {
     expect(describeRemoval(removalOf(NODES, EDGES, ["f"]))).toBe("‘행 필터’ 노드를 삭제했습니다.");
     expect(describeRemoval(removalOf(NODES, EDGES, ["f", "out"]))).toBe("노드 2개를 삭제했습니다.");
+  });
+});
+
+describe("undo entries", () => {
+  it("undoes a removal entry exactly as a removal", () => {
+    const removal = removalOf(NODES, EDGES, ["f"]);
+    const after = without(removal);
+    const entry: UndoEntry = { kind: "removal", removal };
+
+    const undone = undoEntry(after.nodes, after.edges, entry);
+
+    expect(undone).toEqual(undoRemoval(after.nodes, after.edges, removal));
+    expect(undone.settings).toBeUndefined();
+    expect(describeUndo(entry, "any")).toBe("‘행 필터’ 노드를 삭제했습니다.");
+  });
+
+  it("puts back the whole canvas from before an AI proposal was applied", () => {
+    const before = NODES.map((node, index) => ({
+      ...node,
+      position: { x: index * 260, y: 40 },
+      selected: node.id === "f",
+    }));
+    const entry: UndoEntry = {
+      kind: "replace",
+      nodes: before,
+      edges: EDGES,
+      settings: { on_null_comparison: "include" },
+      appliedKey: "applied",
+    };
+    // The proposal replaced the filter with a sort and changed the setting;
+    // a node was added by hand after applying it.
+    const applied = [flowNode("source", "src"), flowNode("sort", "s"), flowNode("output", "out")];
+    const later = [...applied, flowNode("drop_duplicates", "dd")];
+    const laterEdges = [flowEdge("src", "s"), flowEdge("s", "out")];
+
+    const undone = undoEntry(later, laterEdges, entry);
+
+    // Exactly the nodes (with their places and selection) and connections of before.
+    expect(undone.nodes).toEqual(before);
+    expect(undone.edges).toEqual(EDGES);
+    expect(undone.settings).toEqual({ on_null_comparison: "include" });
+    expect(describeUndo(entry, "applied")).toBe("AI 제안 적용을 되돌릴 수 있습니다");
+  });
+
+  it("knows when undoing an applied proposal would also discard later edits", () => {
+    const applied: UndoEntry = {
+      kind: "replace",
+      nodes: NODES,
+      edges: EDGES,
+      settings: { on_null_comparison: "exclude" },
+      appliedKey: "applied",
+    };
+    const removal: UndoEntry = { kind: "removal", removal: removalOf(NODES, EDGES, ["f"]) };
+
+    expect(undoDiscardsEdits(applied, "applied")).toBe(false);
+    expect(undoDiscardsEdits(applied, "edited after applying")).toBe(true);
+    // Undoing a removal keeps whatever was edited after it.
+    expect(undoDiscardsEdits(removal, "anything")).toBe(false);
+    expect(describeUndo(applied, "edited after applying")).toBe(
+      "AI 제안 적용 전으로 되돌리면 적용한 뒤의 변경도 사라집니다.",
+    );
+    expect(describeUndo(removal, "anything")).toBe("‘행 필터’ 노드를 삭제했습니다.");
   });
 });

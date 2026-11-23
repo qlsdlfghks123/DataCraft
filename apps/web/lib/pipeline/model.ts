@@ -4,6 +4,7 @@ import type {
   GraphNodeType,
   GraphSettings,
   JoinType,
+  NullComparisonPolicy,
   PipelineGraph,
   SchemaColumn,
 } from "@/lib/types/api";
@@ -156,6 +157,16 @@ export const JOIN_TYPE_SHORT_LABELS: Record<JoinType, string> = {
 };
 
 export const DEFAULT_RIGHT_SUFFIX = "_right";
+
+/** Names of the graph-level settings (`GraphSettings`), as the editor shows them. */
+export const GRAPH_SETTING_LABELS: Record<keyof GraphSettings, string> = {
+  on_null_comparison: "빈 값과의 비교",
+};
+
+export const NULL_COMPARISON_LABELS: Record<NullComparisonPolicy, string> = {
+  exclude: "빈 값인 행은 제외",
+  include: "빈 값인 행은 유지",
+};
 
 export const EMPTY_GRAPH: PipelineGraph = {
   schema_version: 1,
@@ -390,10 +401,51 @@ export function withLayout(graph: PipelineGraph): PipelineGraph {
   };
 }
 
-/** The graph without layout, used to decide whether validation must rerun. */
+/**
+ * The canvas after an AI proposal is applied: the proposal's nodes, edges and
+ * graph settings (the current settings if it has none). A node the canvas
+ * already has (same id) keeps its place; a new node without a position is
+ * placed as if it were added from the palette (`nextNodePosition`). Nodes the
+ * proposal leaves out free their places.
+ */
+export function applyProposal(current: PipelineGraph, proposal: PipelineGraph): PipelineGraph {
+  const currentPositions = new Map(
+    current.nodes.flatMap((node) => (node.position ? [[node.id, node.position] as const] : [])),
+  );
+  const nodes = proposal.nodes.map((node) => ({
+    ...node,
+    position: currentPositions.get(node.id) ?? node.position ?? null,
+  }));
+  const placed = nodes.flatMap((node) =>
+    node.position ? [{ type: node.type, position: node.position }] : [],
+  );
+  return {
+    schema_version: 1,
+    nodes: nodes.map((node) => {
+      if (node.position) {
+        return node;
+      }
+      const position = nextNodePosition(node.type, placed);
+      placed.push({ type: node.type, position });
+      return { ...node, position };
+    }),
+    edges: proposal.edges,
+    settings: normalizeSettings(proposal.settings ?? current.settings),
+  };
+}
+
+function byId(a: { id: string }, b: { id: string }): number {
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * The content of a graph without its layout or the order of its lists, used
+ * to decide whether validation must rerun and whether two canvases hold the
+ * same graph (undoing a removal puts the node back at the end of the list).
+ */
 export function semanticKey(graph: PipelineGraph): string {
   return JSON.stringify({
-    nodes: graph.nodes.map(({ id, type, params }) => ({ id, type, params })),
+    nodes: [...graph.nodes].sort(byId).map(({ id, type, params }) => ({ id, type, params })),
     edges: graph.edges.map((edge) => edgeId(edge)).sort(),
     settings: graph.settings ?? {},
   });

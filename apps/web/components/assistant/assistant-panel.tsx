@@ -123,6 +123,16 @@ function wideOnServer(): boolean {
   return true;
 }
 
+/**
+ * The "AI 도우미" button of the screen on show. Next.js keeps visited screens
+ * hidden in the page with their own toggles, so the first match may be one
+ * that cannot take the focus; a shown element has layout boxes.
+ */
+function shownToggle(): HTMLElement | null {
+  const toggles = Array.from(document.querySelectorAll<HTMLElement>(ASSISTANT_TOGGLE_SELECTOR));
+  return toggles.find((toggle) => toggle.getClientRects().length > 0) ?? toggles[0] ?? null;
+}
+
 /** Rejects once `signal` is aborted; only ever awaited through `Promise.race`. */
 function whenAborted(signal: AbortSignal): Promise<never> {
   const stopped = new Promise<never>((_resolve, reject) => {
@@ -721,7 +731,7 @@ export function AssistantPanel({
           initialFocus={() => questionRef.current ?? true}
           // Closing continues at the screen's "AI 도우미" button, also when the
           // sheet opened by itself on page load (nothing was focused before).
-          finalFocus={() => document.querySelector<HTMLElement>(ASSISTANT_TOGGLE_SELECTOR) ?? true}
+          finalFocus={() => shownToggle() ?? true}
           className="fixed inset-y-0 right-0 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col border-l border-border bg-background shadow-xl outline-none"
         >
           {body}
