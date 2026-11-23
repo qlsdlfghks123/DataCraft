@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { ArchiveList } from "@/components/archive-list";
+import { AssistantStatus } from "@/components/assistant/assistant-status";
 import { LimitsList } from "@/components/limits-list";
 import { PageHeader } from "@/components/page-header";
 import { ServerStatus } from "@/components/server-status";
@@ -27,11 +28,13 @@ export default function SettingsPage() {
             <h2>서비스 상태</h2>
           </CardTitle>
           <CardDescription>
-            이 PC에서 실행 중인 분석 서버와 저장 공간의 상태입니다.
+            이 PC에서 실행 중인 분석 서버와 저장 공간, 선택 기능인 AI 도우미의 상태입니다.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <ServerStatus />
+          <ServerStatus>
+            <AssistantStatus />
+          </ServerStatus>
         </CardContent>
       </Card>
       <Card>

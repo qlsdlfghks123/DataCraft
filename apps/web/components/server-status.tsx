@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { ApiError, apiFetch } from "@/lib/api/client";
@@ -11,8 +11,11 @@ type Status =
   | { kind: "ready"; health: HealthResponse }
   | { kind: "error"; message: string };
 
-/** Shows whether the local API service and its storage are reachable. */
-export function ServerStatus() {
+/**
+ * Shows whether the local API service and its storage are reachable.
+ * `children` are more rows (`dt` + `dd`) of the same list.
+ */
+export function ServerStatus({ children }: { children?: ReactNode }) {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
 
   useEffect(() => {
@@ -89,6 +92,7 @@ export function ServerStatus() {
           <Badge variant="destructive">확인 필요</Badge>
         )}
       </dd>
+      {children}
       {status.kind === "ready" &&
       status.health.checks.consistency !== "ok" ? (
         <p role="alert" className="col-span-2 text-sm text-destructive">

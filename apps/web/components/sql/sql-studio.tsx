@@ -2,13 +2,23 @@
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { CircleCheck, CircleX } from "lucide-react";
+import { cn } from "cn";
 
+import {
+  AssistantPanel,
+  type AssistantAnswer,
+  type ContextChip,
+} from "@/components/assistant/assistant-panel";
+import { AssistantToggle, useAssistantOpen } from "@/components/assistant/assistant-toggle";
+import { SqlProposalCard } from "@/components/assistant/sql-proposal-card";
 import { ErrorNotice } from "@/components/error-notice";
+import { PageHeader } from "@/components/page-header";
 import { ResultPanel, type RunState } from "@/components/sql/result-panel";
 import { TableBrowser } from "@/components/sql/table-browser";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { askSql, previewSqlContext } from "@/lib/api/assistant";
 import { ApiError, toApiError } from "@/lib/api/client";
 import { getLimits } from "@/lib/api/datasets";
 import { cancelSql, listSqlTables, runSql, validateSql } from "@/lib/api/sql";
@@ -17,20 +27,88 @@ import { formatNumber } from "@/lib/format";
 import {
   MAX_SQL_LENGTH,
   describeDenyReason,
+  describeSqlError,
   insertAtSelection,
   newQueryId,
   rowLimitChoices,
 } from "@/lib/sql/model";
-import type { SqlValidation } from "@/lib/types/api";
+import type {
+  AssistantTurn,
+  SqlAssistantRequest,
+  SqlProposal,
+  SqlValidation,
+} from "@/lib/types/api";
 
 const SELECT_CLASS =
   "h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50";
+
+/** Longest `last_error` the API accepts (`MAX_LAST_ERROR_LENGTH`). */
+const MAX_LAST_ERROR_LENGTH = 1000;
+
+const ASSISTANT_NOTE = "데이터 행과 쿼리 결과는 보내지 않습니다. SQL 안에 쓴 값은 그대로 보냅니다.";
+
+/** The API refuses longer `current_sql`; say so before sending anything. */
+const SQL_TOO_LONG_TEXT = `현재 SQL이 ${formatNumber(MAX_SQL_LENGTH)}자를 넘어 보낼 수 없습니다. SQL을 줄이거나 '현재 SQL'을 끄고 다시 보내 주세요.`;
 
 type CheckState =
   | { status: "idle" }
   | { status: "checking" }
   | { status: "done"; result: SqlValidation }
   | { status: "failed"; error: ApiError };
+
+/** What may go with a question to the AI assistant; each is a chip in the panel. */
+type IncludeId = "columns" | "current_sql" | "last_error";
+
+const CHIP_LABELS: Record<IncludeId, string> = {
+  columns: "데이터셋 열 정보",
+  current_sql: "현재 SQL",
+  last_error: "마지막 오류",
+};
+
+function isIncludeId(id: string): id is IncludeId {
+  return id === "columns" || id === "current_sql" || id === "last_error";
+}
+
+/** At most `MAX_LAST_ERROR_LENGTH` characters, counted as the server does (code points). */
+function clipError(text: string): string {
+  const characters = Array.from(text);
+  return characters.length > MAX_LAST_ERROR_LENGTH
+    ? characters.slice(0, MAX_LAST_ERROR_LENGTH).join("")
+    : text;
+}
+
+/** A check's refusal as the screen shows it, for the assistant's "마지막 오류". */
+function refusalText(result: SqlValidation): string {
+  return clipError(
+    [
+      "검사 결과: 실행할 수 없는 쿼리입니다.",
+      result.message,
+      result.reason ? `거부 사유: ${describeDenyReason(result.reason)}` : null,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+}
+
+/**
+ * A failed run for the assistant: the error code, the app's own message and
+ * the refusal reason. Never the engine's message, which the result panel
+ * shows: it can quote a cell value. A cancellation is not an error.
+ */
+function runErrorText(error: ApiError): string | null {
+  const problem = describeSqlError(error);
+  if (problem.tone !== "error") {
+    return null;
+  }
+  return clipError(
+    [
+      `실행 오류(${error.code}): ${problem.message}`,
+      problem.reason ? `거부 사유: ${problem.reason}` : null,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+}
 
 function CheckResult({ check }: { check: CheckState }) {
   if (check.status === "idle") {
@@ -77,6 +155,10 @@ function CheckResult({ check }: { check: CheckState }) {
  * SQL Studio: the datasets that can be queried, an editor, and the result.
  * The browser only sends the text; the server decides whether it may run and
  * enforces every limit.
+ *
+ * The optional AI assistant (ADR-020) sits beside it. A proposal only ever
+ * replaces the editor text ("편집기에 넣기"); checking and running stay the
+ * user's own actions.
  */
 export function SqlStudio() {
   const editorId = useId();
@@ -87,11 +169,26 @@ export function SqlStudio() {
   const pendingCursor = useRef<number | null>(null);
   /** The run whose answer is still wanted; an older answer is ignored. */
   const activeQuery = useRef<string | null>(null);
+  /** The check whose verdict is still wanted; editing the text drops it. */
+  const activeCheck = useRef<object | null>(null);
 
   const [sql, setSql] = useState("");
   const [rowLimit, setRowLimit] = useState<number | null>(null);
   const [run, setRun] = useState<RunState>({ status: "idle" });
   const [check, setCheck] = useState<CheckState>({ status: "idle" });
+  /**
+   * The last check refusal or run error the screen showed, with the SQL it
+   * was about, for the assistant; a check or run that went through clears it.
+   */
+  const [lastError, setLastError] = useState<{ sql: string; text: string } | null>(null);
+  /** The editor text before the last "편집기에 넣기", until the next edit. */
+  const [undo, setUndo] = useState<{ previous: string } | null>(null);
+  const [assistantOpen, setAssistantOpen] = useAssistantOpen();
+  const [include, setInclude] = useState<Record<IncludeId, boolean>>({
+    columns: true,
+    current_sql: true,
+    last_error: true,
+  });
 
   const tables = useApiQuery("sql-tables", listSqlTables);
   const limits = useApiQuery("limits", getLimits);
@@ -112,7 +209,10 @@ export function SqlStudio() {
   function changeSql(text: string) {
     setSql(text);
     // A verdict belongs to the text it was given for.
+    activeCheck.current = null;
     setCheck({ status: "idle" });
+    // Any edit ends the chance to undo an inserted proposal.
+    setUndo(null);
   }
 
   function insert(text: string) {
@@ -133,17 +233,22 @@ export function SqlStudio() {
     if (!canSubmit) {
       return;
     }
+    const ran = sql;
     const queryId = newQueryId();
     activeQuery.current = queryId;
     setRun({ status: "running", queryId, cancelling: false });
     try {
-      const result = await runSql({ sql, queryId, maxRows: rowLimit ?? undefined });
+      const result = await runSql({ sql: ran, queryId, maxRows: rowLimit ?? undefined });
       if (activeQuery.current === queryId) {
         setRun({ status: "done", result });
+        setLastError(null);
       }
     } catch (error) {
       if (activeQuery.current === queryId) {
-        setRun({ status: "failed", error: toApiError(error) });
+        const failure = toApiError(error);
+        setRun({ status: "failed", error: failure });
+        const text = runErrorText(failure);
+        setLastError(text === null ? null : { sql: ran, text });
       }
     }
   }
@@ -170,6 +275,8 @@ export function SqlStudio() {
       return;
     }
     const checked = sql;
+    const request = {};
+    activeCheck.current = request;
     setCheck({ status: "checking" });
     let next: CheckState;
     try {
@@ -181,13 +288,103 @@ export function SqlStudio() {
       next = { status: "failed", error: toApiError(error) };
     }
     // Keep the verdict only if it is still the one being waited for.
-    setCheck((current) => (current.status === "checking" ? next : current));
+    if (activeCheck.current !== request) {
+      return;
+    }
+    activeCheck.current = null;
+    setCheck(next);
+    if (next.status === "done") {
+      setLastError(
+        next.result.valid ? null : { sql: checked, text: refusalText(next.result) },
+      );
+    }
   }
+
+  /** "편집기에 넣기": replaces the text and nothing else (no check, no run). */
+  function insertProposal(text: string) {
+    const previous = sql;
+    changeSql(text);
+    setUndo({ previous });
+  }
+
+  function undoProposal() {
+    if (undo === null) {
+      return;
+    }
+    if (undo.previous !== sql) {
+      pendingCursor.current = undo.previous.length;
+    }
+    changeSql(undo.previous);
+    // "되돌리기" disappears; the keyboard continues in the editor.
+    editorRef.current?.focus();
+  }
+
+  /**
+   * The body of a question (and of its preview). Throws, before anything is
+   * sent, when the editor holds more SQL than the API accepts.
+   */
+  function assistantRequest(question: string, history: AssistantTurn[]): SqlAssistantRequest {
+    if (include.current_sql && tooLong) {
+      throw new ApiError({ status: 0, code: "CURRENT_SQL_TOO_LONG", message: SQL_TOO_LONG_TEXT });
+    }
+    // A context that is switched off is not sent at all; an error goes only
+    // with the SQL it was about.
+    const error = lastError !== null && lastError.sql === sql ? lastError.text : null;
+    return {
+      question,
+      history,
+      current_sql: include.current_sql ? sql : "",
+      include_current_sql: include.current_sql,
+      include_columns: include.columns,
+      include_last_error: include.last_error,
+      last_error: include.last_error ? error : null,
+    };
+  }
+
+  async function askAssistant(
+    question: string,
+    history: AssistantTurn[],
+    signal: AbortSignal,
+  ): Promise<AssistantAnswer> {
+    const answer = await askSql(assistantRequest(question, history), signal);
+    return {
+      reply: answer.reply,
+      usage: answer.usage,
+      sql: answer.proposal?.sql ?? null,
+      payload: answer.proposal,
+    };
+  }
+
+  function renderProposal(answer: AssistantAnswer) {
+    const proposal = answer.payload as SqlProposal | null;
+    return proposal ? <SqlProposalCard proposal={proposal} onInsert={insertProposal} /> : null;
+  }
+
+  const chips: ContextChip[] = (Object.keys(CHIP_LABELS) as IncludeId[]).map((id) => ({
+    id,
+    label: CHIP_LABELS[id],
+    on: include[id],
+  }));
 
   const choices = limits.data ? rowLimitChoices(limits.data) : [];
 
   return (
-    <div className="grid grid-cols-[17rem_minmax(0,1fr)] items-start gap-6">
+    <div
+      className={cn(
+        "grid grid-cols-[17rem_minmax(0,1fr)] items-start gap-6",
+        // The panel docks as a third column from 1280px; below, it is a sheet.
+        // Its height goes to the second row, so the header row stays as tall as the header.
+        assistantOpen && "xl:grid-cols-[15rem_minmax(0,1fr)_24rem] xl:grid-rows-[auto_1fr]",
+      )}
+    >
+      {/* Beside the docked panel, so the panel can start at the top of the window. */}
+      <div className="col-span-2">
+        <PageHeader
+          title="SQL"
+          description="등록된 데이터셋을 대상으로 읽기 전용 SELECT 쿼리를 실행합니다. 데이터셋 이름을 테이블 이름으로 씁니다."
+          actions={<AssistantToggle open={assistantOpen} onOpenChange={setAssistantOpen} />}
+        />
+      </div>
       <TableBrowser
         tables={tables}
         editorEmpty={sql.trim().length === 0}
@@ -236,6 +433,14 @@ export function SqlStudio() {
                   {formatNumber(sql.length)} / {formatNumber(MAX_SQL_LENGTH)}자
                 </span>
               </p>
+              {undo !== null ? (
+                <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  AI가 제안한 SQL을 넣었습니다.
+                  <Button type="button" size="xs" variant="outline" onClick={undoProposal}>
+                    되돌리기
+                  </Button>
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <Button type="submit" disabled={!canSubmit}>
@@ -293,6 +498,27 @@ export function SqlStudio() {
           onCancel={() => void cancel()}
         />
       </div>
+      {/* Always mounted: a waiting question and the proposals survive closing. */}
+      <AssistantPanel
+        open={assistantOpen}
+        scope="sql"
+        chips={chips}
+        onToggleChip={(id) => {
+          if (isIncludeId(id)) {
+            setInclude((current) => ({ ...current, [id]: !current[id] }));
+          }
+        }}
+        ask={askAssistant}
+        preview={async (question, history) =>
+          previewSqlContext(assistantRequest(question, history))
+        }
+        renderProposal={renderProposal}
+        note={ASSISTANT_NOTE}
+        onClose={() => setAssistantOpen(false)}
+        // Docked: the whole right column, from the header row down, so the
+        // window-high panel fits without scrolling the page first.
+        className="xl:col-start-3 xl:row-span-2 xl:row-start-1"
+      />
     </div>
   );
 }

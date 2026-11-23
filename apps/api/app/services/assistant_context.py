@@ -37,6 +37,9 @@ Never sent: data rows, preview values, query results, quality values, file
 names and paths, physical table names (``ds_<uuidhex>``). Sent: dataset
 names, row counts, column names and types, version ids (pipelines only), the
 user's own SQL, graph params (filter literals included) and check messages.
+``LAST_ERROR`` has every single-quoted part replaced by ``'…'``, because an
+engine message can quote a cell value (the browser already leaves engine
+messages out; this is the second line of defence).
 
 Budget: ``ai_max_context_chars`` caps the characters of all message contents
 (the fixed instructions are not counted). Over it, the datasets the current
@@ -49,6 +52,7 @@ longer than the relay accepts (``RELAY_MAX_MESSAGE_CHARS``), whatever the budget
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
@@ -87,6 +91,11 @@ RELAY_MAX_MESSAGE_CHARS = 100_000
 #: Line separators that ``json.dumps(..., ensure_ascii=False)`` leaves as they are.
 _LINE_BREAKS = {"\x85": "\\u0085", "\u2028": "\\u2028", "\u2029": "\\u2029"}
 
+#: A single-quoted part of a message, SQL style (``''`` is a quote inside it).
+#: One left open (a clipped message) runs to the end.
+_QUOTED = re.compile(r"'(?:[^']|'')*(?:'|\Z)")
+MASKED_QUOTE = "'\u2026'"
+
 
 @dataclass(frozen=True)
 class AssistantPrompt:
@@ -114,6 +123,15 @@ def _json(value: Any) -> str:
 
 def _section(label: str, value: Any) -> str:
     return f"{label}:\n{_json(value)}"
+
+
+def mask_quoted(text: str) -> str:
+    """``text`` with every single-quoted part replaced by ``'…'``.
+
+    An engine message can quote a cell value ("Could not convert string
+    'Kim' to INT32"); values never leave, whatever the browser sent.
+    """
+    return _QUOTED.sub(MASKED_QUOTE, text)
 
 
 def _history(turns: list[AssistantTurn]) -> list[dict[str, str]]:
@@ -161,7 +179,9 @@ def build_sql_prompt(
 ) -> AssistantPrompt:
     listings = list_tables(session)
     current_sql = body.current_sql if body.include_current_sql else ""
-    last_error = body.last_error if body.include_last_error else None
+    last_error = (
+        mask_quoted(body.last_error) if body.include_last_error and body.last_error else None
+    )
     # Only SQL that is sent decides which datasets matter.
     reads: Collection[str] = referenced_datasets(
         current_sql, [listing.table.name for listing in listings]

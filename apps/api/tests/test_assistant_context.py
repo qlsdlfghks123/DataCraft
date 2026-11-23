@@ -181,6 +181,34 @@ def test_sql_prompt_never_contains_values_or_physical_names(
     assert context["LAST_ERROR"] == "열을 찾을 수 없습니다."
 
 
+def test_quoted_values_in_the_last_error_never_leave(
+    client: TestClient, session: Session, settings: Settings
+) -> None:
+    upload(client, "매출")
+    # An engine message can quote a cell value; the browser should not send
+    # one, and this is the second line of defence.
+    error = (
+        "Conversion Error: Could not convert string 'Kim Minsu' to INT32, "
+        "near 'O''Brien' and '' then 'cut off at the clip"
+    )
+
+    prompt = build_sql_prompt(
+        session, settings, sql_request(current_sql="SELECT 1", last_error=error)
+    )
+
+    context = context_of(prompt)
+    assert context["LAST_ERROR"] == (
+        "Conversion Error: Could not convert string '…' to INT32, near '…' and '…' then '…'"
+    )
+    sent = everything(prompt)
+    for value in ("Kim Minsu", "Brien", "cut off"):
+        assert value not in sent, value
+    assert prompt.preview().messages[-1].content == prompt.messages[-1]["content"]
+    # Messages without quotes are sent as they are.
+    plain = context_of(build_sql_prompt(session, settings, sql_request(last_error="문법 오류")))
+    assert plain["LAST_ERROR"] == "문법 오류"
+
+
 def test_toggles_remove_current_sql_error_and_columns(
     client: TestClient, session: Session, settings: Settings
 ) -> None:

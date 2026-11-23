@@ -1,9 +1,18 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ASSISTANT_OPEN_KEY } from "@/components/assistant/assistant-toggle";
 import { SqlStudio } from "@/components/sql/sql-studio";
 import { ApiError } from "@/lib/api/client";
-import type { Limits, SqlResult, SqlTables, SqlValidation } from "@/lib/types/api";
+import type {
+  Limits,
+  SqlAssistantAnswer,
+  SqlAssistantRequest,
+  SqlProposal,
+  SqlResult,
+  SqlTables,
+  SqlValidation,
+} from "@/lib/types/api";
 
 const api = vi.hoisted(() => ({
   listSqlTables: vi.fn(),
@@ -11,6 +20,9 @@ const api = vi.hoisted(() => ({
   runSql: vi.fn(),
   cancelSql: vi.fn(),
   getLimits: vi.fn(),
+  getAssistantStatus: vi.fn(),
+  askSql: vi.fn(),
+  previewSqlContext: vi.fn(),
 }));
 
 vi.mock("@/lib/api/sql", () => ({
@@ -20,6 +32,11 @@ vi.mock("@/lib/api/sql", () => ({
   cancelSql: api.cancelSql,
 }));
 vi.mock("@/lib/api/datasets", () => ({ getLimits: api.getLimits }));
+vi.mock("@/lib/api/assistant", () => ({
+  getAssistantStatus: api.getAssistantStatus,
+  askSql: api.askSql,
+  previewSqlContext: api.previewSqlContext,
+}));
 
 const LIMITS = {
   sql_default_rows: 200,
@@ -102,6 +119,13 @@ beforeEach(() => {
   api.validateSql.mockReset();
   api.runSql.mockReset();
   api.cancelSql.mockReset();
+  api.getAssistantStatus.mockReset().mockResolvedValue({ state: "ready", model: "gpt-5.4-mini" });
+  api.askSql.mockReset();
+  api.previewSqlContext.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("SqlStudio", () => {
@@ -316,5 +340,444 @@ describe("SqlStudio", () => {
     render(<SqlStudio />);
 
     expect(await screen.findByText(/아직 데이터셋이 없습니다/)).toBeTruthy();
+  });
+});
+
+const REPLY = "주문 금액 열만 읽습니다.";
+const TOO_LONG_TEXT =
+  "현재 SQL이 20,000자를 넘어 보낼 수 없습니다. SQL을 줄이거나 '현재 SQL'을 끄고 다시 보내 주세요.";
+
+const PROPOSAL: SqlProposal = {
+  sql: 'SELECT "주문 금액" FROM orders',
+  valid: true,
+  reason: null,
+  message: null,
+  tables: [{ name: "orders", dataset_id: "d1", version_id: "v1", version_number: 2 }],
+};
+
+function sqlAnswer(proposal: SqlProposal | null = PROPOSAL): SqlAssistantAnswer {
+  return { reply: REPLY, usage: { input_tokens: 900, output_tokens: 40 }, proposal };
+}
+
+const toggle = () => screen.getByRole<HTMLButtonElement>("button", { name: "AI 도우미" });
+const panel = () => screen.getByRole("complementary", { name: "AI 도우미" });
+const chip = (name: string) => within(panel()).getByRole("button", { name });
+const undoButton = () => screen.queryByRole("button", { name: "되돌리기" });
+
+/** The request body of the latest question. */
+function lastRequest(): SqlAssistantRequest {
+  const call = api.askSql.mock.calls.at(-1);
+  expect(call).toBeTruthy();
+  return (call as [SqlAssistantRequest, AbortSignal])[0];
+}
+
+async function openAssistant() {
+  fireEvent.click(toggle());
+  await within(panel()).findByLabelText("질문");
+}
+
+/** Asks a question in the open panel and waits for the answer to be shown. */
+async function askAssistant(question: string) {
+  const asked = api.askSql.mock.calls.length;
+  fireEvent.change(within(panel()).getByLabelText("질문"), { target: { value: question } });
+  fireEvent.click(within(panel()).getByRole("button", { name: "보내기" }));
+  await waitFor(() => expect(api.askSql).toHaveBeenCalledTimes(asked + 1));
+  await waitFor(() => expect(within(panel()).getAllByText(REPLY).length).toBe(asked + 1));
+}
+
+/** The "편집기에 넣기" button of the newest proposal. */
+function newestInsertButton(): HTMLButtonElement {
+  const buttons = within(panel()).getAllByRole<HTMLButtonElement>("button", {
+    name: "편집기에 넣기",
+  });
+  return buttons[buttons.length - 1];
+}
+
+function narrowScreen() {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
+}
+
+describe("SqlStudio AI assistant", () => {
+  it("opens the assistant beside the editor and gives the keyboard back to the toggle on 닫기", async () => {
+    await renderStudio();
+    const grid = screen.getByRole("region", { name: "사용할 수 있는 데이터셋" }).parentElement;
+    expect(grid).toBeTruthy();
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(grid?.className).not.toContain("xl:grid-cols-");
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+
+    await openAssistant();
+
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    // The third column exists only while the panel is open, and only from 1280px.
+    expect(grid?.className).toContain("xl:grid-cols-[15rem_minmax(0,1fr)_24rem]");
+    expect(grid?.contains(panel())).toBe(true);
+    expect(window.localStorage.getItem(ASSISTANT_OPEN_KEY)).toBe("true");
+
+    const close = within(panel()).getByRole("button", { name: "닫기" });
+    close.focus();
+    fireEvent.click(close);
+
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(grid?.className).not.toContain("xl:grid-cols-");
+    await waitFor(() => expect(document.activeElement).toBe(toggle()));
+    expect(window.localStorage.getItem(ASSISTANT_OPEN_KEY)).toBe("false");
+  });
+
+  it("gives the keyboard back to the toggle when the sheet closes on a narrow window", async () => {
+    narrowScreen();
+    window.localStorage.setItem(ASSISTANT_OPEN_KEY, "true");
+    await renderStudio();
+    const sheet = await screen.findByRole("dialog", { name: "AI 도우미" });
+
+    const close = within(sheet).getByRole("button", { name: "닫기" });
+    close.focus();
+    fireEvent.click(close);
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(toggle()));
+  });
+
+  it("sends the context the chips allow", async () => {
+    api.validateSql.mockResolvedValue({
+      valid: false,
+      reason: "TABLE_NOT_ALLOWED",
+      message: "파일이나 함수는 테이블로 쓸 수 없습니다.",
+      tables: [],
+      row_limit: 200,
+    } satisfies SqlValidation);
+    api.askSql.mockResolvedValue(sqlAnswer());
+    await renderStudio();
+    type("SELECT * FROM read_csv_auto('x')");
+    fireEvent.click(screen.getByRole("button", { name: "검사만 하기" }));
+    await screen.findByText(/실행할 수 없는 쿼리입니다/);
+    await openAssistant();
+
+    for (const name of ["데이터셋 열 정보", "현재 SQL", "마지막 오류"]) {
+      expect(chip(name).getAttribute("aria-pressed")).toBe("true");
+    }
+    fireEvent.click(chip("현재 SQL"));
+    expect(chip("현재 SQL").getAttribute("aria-pressed")).toBe("false");
+    await askAssistant("왜 안 되나요?");
+
+    expect(lastRequest()).toEqual({
+      question: "왜 안 되나요?",
+      history: [],
+      current_sql: "",
+      include_current_sql: false,
+      include_columns: true,
+      include_last_error: true,
+      last_error:
+        "검사 결과: 실행할 수 없는 쿼리입니다. 파일이나 함수는 테이블로 쓸 수 없습니다. 거부 사유: 허용되지 않은 테이블 참조 (TABLE_NOT_ALLOWED)",
+    });
+    expect(api.askSql.mock.calls[0][1]).toBeInstanceOf(AbortSignal);
+
+    fireEvent.click(chip("현재 SQL"));
+    fireEvent.click(chip("데이터셋 열 정보"));
+    fireEvent.click(chip("마지막 오류"));
+    await askAssistant("다시 써 주세요");
+
+    expect(lastRequest()).toEqual({
+      question: "다시 써 주세요",
+      history: [
+        { role: "user", text: "왜 안 되나요?" },
+        { role: "assistant", text: REPLY, sql: PROPOSAL.sql },
+      ],
+      current_sql: "SELECT * FROM read_csv_auto('x')",
+      include_current_sql: true,
+      include_columns: false,
+      include_last_error: false,
+      last_error: null,
+    });
+  });
+
+  it("sends the app's own message of a run error, never the engine's, until a run works", async () => {
+    // The engine's message can quote a cell value; it stays on screen only.
+    api.runSql.mockRejectedValueOnce(
+      apiError(400, "QUERY_FAILED", "쿼리를 실행하지 못했습니다. 열 이름과 자료형을 확인해 주세요.", [
+        "Conversion Error: Could not convert string 'Kim Minsu' to INT32",
+      ]),
+    );
+    api.askSql.mockResolvedValue(sqlAnswer(null));
+    await renderStudio();
+    type("SELECT CAST(memo AS INTEGER) FROM orders");
+    fireEvent.click(runButton());
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(/Kim Minsu/)).toBeTruthy();
+    await openAssistant();
+
+    await askAssistant("고쳐 주세요");
+
+    expect(lastRequest().last_error).toBe(
+      "실행 오류(QUERY_FAILED): 쿼리를 실행하지 못했습니다. 열 이름과 자료형을 확인해 주세요.",
+    );
+    expect(JSON.stringify(api.askSql.mock.calls)).not.toContain("Kim Minsu");
+
+    api.runSql.mockResolvedValueOnce(result());
+    fireEvent.click(runButton());
+    await screen.findByRole("table", { name: "쿼리 결과" });
+    await askAssistant("이제 됐나요?");
+
+    expect(lastRequest().last_error).toBeNull();
+  });
+
+  it("sends a refused run with its reason", async () => {
+    api.runSql.mockRejectedValue(
+      apiError(422, "QUERY_DENIED", "SELECT 문만 실행할 수 있습니다.", ["NOT_SELECT"]),
+    );
+    api.askSql.mockResolvedValue(sqlAnswer(null));
+    await renderStudio();
+    type("UPDATE orders SET qty = 0");
+    fireEvent.click(runButton());
+    await screen.findByRole("alert");
+    await openAssistant();
+
+    await askAssistant("왜 안 되나요?");
+
+    expect(lastRequest().last_error).toBe(
+      "실행 오류(QUERY_DENIED): SELECT 문만 실행할 수 있습니다. 거부 사유: SELECT가 아닌 문 (NOT_SELECT)",
+    );
+  });
+
+  it("sends the last error only while the editor holds the SQL it was about", async () => {
+    api.runSql.mockRejectedValue(
+      apiError(400, "QUERY_FAILED", "쿼리를 실행하지 못했습니다. 열 이름과 자료형을 확인해 주세요."),
+    );
+    api.askSql.mockResolvedValue(sqlAnswer());
+    await renderStudio();
+    type("SELECT nope FROM orders");
+    fireEvent.click(runButton());
+    await screen.findByRole("alert");
+    await openAssistant();
+    await askAssistant("고쳐 주세요");
+    expect(lastRequest().last_error).toBe(
+      "실행 오류(QUERY_FAILED): 쿼리를 실행하지 못했습니다. 열 이름과 자료형을 확인해 주세요.",
+    );
+
+    // The proposal replaces the SQL: the error was not about it.
+    fireEvent.click(newestInsertButton());
+    await askAssistant("이건 어때요?");
+    expect(lastRequest()).toMatchObject({
+      current_sql: PROPOSAL.sql,
+      include_last_error: true,
+      last_error: null,
+    });
+
+    // Back to the SQL that failed: its error goes with it again.
+    fireEvent.click(undoButton() as HTMLButtonElement);
+    await askAssistant("다시 볼까요?");
+    expect(lastRequest()).toMatchObject({
+      current_sql: "SELECT nope FROM orders",
+      last_error:
+        "실행 오류(QUERY_FAILED): 쿼리를 실행하지 못했습니다. 열 이름과 자료형을 확인해 주세요.",
+    });
+
+    type("SELECT nope FROM orders LIMIT 1");
+    await askAssistant("고쳤어요");
+    expect(lastRequest().last_error).toBeNull();
+  });
+
+  it("cuts a long error to the length the server accepts", async () => {
+    api.runSql.mockRejectedValue(apiError(400, "QUERY_FAILED", "가".repeat(3000)));
+    api.askSql.mockResolvedValue(sqlAnswer(null));
+    await renderStudio();
+    type("SELECT 1");
+    fireEvent.click(runButton());
+    await screen.findByRole("alert");
+    await openAssistant();
+
+    await askAssistant("왜요?");
+
+    const sent = lastRequest().last_error ?? "";
+    expect(sent.startsWith("실행 오류(QUERY_FAILED): 가가")).toBe(true);
+    expect(sent.length).toBe(1000);
+  });
+
+  it("does not send SQL longer than the server accepts, and says how to go on", async () => {
+    api.askSql.mockResolvedValue(sqlAnswer(null));
+    await renderStudio();
+    type("x".repeat(20_001));
+    await openAssistant();
+
+    fireEvent.change(within(panel()).getByLabelText("질문"), { target: { value: "줄여 주세요" } });
+    fireEvent.click(within(panel()).getByRole("button", { name: "보내기" }));
+
+    const alert = await within(panel()).findByRole("alert");
+    expect(within(alert).getByText("답을 받지 못했습니다")).toBeTruthy();
+    expect(within(alert).getByText(TOO_LONG_TEXT)).toBeTruthy();
+    expect(api.askSql).not.toHaveBeenCalled();
+
+    fireEvent.click(within(panel()).getByRole("button", { name: "보낼 내용 보기" }));
+    const dialog = await screen.findByRole("dialog", { name: "보낼 내용" });
+    expect(await within(dialog).findByText(TOO_LONG_TEXT)).toBeTruthy();
+    expect(api.previewSqlContext).not.toHaveBeenCalled();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Without the SQL the question can go.
+    fireEvent.click(chip("현재 SQL"));
+    await askAssistant("줄여 주세요");
+    expect(lastRequest()).toMatchObject({ current_sql: "", include_current_sql: false });
+  });
+
+  it("previews exactly what a question would send", async () => {
+    api.previewSqlContext.mockResolvedValue({
+      instructions: "[DataCraft SQL Studio]",
+      messages: [{ role: "user", content: "QUESTION:\n\"합계\"" }],
+      schema_name: "sql_answer",
+    });
+    await renderStudio();
+    type("SELECT 1");
+    await openAssistant();
+    fireEvent.click(chip("데이터셋 열 정보"));
+    fireEvent.change(within(panel()).getByLabelText("질문"), { target: { value: "합계" } });
+
+    fireEvent.click(within(panel()).getByRole("button", { name: "보낼 내용 보기" }));
+
+    await screen.findByRole("dialog", { name: "보낼 내용" });
+    expect(api.previewSqlContext).toHaveBeenCalledWith({
+      question: "합계",
+      history: [],
+      current_sql: "SELECT 1",
+      include_current_sql: true,
+      include_columns: false,
+      include_last_error: true,
+      last_error: null,
+    });
+    expect(api.askSql).not.toHaveBeenCalled();
+  });
+
+  it("puts a proposal into the editor without checking or running it, and can undo that", async () => {
+    api.askSql.mockResolvedValue(sqlAnswer());
+    await renderStudio();
+    type("SELECT 1");
+    await openAssistant();
+    await askAssistant("주문 금액만 보여 주세요");
+    expect(within(panel()).getByText(/실행할 수 있는 쿼리입니다/)).toBeTruthy();
+    expect(undoButton()).toBeNull();
+
+    fireEvent.click(newestInsertButton());
+
+    expect(editor().value).toBe('SELECT "주문 금액" FROM orders');
+    expect(undoButton()).toBeTruthy();
+    // Putting it in the editor is all: nothing is checked or run.
+    await act(async () => {});
+    expect(api.runSql).not.toHaveBeenCalled();
+    expect(api.validateSql).not.toHaveBeenCalled();
+    expect(screen.queryByText(/쿼리를 실행하는 중입니다/)).toBeNull();
+
+    fireEvent.click(undoButton() as HTMLButtonElement);
+
+    expect(editor().value).toBe("SELECT 1");
+    expect(undoButton()).toBeNull();
+    expect(document.activeElement).toBe(editor());
+    expect(api.runSql).not.toHaveBeenCalled();
+  });
+
+  it("removes a check verdict that was about the replaced SQL", async () => {
+    api.validateSql.mockResolvedValue({
+      valid: true,
+      reason: null,
+      message: null,
+      tables: [{ name: "orders", dataset_id: "d1", version_id: "v1", version_number: 2 }],
+      row_limit: 200,
+    } satisfies SqlValidation);
+    api.askSql.mockResolvedValue(sqlAnswer());
+    await renderStudio();
+    type("SELECT 1");
+    fireEvent.click(screen.getByRole("button", { name: "검사만 하기" }));
+    const editorRegion = screen.getByRole("region", { name: "쿼리 편집기" });
+    expect(await within(editorRegion).findByText(/실행할 수 있는 쿼리입니다/)).toBeTruthy();
+    await openAssistant();
+    await askAssistant("주문 금액만 보여 주세요");
+
+    fireEvent.click(newestInsertButton());
+
+    expect(within(editorRegion).queryByText(/실행할 수 있는 쿼리입니다/)).toBeNull();
+    expect(api.validateSql).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops offering 되돌리기 once the editor is edited", async () => {
+    api.askSql.mockResolvedValue(sqlAnswer());
+    await renderStudio();
+    type("SELECT 1");
+    await openAssistant();
+    await askAssistant("주문 금액만 보여 주세요");
+    fireEvent.click(newestInsertButton());
+    expect(undoButton()).toBeTruthy();
+
+    type('SELECT "주문 금액" FROM orders LIMIT 5');
+
+    expect(undoButton()).toBeNull();
+    expect(editor().value).toBe('SELECT "주문 금액" FROM orders LIMIT 5');
+  });
+
+  it("undoes only the latest proposal put into the editor", async () => {
+    api.askSql
+      .mockResolvedValueOnce(sqlAnswer())
+      .mockResolvedValueOnce(sqlAnswer({ ...PROPOSAL, sql: "SELECT order_id FROM orders" }));
+    await renderStudio();
+    type("SELECT 1");
+    await openAssistant();
+    await askAssistant("주문 금액만");
+    fireEvent.click(newestInsertButton());
+    await askAssistant("주문 번호만");
+    fireEvent.click(newestInsertButton());
+    expect(editor().value).toBe("SELECT order_id FROM orders");
+
+    fireEvent.click(undoButton() as HTMLButtonElement);
+
+    expect(editor().value).toBe('SELECT "주문 금액" FROM orders');
+    expect(undoButton()).toBeNull();
+  });
+
+  it("lets a refused proposal be put into the editor to fix it", async () => {
+    api.askSql.mockResolvedValue(
+      sqlAnswer({
+        sql: "DELETE FROM orders",
+        valid: false,
+        reason: "NOT_SELECT",
+        message: "SELECT 문만 실행할 수 있습니다.",
+        tables: [],
+      }),
+    );
+    await renderStudio();
+    await openAssistant();
+    await askAssistant("주문을 지워 주세요");
+    expect(
+      within(panel()).getByText(
+        "실행할 수 없는 쿼리입니다. SELECT 문만 실행할 수 있습니다. 거부 사유: SELECT가 아닌 문 (NOT_SELECT)",
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(newestInsertButton());
+
+    expect(editor().value).toBe("DELETE FROM orders");
+    expect(undoButton()).toBeTruthy();
+    await act(async () => {});
+    expect(api.runSql).not.toHaveBeenCalled();
+    expect(api.validateSql).not.toHaveBeenCalled();
+  });
+
+  it("shows no card when the answer has no proposal", async () => {
+    api.askSql.mockResolvedValue(sqlAnswer(null));
+    await renderStudio();
+    await openAssistant();
+
+    await askAssistant("SQL이 뭔가요?");
+
+    expect(within(panel()).queryByRole("button", { name: "편집기에 넣기" })).toBeNull();
   });
 });
