@@ -1,0 +1,57 @@
+# AI assistant check overlay (scripts/release-check.ps1, AI stage only).
+#
+#   docker compose -p datacraft-e2e -f compose.yaml -f tests/e2e/offline.compose.yaml \
+#     -f tests/e2e/ai.compose.yaml --profile ai up -d
+#
+# Always with -p datacraft-e2e, and `down -v` with the same files and
+# `--profile ai` (a plain `down` leaves the relay running and cannot remove
+# the ai_link network).
+#
+# The relay of the disposable test stack gets a fake key and talks to a fake
+# OpenAI server (tests/e2e/fake-openai/server.mjs) instead of api.openai.com,
+# so nothing leaves the machine and no real key is ever used. The fake server
+# is on the relay's outbound network only: the api and web services cannot
+# reach it. It runs on the web image (Node), so nothing is downloaded or built.
+#
+# Relative paths in an extra -f file resolve against the project directory
+# (the folder of the first compose file, the repository root), not this
+# file's folder: hence ./tests/e2e/fake-openai below.
+services:
+  ai-relay:
+    environment:
+      OPENAI_API_KEY: test-key-not-secret
+      DATACRAFT_AI_BASE_URL: http://fake-openai:8200/v1
+    # No name resolution beyond the Compose networks: even a wrong base URL
+    # could not reach the real OpenAI from the test stack.
+    dns:
+      - 127.0.0.1
+    depends_on:
+      fake-openai:
+        condition: service_healthy
+
+  fake-openai:
+    image: datacraft-studio/web:local
+    pull_policy: never
+    profiles: ["ai"]
+    command: ["node", "/stub/server.mjs"]
+    volumes:
+      - ./tests/e2e/fake-openai:/stub:ro
+    networks:
+      - ai_egress
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8200/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      start_period: 5s
+      retries: 5
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

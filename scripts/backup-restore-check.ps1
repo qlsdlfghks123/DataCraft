@@ -9,6 +9,10 @@
 # API returns for them, back up, delete the test volume, restore into a clean
 # volume, start again and compare. Also checks that a damaged archive and a
 # restore over existing data without -Replace are refused.
+#
+# The test stack runs without the optional AI assistant, whatever .env or the
+# calling shell says (COMPOSE_PROFILES=ai would add a relay holding the real
+# key).
 param(
     [int]$Port = 3100,
     [switch]$Keep
@@ -19,6 +23,14 @@ $root = Split-Path -Parent $PSScriptRoot
 $project = 'datacraft-e2e'
 $env:WEB_PORT = "$Port"
 $env:DOCKER_CLI_HINTS = 'false'
+# An environment value overrides COMPOSE_PROFILES in .env, and a profile that
+# no service uses enables nothing; backup.ps1 and restore.ps1 inherit it. Put
+# back at the end.
+$previousProfiles = $env:COMPOSE_PROFILES
+$env:COMPOSE_PROFILES = 'backup-restore-check'
+# 'down' with the AI profile and its test overlay, so that a relay or fake
+# OpenAI server left behind by an earlier AI run is removed as well.
+$down = @('-p', $project, '-f', (Join-Path $root 'compose.yaml'), '-f', (Join-Path $root 'tests/e2e/ai.compose.yaml'), '--profile', 'ai', 'down', '-v')
 $base = "http://127.0.0.1:$Port/backend"
 $headers = @{ 'Origin' = "http://127.0.0.1:$Port"; 'X-Requested-With' = 'datacraft-web' }
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("datacraft-backup-check-" + [guid]::NewGuid().ToString('N'))
@@ -127,7 +139,7 @@ function Get-Fingerprint {
 
 Push-Location $root
 try {
-    & docker compose -p $project down -v | Out-Null
+    & docker compose @down | Out-Null
     Remove-TestVolume
     Start-Stack
 
@@ -196,7 +208,7 @@ try {
     Check ($damagedRun.ExitCode -ne 0 -and ($damagedRun.Output -join ' ') -match 'checksum') 'a damaged archive is refused'
 
     # The test volume only: remove it, restore into a clean volume, start again.
-    & docker compose -p $project down -v | Out-Null
+    & docker compose @down | Out-Null
     $volumes = & docker volume ls --quiet --filter "name=${project}_datacraft_storage"
     Check (@($volumes).Count -eq 0 -or -not @($volumes)[0]) 'the test volume was removed'
     $restoredRun = Invoke-Script 'restore.ps1' @('-Project', $project, '-Archive', $archive)
@@ -220,11 +232,13 @@ try {
 }
 finally {
     if (-not $Keep) {
-        & docker compose -p $project down -v | Out-Null
+        & docker compose @down | Out-Null
         Remove-TestVolume
     }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
     Remove-Item Env:WEB_PORT -ErrorAction SilentlyContinue
+    if ($null -eq $previousProfiles) { Remove-Item Env:COMPOSE_PROFILES -ErrorAction SilentlyContinue }
+    else { $env:COMPOSE_PROFILES = $previousProfiles }
     Pop-Location
 }
 
