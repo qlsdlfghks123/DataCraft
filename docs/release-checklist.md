@@ -132,9 +132,9 @@ docker compose -p datacraft-e2e down -v
 ## 5. v1.1.0 점검 결과
 
 선택 기능인 AI 도우미(T34~T39, ADR-020)가 들어간 버전이다. 같은 개발 PC(Windows 11 Home, Intel Core 7 150U,
-15.7 GB, Docker 29.9.3)에서 점검한다. 원본 로그는 Git 밖의 `logs/t39/`에 있다. 이 절의 Docker 검사 항목과
-사람이 볼 항목은 `(T39 마무리에서 채움)`으로 표시한 곳이 아직 비어 있다(컨트롤러가 전체 리뷰와 Docker 검사 뒤에
-채운다).
+15.7 GB, Docker 29.9.3)에서 2026-11-24에 최종 코드(브랜치 `feat/ai-assistant`, 커밋 `af8fccc`)로 점검했다.
+태그 `v1.1.0`은 이 결과를 적은 문서 커밋에 붙으며(로컬 태그, 푸시하지 않음), `af8fccc`와는 문서만 다르다. 원본
+로그는 Git 밖의 `logs/t39/`에 있다(`final-*.log`가 최종 코드 기준).
 
 v1.1.0에 들어간 것: `ai-relay` 서비스와 Compose 프로필 `ai`(T35), API `/assistant/*`와 제안 검증(T36), SQL
 Studio·파이프라인 편집기의 AI 도우미 창과 설정 화면 상태(T37, T38), 가짜 OpenAI 서버 E2E와 `release-check.ps1`의
@@ -145,31 +145,47 @@ AI 단계(T39). 마이그레이션은 없다. 실제 OpenAI 키는 점검에 쓰
 | 검사 | 결과 |
 |---|---|
 | `ruff format --check` / `ruff check` / `mypy` | 통과 (134개 파일 이미 형식 맞음 / 통과 / 126개 파일 문제 없음) |
-| API `pytest -rfE` | **2,023 통과, 1 건너뜀**(Windows 심볼릭 링크 권한), 실패 0, 9분 43초. v1.0.1보다 148건 많음(중계·도우미 API·프롬프트·배포 설정 시험 등). 로그 `logs/t39/api-pytest.log` |
-| 웹 `lint` / `typecheck` / `npm test` / `build` | 통과 / 통과 / **492 통과**(37개 파일) / 통과. 로그 `logs/t39/web-test.log`, `web-build.log` |
+| API `pytest -rfE` | **2,036 통과, 1 건너뜀**(Windows 심볼릭 링크 권한), 실패 0, 6분 25초(`2036 passed, 1 skipped in 385.83s`). v1.0.1보다 161건 많음(중계·도우미 API·프롬프트·배포 설정 시험 등). 로그 `logs/t39/api-pytest-final-fix.log` |
+| 웹 `lint` / `typecheck` / `npm test` / `build` | 통과 / 통과 / **494 통과**(37개 파일) / 통과. 로그 `logs/t39/web-test-final-fix.log`, `web-build-final-fix.log` |
 | `tests/e2e`: `tsc --noEmit` | 통과 |
 | `check-api-contract.ps1`, `check-docs.ps1`, `git diff --check` | 통과 (OpenAPI 스냅숏과 웹 타입 일치, 문서 참조 7개 가이드 모두 확인) |
-| `release-check.ps1` | (T39 마무리에서 채움) — 개발 중 마지막 실행은 통과: 1~5단계 11개와 AI 단계 19개 항목(`logs/t39/release-check-fix1.log`), Playwright 26개 통과·3개 건너뜀(도우미 2개는 AI 단계에서만 실행). 최종 코드 기준 결과는 아래에 적는다 |
-| `e2e.ps1` | (T39 마무리에서 채움) — 개발 중 마지막 실행: 26개 통과, 3개 건너뜀 |
-| `backup-restore-check.ps1` | (T39 마무리에서 채움) — 개발 중 마지막 실행: 13개 항목 모두 통과 |
+| `release-check.ps1` | **통과** (`Release check passed.`, 종료 코드 0, `PASS` 72줄·`FAIL` 0줄): 1~5단계(오프라인 스택, `smoke-test.ps1` 21항목, Playwright **26개 통과·3개 건너뜀**, 재시작 뒤 정상, `demo-after-restart` 1개 통과, 정합성)와 AI 단계(`smoke-test.ps1`이 AI 시험 스택에서도 통과, `assistant.spec.ts` 2개 통과, 답이 가짜 OpenAI 서버에서 왔고 질문·키가 api·web·중계 로그에 없음). 로그 `logs/t39/final-release-check.log` |
+| `e2e.ps1` | **통과** (종료 코드 0): Playwright **26개 통과, 3개 건너뜀**(`26 passed (1.6m)`, `3 skipped`). 로그 `logs/t39/final-e2e.log` |
+| `backup-restore-check.ps1` | **13/13 통과** (`All backup and restore checks passed.`, 종료 코드 0). 로그 `logs/t39/final-backup-restore-check.log` |
 
 ### 깨끗한 설치
 
-(T39 마무리에서 채움) 새 폴더로 `git clone`한 뒤 `.env.example`을 `.env`로 복사해 README 2절대로 도우미를 끈 채
-설치하고 `smoke-test.ps1`, `/backend/health`의 버전 1.1.0, `/backend/assistant/status`의 `off`를 확인한다. 도우미
-켜기·끄기 절차(README 6절)는 가짜 키 `test-key-not-secret`과 가짜 서버로만 확인한다.
+- `af8fccc`를 저장소 밖 새 폴더로 `git clone -b feat/ai-assistant`(`.env`·`node_modules`·`.venv` 없음), `.env.example`을
+  `.env`로 복사해 `WEB_PORT=3100`과 기본값이 아닌 한도 셋(가져오기 200초, 동시 가져오기 2개, 파이프라인 900초)을
+  적었다. 도우미는 끈 채(`COMPOSE_PROFILES`·키 없음)다.
+- `docker compose -p datacraft-e2e up --build -d`: 두 서비스 `healthy`(빌드 캐시가 있어 39초), 공개 포트는
+  `127.0.0.1:3100->3000` 하나, API는 `8000/tcp`(호스트 공개 없음). `--no-cache` 빌드는 하지 않았다(이미지는
+  릴리스 점검 중 같은 코드로 만들었다).
+- `smoke-test.ps1 -WebPort 3100 -Project datacraft-e2e` 통과(`SMOKE TEST PASSED.`). `/backend/health`: `ok`, 버전
+  **1.1.0**, 저장 공간·카탈로그·분석 저장소·정합성 모두 `ok`. `/backend/settings/limits`: 가져오기 200초, 동시
+  가져오기 2개, 파이프라인 900초로 `.env` 값이 전달됨.
+- `/backend/assistant/status`: `{"state":"off","model":null}`. `ai-relay` 컨테이너 없음(`docker ps -a`).
+- 점검 뒤 `docker compose -p datacraft-e2e down -v`로 지웠고 복제한 폴더도 지웠다. 남은 볼륨은 사용자 볼륨
+  `datacraft-studio_datacraft_storage`(와 이 프로젝트와 무관한 `supabase_*` 둘)이며 점검 전후 목록이 같다
+  (`logs/t39/final-volumes-before.txt`, `final-volumes-after.txt`). `datacraft-e2e` 컨테이너·네트워크는 남지 않았다.
+  로그 `logs/t39/final-clean-install.log`.
+- 도우미 켜기·끄기 절차(README 6절)는 가짜 키 `test-key-not-secret`과 가짜 서버로 `release-check.ps1` AI 단계와
+  `assistant.spec.ts`가 확인했다.
 
 ### 사람이 볼 항목
 
-(T39 마무리에서 채움) 4절 1~8번은 이번 버전에서 바뀐 화면(SQL 화면·파이프라인 편집기의 도우미 창, 설정 화면의
-"AI 도우미" 줄)을 중심으로 본다. **4절 9번 "실제 키로 질문 한 번"은 사용자가 직접 한다**(개발 도구는 실제 키를
-입력하거나 읽지 않으며 실제 OpenAI를 부르지 않는다).
+**NOT RUN**: 4절 1~9번은 사람이 직접 화면을 보고 확인하는 항목이라 개발 도구가 하지 않았다. 이번 버전에서 바뀐 화면
+(SQL 화면·파이프라인 편집기의 도우미 창, 설정 화면의 "AI 도우미" 줄)은 컴포넌트 시험(웹 494개)과 Playwright
+`assistant.spec.ts`(가짜 OpenAI 서버)로 확인했다. 4절 1~8번은 다음 사용자 확인 때 이 화면을 중심으로 본다.
+**4절 9번 "실제 키로 질문 한 번"은 사용자가 자신의 키로 직접 한다**(개발 도구는 실제 키를 입력하거나 읽지 않으며
+실제 OpenAI를 부르지 않는다).
 
 ### 사용하는 3000번 스택
 
-(T39 마무리에서 채움) 사용하는 3000번 스택은 v1.0.1로 돌고 있으며, 사용자의 승인 뒤에만 README 3절의
-업데이트 절차(`scripts/backup.ps1` → `docker compose up --build -d`)로 올린다. 도우미를 켜는 것도 사용자가
-`.env`에 키를 직접 넣는 별도 단계이며 같은 승인이 필요하다.
+점검은 모두 일회용 `datacraft-e2e` 스택에서 했고 사용하는 3000번 스택(프로젝트 `datacraft-studio`)과 그 볼륨은
+건드리지 않았다. 3000번 스택은 아직 v1.0.1이다. v1.1.0으로 올리는 것은 사용자의 승인 뒤에만 한다:
+`scripts/backup.ps1` → `docker compose up --build -d`(README 3절). 마이그레이션은 없다. 도우미를 켜는 것은 별도
+단계로, 사용자가 `.env`에 키를 직접 넣어야 하며(README 6절) 같은 승인이 필요하다.
 
 ## 6. v1.0.1 점검 결과
 

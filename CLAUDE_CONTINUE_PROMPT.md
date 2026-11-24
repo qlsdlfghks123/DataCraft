@@ -72,10 +72,10 @@ diff와 테스트 로그를 직접 확인한 뒤 책임집니다.
 | T36 | API `/assistant/*`(상태·SQL·파이프라인·보낼 내용 보기), 프롬프트 만들기, 제안 검증 | `1debf34`, `dc5c688` |
 | T37 | SQL Studio의 AI 도우미 창, 설정 화면 "AI 도우미" 상태 | `21af3f2` |
 | T38 | 파이프라인 편집기의 도우미 창, 그래프 제안 적용과 한 번의 실행 취소 | `4619de5` |
-| T39 | 가짜 OpenAI 서버 E2E·`release-check.ps1` AI 단계(`0a051c5`), README "AI 도우미" 절·릴리스 점검표·버전 1.1.0 | `0a051c5`, 버전·문서 커밋 |
+| T39 | 가짜 OpenAI 서버 E2E·`release-check.ps1` AI 단계(`0a051c5`), README "AI 도우미" 절·릴리스 점검표·버전 1.1.0 | `0a051c5`, `af8fccc` + 결과 문서 커밋, 태그 `v1.1.0` |
 
 태그: `v0.1.0-foundation`, `v0.2.0-datasets`, `v0.3.0-mvp`, `v0.5.0-pipelines`, `v0.8.0-analytics`,
-`v1.0.0`(`91ddf11`), `v1.0.1`(T29 결과 문서 커밋), `v1.1.0`(컨트롤러가 붙임). 모두 로컬에만 있습니다. 마이그레이션은
+`v1.0.0`(`91ddf11`), `v1.0.1`(T29 결과 문서 커밋), `v1.1.0`(결과 문서 커밋에 붙음). 모두 로컬에만 있고 푸시하지 않았습니다. 마이그레이션은
 `0006`까지(T25~T28, T34~T39는 마이그레이션 없음), ADR은 020까지 있습니다.
 
 ### T25~T29에서 생긴 것
@@ -146,13 +146,13 @@ powershell -ExecutionPolicy Bypass -File scripts/backup-restore-check.ps1
 powershell -ExecutionPolicy Bypass -File scripts/release-check.ps1
 ```
 
-v1.1.0 기준선(2026-11-24, Task 10에서 측정): API pytest 2,024건 수집 — 2,023건 통과, 1건 skip(Windows 심볼릭 링크
-권한), 9분 43초. ruff format(134개 파일)·ruff check·mypy(126개 파일) 통과. 웹 Vitest 492건(37개 파일), lint·
-typecheck·build 통과. e2e `tsc --noEmit`, `check-api-contract.ps1`, `check-docs.ps1`, `git diff --check` 통과.
-Docker 검사의 개발 중 마지막 결과(Task 9, 도우미 코드 이후 앱 코드는 바뀌지 않음): `release-check.ps1` 1~5단계
-11항목 + AI 단계 19항목 통과(Playwright 26개 통과·3개 건너뜀), `e2e.ps1` 26개 통과·3개 건너뜀,
-`backup-restore-check.ps1` 13항목 통과. 최종 코드 기준 Docker 결과는 `docs/release-checklist.md` 5절(채워져
-있는지 확인), 원본 로그는 `logs/t34/`~`logs/t39/`(Git 제외). 이전 기준선(v1.0.1): pytest 1,875 통과, Vitest 363.
+v1.1.0 기준선(2026-11-24, 최종 코드 `af8fccc`): API pytest 2,036건 통과, 1건 skip(Windows 심볼릭 링크 권한), 6분
+25초. ruff format·ruff check·mypy 통과. 웹 Vitest 494건(37개 파일), lint·typecheck·build 통과. e2e
+`tsc --noEmit`, `check-api-contract.ps1`, `check-docs.ps1`, `git diff --check` 통과. Docker 검사(최종 코드):
+`release-check.ps1` 통과(PASS 72줄, Playwright 26개 통과·3개 건너뜀, AI 단계 포함), `e2e.ps1` 26개 통과·3개
+건너뜀, `backup-restore-check.ps1` 13/13 통과, 깨끗한 설치(도우미 끔, 버전 1.1.0, `assistant/status`가 `off`, 중계
+컨테이너 없음) 통과. 결과는 `docs/release-checklist.md` 5절, 원본 로그는 `logs/t39/final-*.log`(Git 제외). 이전
+기준선(v1.0.1): pytest 1,875 통과, Vitest 363.
 
 API를 바꾸면 반드시 계약을 다시 만드세요:
 
