@@ -223,7 +223,7 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
   - 수용 기준: 적용은 저장하지 않은 변경이 되고 한 번에 되돌릴 수 있다.
   - 테스트: Vitest, lint/typecheck/build.
 
-- [ ] **T39 — AI 검사와 v1.1.0 릴리스**
+- [x] **T39 — AI 검사와 v1.1.0 릴리스**
   - 가짜 OpenAI 서버로 E2E, `release-check.ps1`에 AI 프로필 단계(api 외부 접속 불가 유지, relay 볼륨 없음, web→relay 불가, api·web에 키 없음), README "AI 도우미" 절, 버전 1.1.0, 태그 `v1.1.0`.
   - 수용 기준: 프로필 없는 스택의 기존 오프라인 점검이 그대로 통과하고 AI 단계도 통과한다.
   - 테스트: 전체 자동 검사, `release-check.ps1`, `backup-restore-check.ps1`.

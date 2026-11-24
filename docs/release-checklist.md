@@ -5,7 +5,7 @@
 나눴다. Docker를 쓰는 자동 검사는 모두 일회용 Compose 프로젝트 `datacraft-e2e`(포트 3100, 전용 볼륨)에서
 돌며 3000번 스택과 그 데이터 볼륨(`datacraft-studio_datacraft_storage`)을 건드리지 않는다.
 
-릴리스마다의 실제 점검 결과는 5절(v1.0.1)과 6절(v1.0.0 기록)에 있다. 태그는 점검한 코드에 붙이고, 이미 붙인
+릴리스마다의 실제 점검 결과는 5절(v1.1.0), 6절(v1.0.1), 7절(v1.0.0 기록)에 있다. 태그는 점검한 코드에 붙이고, 이미 붙인
 태그는 옮기지 않는다(고친 것은 새 패치 버전으로 낸다).
 
 ## 1. 정적 검사와 단위·통합 테스트
@@ -36,6 +36,35 @@
 | 저장소 정합성(`/backend/health`의 `consistency`) | `release-check.ps1` 5단계 |
 
 `scripts/e2e.ps1`은 같은 Playwright 스펙을 오프라인 오버레이 없이 돌린다.
+
+### AI 도우미 단계 (`release-check.ps1` 6단계, 선택 기능, ADR-020)
+
+1~5단계는 AI 도우미가 **꺼진** 스택에서 위 표 그대로 돈다. 6단계는 같은 오프라인 점검 스택에 가짜 OpenAI 서버를
+얹고 도우미를 켠 채(`tests/e2e/ai.compose.yaml`, `--profile ai`, 실제 키와 OpenAI는 쓰지 않음) 아래를 확인한다.
+
+| 확인 | 자동 검사 |
+|---|---|
+| 네 서비스(api, web, ai-relay, fake-openai)가 `healthy` | 6단계 |
+| 양성 대조: API에서 `ai-relay:8100` 이름 해석·접속이 **되고**, 웹에서 `api:8000`이 **된다** (아래 "안 된다" 검사가 우연히 통과하지 않게) | 6단계 |
+| 도우미를 켜도 API는 인터넷 이름 해석·접속(`1.1.1.1:443`) 불가. 이 스택은 오프라인 오버레이가 API의 이름 서버를 없애므로 이름 해석 검사는 2단계를 되풀이하고, **IP 주소로 직접 접속이 안 되는 것이 인터넷으로 가는 길이 없다는 증거**다 | 6단계 |
+| API → 중계의 바깥쪽 네트워크(`fake-openai:8200`) 불가, 웹 → 중계(`ai-relay:8100`)·`fake-openai:8200` 불가 | 6단계 |
+| `OPENAI_API_KEY`: api·web 컨테이너에서 `printenv`가 종료 코드 1, 중계에서는 값이 있음(양성 대조) | 6단계 |
+| 중계 컨테이너에 volume·bind 마운트가 없고 `/app/storage`·`/tmp`는 tmpfs, 루트 파일 시스템 읽기 전용, healthcheck `healthy` | 6단계 (`docker inspect`) |
+| `/backend/assistant/status`가 `ready`(모델 `gpt-5.4-mini`) | 6단계 |
+| `smoke-test.ps1`이 AI 스택에서도 통과 | 6단계 |
+| SQL·파이프라인 질문 → 제안 → 검사 → 적용 → 실행/되돌리기, "보낼 내용 보기"에 데이터 값·물리 테이블 이름 없음, 브라우저가 앱 밖으로 요청 0 | `tests/e2e/specs/assistant.spec.ts` (`DATACRAFT_E2E_AI=1`일 때만) |
+| 답이 가짜 OpenAI 서버에서 왔고(서버 로그 `200 sql_answer`·`200 pipeline_answer`), api·web·중계 로그에 질문 표식과 키가 없음(양성 대조 `ai relay generate`는 있음) | 6단계 |
+
+가짜 서버는 `Authorization` 헤더, `store: false`, 엄격한 JSON 스키마를 어기는 요청을 거부하므로 중계가 이를
+빠뜨리면 이 단계가 실패한다. 다만 중계가 진짜 OpenAI로 나가지 않는다는 보장은 가짜 서버가 아니라 오버레이의 `dns`
+설정과 네트워크 배치가 한다.
+
+**점검 스크립트의 보호 장치.** 사용자의 `.env`에 `COMPOSE_PROFILES=ai`와 실제 키가 있어도 점검 스택에 중계와
+키가 따라 들어오지 않게, `release-check.ps1`, `e2e.ps1`, `backup-restore-check.ps1`은 시작할 때
+`COMPOSE_PROFILES`를 어떤 서비스도 쓰지 않는 이름으로 덮어쓰고(끝에 원래 값을 되돌림), `e2e.ps1`과
+`release-check.ps1`은 `DATACRAFT_E2E_AI`도 지운다(AI 단계만 다시 켠다). 정리용 `down -v`는 모두 `--profile ai`와
+AI 오버레이를 함께 줘서, 앞선 실행이 남긴 중계·가짜 서버도 지운다. AI 단계의 키는 오버레이에 적힌 가짜 값
+`test-key-not-secret`이다.
 
 **네트워크에 관한 주장의 범위.** 이 점검표가 확인하는 것은 (1) 앱 실행에 인터넷이 필요 없다(오프라인 점검
 스택에서 데모 전체 통과), (2) 점검한 흐름에서 브라우저가 앱 밖으로 보낸 요청이 0이다(`demo.spec.ts`)의 두
@@ -93,8 +122,56 @@ docker compose -p datacraft-e2e down -v
    새로고침하면 "이 브라우저에 저장하지 않은 편집 내용이 있습니다"와 복구·버리기가 나오는지.
 8. **숫자 정밀도:** `amount` 열에 `12345678901234567.89`가 있는 CSV를 불러오면 자료형이 "정밀 소수"이고
    미리보기·차트 "표로 보기"에 자릿수가 그대로 보이며, 차트 아래에 근삿값 안내가 붙는지.
+9. **AI 도우미(선택): 실제 키로 질문 한 번 — 사용자가 직접.** 개발 도구와 점검 스크립트는 실제 키를 입력하거나
+   읽지 않고 실제 OpenAI를 부르지 않는다. 켜려는 사용자가 README 6절대로 `.env`에 키를 넣고 SQL 화면에서 질문
+   하나를 보내, (a) 설정 화면이 `연결됨 (gpt-5.4-mini)`인지, (b) "보낼 내용 보기"에 데이터 값이 없는지, (c) 답의
+   SQL이 "편집기에 넣기"로 들어가고 직접 "실행"해야만 실행되는지, (d) OpenAI 대시보드에 요청이 한 건 보이는지,
+   (e) 끄는 절차(`docker compose rm --stop --force ai-relay` 뒤 `docker compose up -d`) 뒤 `꺼짐`이 되는지
+   확인한다.
 
-## 5. v1.0.1 점검 결과
+## 5. v1.1.0 점검 결과
+
+선택 기능인 AI 도우미(T34~T39, ADR-020)가 들어간 버전이다. 같은 개발 PC(Windows 11 Home, Intel Core 7 150U,
+15.7 GB, Docker 29.9.3)에서 점검한다. 원본 로그는 Git 밖의 `logs/t39/`에 있다. 이 절의 Docker 검사 항목과
+사람이 볼 항목은 `(T39 마무리에서 채움)`으로 표시한 곳이 아직 비어 있다(컨트롤러가 전체 리뷰와 Docker 검사 뒤에
+채운다).
+
+v1.1.0에 들어간 것: `ai-relay` 서비스와 Compose 프로필 `ai`(T35), API `/assistant/*`와 제안 검증(T36), SQL
+Studio·파이프라인 편집기의 AI 도우미 창과 설정 화면 상태(T37, T38), 가짜 OpenAI 서버 E2E와 `release-check.ps1`의
+AI 단계(T39). 마이그레이션은 없다. 실제 OpenAI 키는 점검에 쓰지 않았다.
+
+### 자동 검사
+
+| 검사 | 결과 |
+|---|---|
+| `ruff format --check` / `ruff check` / `mypy` | 통과 (134개 파일 이미 형식 맞음 / 통과 / 126개 파일 문제 없음) |
+| API `pytest -rfE` | **2,023 통과, 1 건너뜀**(Windows 심볼릭 링크 권한), 실패 0, 9분 43초. v1.0.1보다 148건 많음(중계·도우미 API·프롬프트·배포 설정 시험 등). 로그 `logs/t39/api-pytest.log` |
+| 웹 `lint` / `typecheck` / `npm test` / `build` | 통과 / 통과 / **492 통과**(37개 파일) / 통과. 로그 `logs/t39/web-test.log`, `web-build.log` |
+| `tests/e2e`: `tsc --noEmit` | 통과 |
+| `check-api-contract.ps1`, `check-docs.ps1`, `git diff --check` | 통과 (OpenAPI 스냅숏과 웹 타입 일치, 문서 참조 7개 가이드 모두 확인) |
+| `release-check.ps1` | (T39 마무리에서 채움) — 개발 중 마지막 실행은 통과: 1~5단계 11개와 AI 단계 19개 항목(`logs/t39/release-check-fix1.log`), Playwright 26개 통과·3개 건너뜀(도우미 2개는 AI 단계에서만 실행). 최종 코드 기준 결과는 아래에 적는다 |
+| `e2e.ps1` | (T39 마무리에서 채움) — 개발 중 마지막 실행: 26개 통과, 3개 건너뜀 |
+| `backup-restore-check.ps1` | (T39 마무리에서 채움) — 개발 중 마지막 실행: 13개 항목 모두 통과 |
+
+### 깨끗한 설치
+
+(T39 마무리에서 채움) 새 폴더로 `git clone`한 뒤 `.env.example`을 `.env`로 복사해 README 2절대로 도우미를 끈 채
+설치하고 `smoke-test.ps1`, `/backend/health`의 버전 1.1.0, `/backend/assistant/status`의 `off`를 확인한다. 도우미
+켜기·끄기 절차(README 6절)는 가짜 키 `test-key-not-secret`과 가짜 서버로만 확인한다.
+
+### 사람이 볼 항목
+
+(T39 마무리에서 채움) 4절 1~8번은 이번 버전에서 바뀐 화면(SQL 화면·파이프라인 편집기의 도우미 창, 설정 화면의
+"AI 도우미" 줄)을 중심으로 본다. **4절 9번 "실제 키로 질문 한 번"은 사용자가 직접 한다**(개발 도구는 실제 키를
+입력하거나 읽지 않으며 실제 OpenAI를 부르지 않는다).
+
+### 사용하는 3000번 스택
+
+(T39 마무리에서 채움) 사용하는 3000번 스택은 v1.0.1로 돌고 있으며, 사용자의 승인 뒤에만 README 3절의
+업데이트 절차(`scripts/backup.ps1` → `docker compose up --build -d`)로 올린다. 도우미를 켜는 것도 사용자가
+`.env`에 키를 직접 넣는 별도 단계이며 같은 승인이 필요하다.
+
+## 6. v1.0.1 점검 결과
 
 2026-11-20~21, 같은 개발 PC(Windows 11 Home, Intel Core 7 150U, 15.7 GB, Docker 29.9.3)에서 버전 커밋
 `dbb9d37`로 실행했다. 태그 `v1.0.1`은 이 결과를 적은 문서 커밋에 붙으며, `dbb9d37`과는 문서
@@ -148,7 +225,7 @@ T27 차트 미리보기와 설정 일치, T28 긴 작업의 시간 한도·취�
 점검은 모두 일회용 `datacraft-e2e` 스택에서 했다. 사용하는 3000번 스택은 README 3절의 업데이트 절차(백업 →
 받기 → 다시 빌드)로 올린다. v1.0.1에는 마이그레이션이 없고, 이미 저장된 데이터셋 버전의 자료형은 바뀌지 않는다.
 
-## 6. v1.0.0 점검 결과 (기록)
+## 7. v1.0.0 점검 결과 (기록)
 
 2026-11-16, 개발 PC(Windows 11 Home, Intel Core 7 150U, 15.7 GB, Docker 29.9.3)에서 실행했다. 사람이 볼 항목을
 확인하다 찾은 두 문제를 고친 뒤(`1f9cd58`, `4c40228`) 최종 코드(`c3f3e5e`, E2E 스펙 수정 포함)에서 릴리스

@@ -1,57 +1,51 @@
-# Claude Code 이어서 작업하기 프롬프트 (v1.0.1 이후 — AI 도우미 T34~T39)
+# Claude Code 이어서 작업하기 프롬프트 (v1.1.0 이후 — 사용 흐름 개선 T30~T33)
 
-DataCraft Studio는 `TASKS.md`의 T00~T29를 마치고 로컬 태그 `v1.0.1`을 달았습니다. 2026-11-21 사후검토 뒤
-사용자가 **선택적 외부 AI 도우미(OpenAI)**를 넣기로 정했고, 설계가 승인되었습니다. 다음 작업은 T34~T39(AI 도우미)이며,
-T30~T33(사용 흐름 개선)은 그 뒤입니다. 새 Claude Code 세션에서 이어 갈 때 아래 `---` 사이의 내용을 그대로
+DataCraft Studio는 `TASKS.md`의 T00~T29와 선택적 AI 도우미 T34~T39를 마치고 버전 **1.1.0**을 만들었습니다.
+T34~T39는 브랜치 `feat/ai-assistant`에 있습니다(아래 커밋 목록). 정확한 병합·태그 상태는 `git status`,
+`git branch`, `git tag`로 확인하세요(태그 `v1.1.0`은 컨트롤러가 전체 Docker 검사와 결과 문서 커밋 뒤에 붙입니다).
+다음 작업은 T30~T33(사용 흐름 개선)입니다. 새 Claude Code 세션에서 이어 갈 때 아래 `---` 사이의 내용을 그대로
 붙여넣으세요. 현재 폴더는 DataCraft Studio 프로젝트 루트여야 합니다.
 
 ---
 
-당신은 이 저장소의 수석 소프트웨어 아키텍트이자 단독 구현 엔지니어입니다. DataCraft Studio **v1.0.1**은
-`TASKS.md`의 T00~T29가 모두 완료·커밋되어 있습니다. 사용자가 요청한 작업을 진행하세요. 요청이 없으면
-**T34부터 T39까지 `docs/superpowers/plans/2026-11-21-ai-assistant.md`(구현 계획)를 작업 순서대로** 진행하고,
-그다음 T30~T33을 진행하세요. 새 작업은 `TASKS.md`에 T40부터 수용 기준·테스트와 함께 추가한 뒤 진행합니다.
-
-**실행 방식 (사용자 결정, 2026-11-21): `superpowers:subagent-driven-development`.** 계획의 Task 1~10마다 새
-서브에이전트가 구현하고, 또 다른 새 서브에이전트가 검토한 뒤 다음 Task로 넘어가며, 마지막에 브랜치 전체를
-리뷰합니다. 사용자가 이 방식을 직접 요청했으므로 서브에이전트를 써도 됩니다.
-
-- 서브에이전트에게는 계획의 해당 Task 전문, 설계 문서 경로, 이 파일의 "작업 규칙"과 "주의사항"(특히 사용자
-  볼륨·`datacraft-e2e` 스택, heredoc 함정, 로그는 `logs/t3x/`, 백그라운드 pytest 중 코드 수정 금지)과
-  "실제 API 키를 입력·열람하지 않는다"는 규칙을 함께 넘기세요.
-- Task는 하나씩 순서대로 진행합니다. 두 서브에이전트가 같은 파일을 동시에 고치지 않게 하세요.
-- 커밋·`TASKS.md` 체크·진행 보고(`Task / 구현사항 / 테스트 결과 / Git commit hash / 다음 Task`)는 이 세션이
-  검토 통과를 확인한 뒤 책임지고, 서브에이전트의 보고는 diff와 테스트 로그로 직접 확인하세요.
+당신은 이 저장소의 수석 소프트웨어 아키텍트이자 단독 구현 엔지니어입니다. DataCraft Studio **v1.1.0**은
+`TASKS.md`의 T00~T29, T34~T39가 구현·커밋되어 있습니다. 사용자가 요청한 작업을 진행하세요. 요청이 없으면
+**T30~T33을 `TASKS.md` 순서대로** 진행하세요. 새 작업은 `TASKS.md`에 T40부터 수용 기준·테스트와 함께 추가한 뒤
+진행합니다. 큰 작업은 사용자가 정한 방식(`superpowers:subagent-driven-development`: Task마다 새 구현
+서브에이전트, 별도 검토 서브에이전트, 마지막에 브랜치 전체 리뷰)을 쓸 수 있습니다. 서브에이전트에게는 이 파일의
+"작업 규칙"·"주의사항"과 "실제 API 키를 입력·열람하지 않는다"는 규칙을 넘기고, 커밋·`TASKS.md` 체크는 이 세션이
+diff와 테스트 로그를 직접 확인한 뒤 책임집니다.
 
 ## 먼저 할 일
 
-1. `docs/superpowers/specs/2026-11-21-ai-assistant-design.md`(승인된 설계)와
-   `docs/superpowers/plans/2026-11-21-ai-assistant.md`(구현 계획)를 먼저 읽으세요. 그다음 `AGENTS.md`, `README.md`,
+1. `AGENTS.md`, `README.md`(특히 6절 "AI 도우미"),
    `ARCHITECTURE.md`, `TASKS.md`, `docs/decisions/ADR-009`·`ADR-010`·`ADR-016`~`ADR-019`,
-   `docs/reviews/2026-11-21-v1.0.1-post-review.md`, `docs/release-checklist.md`, `apps/api/README.md`,
-   `apps/web/README.md`, 그리고 이 파일의 "주의사항"을 읽으세요.
-2. `git status --short`와 `git log --oneline -10`으로 저장소가 깨끗한지, `v1.0.1` 태그 뒤에 문서 커밋만
-   있는지 확인하세요. `backups/`, `logs/`는 Git 제외 폴더입니다.
-3. 아래 "검사 명령"으로 기준선을 확인한 뒤 작업을 시작하세요(2026-11-21 사후검토에서 같은 기준선을 재확인함).
-4. T34(원칙 문서 변경)를 끝내기 전에는 AI 코드를 넣지 마세요. 지금 원칙 문서에는 아직 "외부 LLM API 금지"가
-   적혀 있고, T34가 그것을 ADR-020과 함께 고칩니다.
+   `docs/decisions/ADR-020-optional-ai-assistant.md`, `docs/reviews/2026-11-21-v1.0.1-post-review.md`,
+   `docs/release-checklist.md`, `apps/api/README.md`, `apps/web/README.md`, 그리고 이 파일의 "주의사항"을 읽으세요.
+   AI 도우미의 설계와 구현 계획은 `docs/superpowers/specs/2026-11-21-ai-assistant-design.md`,
+   `docs/superpowers/plans/2026-11-21-ai-assistant.md`에 있습니다.
+2. `git status --short`, `git branch`, `git tag`, `git log --oneline -12`로 저장소가 깨끗한지, `feat/ai-assistant`가
+   `main`에 병합됐는지, 태그 `v1.1.0`이 있는지 확인하세요. `backups/`, `logs/`는 Git 제외 폴더입니다.
+3. 아래 "검사 명령"으로 기준선을 확인한 뒤 작업을 시작하세요.
+4. 원칙 문서(AGENTS·PRD·ARCHITECTURE)는 ADR-020으로 이미 고쳐져 있습니다. 핵심 기능은 외부 서비스 없이 동작하고,
+   예외는 `ai-relay`를 통한 OpenAI 호출 하나뿐입니다. 이 경계를 넓히는 변경은 하지 마세요.
 
 ## 작업 규칙
 
 - 반복 승인을 요청하지 말고 자율적으로 진행하세요. 단, 데이터 삭제·위험한 시스템 작업·권한이 필요한 작업은
   반드시 먼저 확인받으세요.
 - 실행하지 않은 검사를 통과했다고 쓰지 마세요. 실행 못 한 검사는 NOT RUN과 이유를 남기세요.
-- 핵심 기능은 외부 LLM API·클라우드·텔레메트리·외부 요청 없이 동작합니다. T34 이후의 예외는 하나뿐입니다:
+- 핵심 기능은 외부 LLM API·클라우드·텔레메트리·외부 요청 없이 동작합니다. 예외는 하나뿐입니다(ADR-020):
   Compose 프로필 `ai`로 켜는 AI 도우미가 데이터 없는 `ai-relay` 컨테이너를 통해서만 OpenAI를 부릅니다(ADR-020).
   API 컨테이너는 계속 인터넷과 끊겨 있어야 합니다.
 - **실제 OpenAI API 키는 입력하거나 읽지 마세요.** 키는 사용자가 `.env`에 직접 넣습니다. 테스트는 가짜 전송·가짜
   서버만 쓰고 실제 OpenAI를 부르지 않습니다(테스트용 값 `test-key-not-secret`만 사용).
 - UI 문구는 한국어, 코드 식별자와 커밋 메시지는 영어입니다. 사용자에게 하는 보고도 한국어로 하세요.
 - 커밋 메시지 끝에는 실제로 작업한 모델 이름으로 `Co-Authored-By: Claude <모델> <noreply@anthropic.com>`을
-  붙입니다(T00~T22는 Fable 5.2, T23~T29는 Opus 5.5).
+  붙입니다(T00~T22는 Fable 5.2, T23~T29는 Opus 5.5, T34~T39는 서브에이전트 구현을 컨트롤러가 검토·커밋).
 - 진행 보고 형식: `Task / 구현사항 / 테스트 결과 / Git commit hash / 다음 Task`.
 - 설계를 문서와 다르게 정하면 `docs/decisions/ADR-0xx-*.md`에 근거를 남기고 `ARCHITECTURE.md`의 ADR 목록에
-  한 줄을 추가하세요(다음 번호는 **ADR-020**).
+  한 줄을 추가하세요(다음 번호는 **ADR-021**).
 - 버그를 고치면 회귀 테스트를 함께 넣으세요. 원격 push는 요청받기 전까지 하지 마세요.
 
 ## 현재 상태
@@ -72,11 +66,17 @@ T30~T33(사용 흐름 개선)은 그 뒤입니다. 새 Claude Code 세션에서 
 | T28 | 긴 작업: 가져오기 시간 한도·동시 실행 1개, 파이프라인 원본 읽기·결합 행 수 계산 취소, 화면의 취소 가능 단계 구분(ADR-019) | `1f4041b` |
 | T29 | 버전 1.0.1, 릴리스 점검표 정리, 점검 결과, 태그 `v1.0.1` | `dbb9d37` + 결과 문서 커밋 |
 | (검토) | v1.0.1 사후검토(`docs/reviews/`), README의 ADR 범위 수정 | `6d2762b` |
-| (계획) | AI 도우미 설계·구현 계획, `TASKS.md` T34~T39·`GIT_COMMIT_PLAN.md` 등록, 이 파일 갱신 | 이 문서를 담은 커밋 |
+| (계획) | AI 도우미 설계·구현 계획, `TASKS.md` T34~T39·`GIT_COMMIT_PLAN.md` 등록 | `771df97`까지 |
+| T34 | 원칙 문서: ADR-020(선택적 외부 AI 도우미, ADR-002 대체), AGENTS·PRD·ARCHITECTURE·README 정리 | `8c62705` |
+| T35 | `ai-relay` 서비스(OpenAI Responses API 중계, 데이터 없음)와 Compose 프로필 `ai`(tmpfs, 내부 네트워크 `ai_link`) | `766292b`, `6266c3f` |
+| T36 | API `/assistant/*`(상태·SQL·파이프라인·보낼 내용 보기), 프롬프트 만들기, 제안 검증 | `1debf34`, `dc5c688` |
+| T37 | SQL Studio의 AI 도우미 창, 설정 화면 "AI 도우미" 상태 | `21af3f2` |
+| T38 | 파이프라인 편집기의 도우미 창, 그래프 제안 적용과 한 번의 실행 취소 | `4619de5` |
+| T39 | 가짜 OpenAI 서버 E2E·`release-check.ps1` AI 단계(`0a051c5`), README "AI 도우미" 절·릴리스 점검표·버전 1.1.0 | `0a051c5`, 버전·문서 커밋 |
 
 태그: `v0.1.0-foundation`, `v0.2.0-datasets`, `v0.3.0-mvp`, `v0.5.0-pipelines`, `v0.8.0-analytics`,
-`v1.0.0`(`91ddf11`), `v1.0.1`(T29 결과 문서 커밋). 모두 로컬에만 있습니다. 마이그레이션은 `0006`까지(T25~T28은
-마이그레이션 없음), ADR은 019까지 있습니다.
+`v1.0.0`(`91ddf11`), `v1.0.1`(T29 결과 문서 커밋), `v1.1.0`(컨트롤러가 붙임). 모두 로컬에만 있습니다. 마이그레이션은
+`0006`까지(T25~T28, T34~T39는 마이그레이션 없음), ADR은 020까지 있습니다.
 
 ### T25~T29에서 생긴 것
 
@@ -146,10 +146,13 @@ powershell -ExecutionPolicy Bypass -File scripts/backup-restore-check.ps1
 powershell -ExecutionPolicy Bypass -File scripts/release-check.ps1
 ```
 
-v1.0.1 기준선: API pytest 1,876건 수집 — 1,875건 통과, 1건 skip(Windows 심볼릭 링크 권한), ruff·mypy 통과.
-웹 Vitest 363건(29개 파일), lint·typecheck·build 통과. Playwright 27개(`release-check.ps1`에서 26개 통과 +
-재시작 뒤 `demo-after-restart` 1개). `release-check.ps1` 11항목, `backup-restore-check.ps1` 13항목 통과.
-계약·문서 검사 통과. 자세한 결과는 `docs/release-checklist.md` 5절, 원본 로그는 `logs/t25/`~`logs/t29/`(Git 제외).
+v1.1.0 기준선(2026-11-24, Task 10에서 측정): API pytest 2,024건 수집 — 2,023건 통과, 1건 skip(Windows 심볼릭 링크
+권한), 9분 43초. ruff format(134개 파일)·ruff check·mypy(126개 파일) 통과. 웹 Vitest 492건(37개 파일), lint·
+typecheck·build 통과. e2e `tsc --noEmit`, `check-api-contract.ps1`, `check-docs.ps1`, `git diff --check` 통과.
+Docker 검사의 개발 중 마지막 결과(Task 9, 도우미 코드 이후 앱 코드는 바뀌지 않음): `release-check.ps1` 1~5단계
+11항목 + AI 단계 19항목 통과(Playwright 26개 통과·3개 건너뜀), `e2e.ps1` 26개 통과·3개 건너뜀,
+`backup-restore-check.ps1` 13항목 통과. 최종 코드 기준 Docker 결과는 `docs/release-checklist.md` 5절(채워져
+있는지 확인), 원본 로그는 `logs/t34/`~`logs/t39/`(Git 제외). 이전 기준선(v1.0.1): pytest 1,875 통과, Vitest 363.
 
 API를 바꾸면 반드시 계약을 다시 만드세요:
 
@@ -180,6 +183,8 @@ npm run gen:api
   `approximate`)만 늘었습니다(`logs/live-update/`). 다시 올릴 때도 먼저 사용자에게 묻고 `scripts/backup.ps1` 뒤
   `docker compose up --build -d`. v1.0.1은 마이그레이션이 없고, 기존 데이터셋 버전의 자료형은 바뀌지 않습니다
   (새로 불러오는 파일에만 정밀 소수 규칙 적용).
+- v1.1.0은 아직 3000번 스택에 올리지 않았습니다(사용자 승인 대기). 올릴 때 `.env`에 도우미 두 줄이 없으면 도우미는
+  꺼진 채이며 데이터·마이그레이션 변화는 없습니다.
 - 사용자는 바탕화면 "DataCraft Studio" 아이콘(T24, `scripts/open-app.ps1`)으로 앱을 엽니다. 아이콘은 Docker
   Desktop과 멈춘 컨테이너를 켜지만 컨테이너를 새로 만들지 않습니다. 실험할 때는
   `-Project datacraft-e2e -Port 3100 -NoWindow`를 쓰세요.
@@ -187,6 +192,22 @@ npm run gen:api
   빌드해도 같은 태그가 바뀝니다. 이미 떠 있는 3000번 컨테이너는 원래 이미지 ID로 계속 돕니다.
 - **저장소를 다른 폴더로 clone해 검사할 때도 `compose.yaml`의 `name: datacraft-studio` 때문에 `-p` 없이
   `docker compose`를 실행하면 사용자 프로젝트·볼륨을 씁니다.** 항상 `-p datacraft-e2e`를 주세요.
+
+- Docker Desktop은 첫 실행에서 업데이트 확인 중에 종료됐다가 다시 뜨는 경우가 있습니다. `docker info`가 한 번
+  실패해도 몇 분 안에 응답하는지 다시 보세요.
+- **Compose 오버레이(`-f`)의 상대 경로는 오버레이 파일 위치가 아니라 프로젝트 디렉터리(첫 `-f` 파일의 위치)
+  기준입니다.** `tests/e2e/ai.compose.yaml`에서도 `./tests/e2e/fake-openai`처럼 씁니다(`config`로 확인).
+- **프로필이 꺼진 서비스는 orphan이 아닙니다.** `docker compose up -d --remove-orphans`는 `ai-relay`를 지우지 않습니다.
+  끄려면 `.env`의 두 줄을 지운 뒤 `docker compose rm --stop --force ai-relay`(서비스 이름을 주면 프로필 없이도 됨),
+  `docker compose up -d`. 테스트 정리의 `down -v`는 `--profile ai`와 오버레이를 함께 줘야 중계·가짜 서버까지 지웁니다.
+- API 이미지의 `VOLUME ["/app/storage"]` 때문에 **그 이미지를 쓰는 서비스는 덮지 않으면 익명 볼륨을 받습니다.**
+  `ai-relay`는 `/app/storage`와 `/tmp`에 tmpfs를 둬서 볼륨이 없습니다(`docker inspect`의 `.Mounts`가 비어야 함,
+  릴리스 점검 6단계가 확인). 같은 이미지를 쓰는 서비스를 더하면 같은 처리를 하세요.
+- **테스트 스크립트는 `COMPOSE_PROFILES`를 직접 정해 둡니다**(`release-check.ps1`·`e2e.ps1`·`backup-restore-check.ps1`이
+  어떤 서비스도 쓰지 않는 이름으로 덮어씀). 사용자의 `.env`에 `COMPOSE_PROFILES=ai`와 실제 키가 있어도 테스트
+  스택에 중계와 키가 따라 들어가지 않게 하려는 것입니다. 새 Docker 검사 스크립트를 만들면 같은 보호를 넣으세요.
+- `--profile ai`로 켠 스택을 `up -d`로만 시작하면 이미지가 없을 때 Docker Hub에서 받으려는 시도(`pull access
+  denied`)가 먼저 나옵니다. 사용자 안내는 항상 `docker compose up --build -d`.
 
 **작업 도구**
 
@@ -231,7 +252,8 @@ npm run gen:api
   빌드한 CSS(`.next/static/chunks/*.css`)에서 규칙이 생겼는지 확인하세요.
 - React Flow 스타일시트는 포커스된 노드의 외곽선을 지우고(`.react-flow__node.selectable:focus-visible`) 기본
   노드 종류에만 표시를 줍니다. 사용자 정의 노드는 직접 초점 표시를 해야 합니다.
-- 생성된 TypeScript 타입에서는 기본값이 있는 스칼라 필드가 필수입니다. 테스트 객체에도 값을 채우세요.
+- 생성된 TypeScript 타입에서는 기본값이 있는 스칼라 필드가 필수입니다. 테스트 객체에도 값을 채우세요. **기본값이 있는
+  리스트 필드는 반대로 선택 항목이 됩니다**(예: `settings_changed?: string[]`) — 읽을 때 `?? []`.
 - DuckDB 2.0: `quantile_cont`는 type 7 선형 보간, `GROUP BY`/`DISTINCT`/`EXCEPT ALL`은 NULL·NaN·±0을 같은
   값으로 봄. Arrow 배치는 `cursor.sql(...).to_arrow_reader(n)`, 인터럽트는 읽는 중 `OSError`.
   `BEGIN TRANSACTION READ ONLY`는 임시 테이블 생성을 막지 않습니다.
@@ -265,24 +287,33 @@ npm run gen:api
   섞이므로 그 데이터를 만든 바로 뒤에 확인하세요(`demo.spec.ts`의 홈 "최근 실행" 확인처럼).
 - `demo.spec.ts`는 빈 볼륨을 전제로 합니다. SQL 시간 제한 시나리오는 실제 15초를 기다립니다.
 
-## AI 도우미 작업에서 미리 알아 둘 것 (2026-11-21 조사)
+## AI 도우미에 대해 알아 둘 것 (T34~T39, ADR-020)
 
-- OpenAI: Responses API `POST /v1/responses`, 구조화된 출력은 `text.format = {type: "json_schema", name, schema,
-  strict: true}`, 결과는 `output`의 `type: "message"` 항목 `content[0]`(`output_text` 또는 `refusal`),
-  `status`가 `incomplete`이면 `incomplete_details.reason`(`max_output_tokens`, `content_filter`). 기본 저장을 막으려면
-  `store: false`. 지시문은 `instructions` 필드.
-- 모델: 기본 `gpt-5.4-mini`(사용자 요청 "GPT-5 계열 가성비"). `gpt-5-mini`·`gpt-5-nano`는 **2026-12-11 종료 예정**,
-  `gpt-5.4-nano` 날짜 스냅숏은 2027-04-01 종료. 구현 시점에 OpenAI 지원 중단 목록을 다시 확인하세요.
-- HTTP 클라이언트 `httpx2`(import 이름 `httpx2`, `Client`·`MockTransport`·`TimeoutException` 있음)는 지금 dev
-  의존성입니다. relay·API 런타임에 쓰려면 `dependencies`로 옮기세요(T35).
-- Compose 프로필은 `.env`의 `COMPOSE_PROFILES=ai`로도 켜집니다. 사용자 3000번 스택에 AI를 켜는 것은 T39 뒤
-  사용자 승인과 `scripts/backup.ps1` 다음이며, 키는 사용자가 넣습니다.
-- 사후검토의 남은 위험: 원격 저장소가 없고 백업도 같은 디스크(R1, 사용자에게 권고함), v1.0.1 사람 점검 NOT RUN(R2).
+- **구조:** 브라우저 → `web` → `api` → (내부 네트워크 `ai_link`) → `ai-relay` → OpenAI. 중계만 인터넷으로 나가는
+  네트워크(`ai_egress`)에 있고 데이터 볼륨이 없습니다(tmpfs, 읽기 전용 파일 시스템). `api`는 계속 인터넷에 못 나가고
+  `web`은 중계에 못 갑니다. 키 `OPENAI_API_KEY`는 중계 컨테이너 환경에만 있습니다(브라우저·api·web·로그·백업·화면에 없음).
+- **켜기:** 저장소 루트 `.env`에 `COMPOSE_PROFILES=ai`와 `OPENAI_API_KEY=<사용자 키>`를 적고 `docker compose up --build -d`.
+  **끄기:** 두 줄을 지우고 `docker compose rm --stop --force ai-relay`, 그다음 `docker compose up -d`. 바탕화면 실행기
+  (`open-app.ps1`)와 `backup.ps1`은 `.env`를 따르며 중계가 있어도 그대로 동작합니다(Task 9에서 확인). 설정 화면의
+  "AI 도우미" 상태: `꺼짐` / `API 키 없음` / `연결됨 (모델)`. 사용자 설명은 README 6절. **키는 사용자가 `.env`에 직접
+  넣습니다. 열람·입력·로그 출력 금지.**
+- **API:** `GET /assistant/status`, `POST /assistant/sql`, `/assistant/pipeline`, 같은 경로의 `…/context-preview`.
+  AI의 답(SQL, 그래프)은 신뢰하지 않는 입력으로 사람이 쓴 것과 같은 SQL 게이트·`PipelineGraph`·`analyze_graph`를 거치며
+  서버가 유효성을 정합니다. 저장·실행은 사용자 동작으로만. 보내는 것: 데이터셋 이름·행 수·열 이름·자료형, 사용자의
+  SQL·그래프(필터 값 포함), 질문, 최근 대화. 보내지 않는 것: 행·미리보기·쿼리 결과·품질 진단 값·파일 경로·물리 테이블 이름.
+  OpenAI 요청은 `store: false`. 로그에는 질문·맥락·답·SQL·키를 쓰지 않습니다(테스트가 확인).
+- **설정:** 중계 설정은 `RelaySettings`(`apps/api/app/ai_relay/config.py`), api 쪽은 `Settings.ai_*`. `.env.example`·`compose.yaml`·설정
+  클래스 세 곳을 `test_deployment_config.py`가 맞춰 봅니다(릴레이 변수는 `ai-relay` 블록 기준).
+- **모델:** 기본 `gpt-5.4-mini`(질문 한 번 약 $0.014). `DATACRAFT_AI_MODEL`로 바꿉니다. `gpt-5-mini`·`gpt-5-nano`는
+  OpenAI가 **2026-12-11 종료 예정**이니 새로 쓰지 마세요. 지원 목록은 OpenAI 문서에서 다시 확인하세요.
+- **테스트:** 단위·통합은 가짜 전송(`MockTransport`)만 씁니다. E2E는 `tests/e2e/ai.compose.yaml`의 가짜 OpenAI 서버
+  (`tests/e2e/fake-openai/server.mjs`)와 `DATACRAFT_E2E_AI=1`(`assistant.spec.ts`)로, 키는 `test-key-not-secret`뿐입니다.
+  실제 OpenAI는 어떤 검사도 부르지 않습니다.
+- **원격 저장소 없음·백업이 같은 디스크**(사후검토 R1)는 여전히 사용자에게 권고할 사항입니다.
 
 ## 알려진 미완·후속 사항 (ADR-016~019, `TASKS.md` T30~T39)
 
-- 다음 작업(`TASKS.md`): T34~T39 AI 도우미(원칙 문서 → relay → API → SQL Studio 창 → 파이프라인 창 → 검사·v1.1.0).
-  그 뒤 T30 파이프라인 시작 안내, T31 품질 진단 요약·정리 연결, T32 형변환·문자 정리·계산열 노드와 가져오기
+- 다음 작업(`TASKS.md`): T30 파이프라인 시작 안내, T31 품질 진단 요약·정리 연결, T32 형변환·문자 정리·계산열 노드와 가져오기
   미리보기(XLSX 시트 선택 포함), T33 SQL 결과 내보내기·저장 쿼리·저장 공간 정보.
 - 저장 쿼리·쿼리 이력 없음(ADR-010), SQL 결과 직접 내보내기 없음(ADR-014) — T33.
 - 데이터 물리 삭제 없음(보관과 되돌리기만, ADR-015). 내보낸 파일을 지우는 기능도 없음.
@@ -294,7 +325,13 @@ npm run gen:api
 - 품질 진단: 고유값 개수·키 중복 없음, 날짜/날짜·시간 혼합은 형식 혼합으로 보지 않음(ADR-013).
 - `GET /pipeline-runs`에는 페이지 이동이 없음(홈 화면용 최근 목록).
 - 오프라인 점검은 두 컨테이너의 외부 이름 해석·접속 차단과 브라우저 요청 차단으로 보입니다. 웹 컨테이너가
-  IP 주소로 직접 나가는 경로까지 막지는 않습니다(앱 코드에는 외부 요청이 없음).
+  IP 주소로 직접 나가는 경로까지 막지는 않습니다(앱 코드에는 외부 요청이 없음). AI 도우미를 켠 스택에서도 api의
+  인터넷 경로는 없다는 것을 릴리스 점검 6단계가 IP 직접 접속으로 확인합니다.
+- AI 도우미는 제안만 하며 실제 OpenAI 키로 하는 질문 한 번은 사용자가 직접 확인해야 합니다(릴리스 점검표 4절 9번,
+  개발 도구는 키를 쓰지 않음). 사용하는 3000번 스택은 v1.0.1이고, v1.1.0으로 올리는 것과 도우미를 켜는 것은 사용자
+  승인 뒤 `scripts/backup.ps1` → `docker compose up --build -d`(키는 사용자가 `.env`에 넣음)입니다.
+- 도우미 대화 기록은 이 브라우저의 `sessionStorage`에만 있고(서버 저장 없음), 스트리밍·취소 시 요금 방지·여러 모델 비교는
+  없습니다. `include_columns`를 꺼도 결합 관련 검증 문장에 열 이름이 들어갈 수 있습니다(Task 4 검토 메모).
 - 바탕화면 아이콘은 Edge 앱 창일 뿐이고 실제로는 localhost에 접속합니다. Docker 없는 설치형 데스크톱 앱
   (Electron 등)은 검토만 했습니다: API가 Windows에서 그대로 돌고 웹은 Node만 있으면 되므로 가능하지만,
   패키징·보안 경계(Docker 격리 대체)·백업과 검사 스크립트·AGENTS/PRD 범위를 바꾸는 큰 작업입니다.
