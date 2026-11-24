@@ -1,8 +1,8 @@
 # Claude Code 이어서 작업하기 프롬프트 (v1.1.0 이후 — 사용 흐름 개선 T30~T33)
 
 DataCraft Studio는 `TASKS.md`의 T00~T29와 선택적 AI 도우미 T34~T39를 마치고 버전 **1.1.0**을 만들었습니다.
-T34~T39는 브랜치 `feat/ai-assistant`에 있습니다(아래 커밋 목록). 정확한 병합·태그 상태는 `git status`,
-`git branch`, `git tag`로 확인하세요(태그 `v1.1.0`은 컨트롤러가 전체 Docker 검사와 결과 문서 커밋 뒤에 붙입니다).
+T34~T39는 브랜치 `feat/ai-assistant`에서 만들어 2026-11-24에 `main`으로 빨리 감기 병합했고(커밋 해시 그대로,
+아래 커밋 목록), 결과 문서 커밋 `c571056`에 로컬 태그 `v1.1.0`이 있습니다(푸시하지 않음). 브랜치는 병합 뒤 지웠습니다.
 다음 작업은 T30~T33(사용 흐름 개선)입니다. 새 Claude Code 세션에서 이어 갈 때 아래 `---` 사이의 내용을 그대로
 붙여넣으세요. 현재 폴더는 DataCraft Studio 프로젝트 루트여야 합니다.
 
@@ -24,8 +24,8 @@ diff와 테스트 로그를 직접 확인한 뒤 책임집니다.
    `docs/release-checklist.md`, `apps/api/README.md`, `apps/web/README.md`, 그리고 이 파일의 "주의사항"을 읽으세요.
    AI 도우미의 설계와 구현 계획은 `docs/superpowers/specs/2026-11-21-ai-assistant-design.md`,
    `docs/superpowers/plans/2026-11-21-ai-assistant.md`에 있습니다.
-2. `git status --short`, `git branch`, `git tag`, `git log --oneline -12`로 저장소가 깨끗한지, `feat/ai-assistant`가
-   `main`에 병합됐는지, 태그 `v1.1.0`이 있는지 확인하세요. `backups/`, `logs/`는 Git 제외 폴더입니다.
+2. `git status --short`, `git branch`, `git tag`, `git log --oneline -12`로 저장소가 깨끗한지, `main`에 있는지,
+   태그 `v1.1.0`(`c571056`)이 있는지 확인하세요. `backups/`, `logs/`는 Git 제외 폴더입니다.
 3. 아래 "검사 명령"으로 기준선을 확인한 뒤 작업을 시작하세요.
 4. 원칙 문서(AGENTS·PRD·ARCHITECTURE)는 ADR-020으로 이미 고쳐져 있습니다. 핵심 기능은 외부 서비스 없이 동작하고,
    예외는 `ai-relay`를 통한 OpenAI 호출 하나뿐입니다. 이 경계를 넓히는 변경은 하지 마세요.
