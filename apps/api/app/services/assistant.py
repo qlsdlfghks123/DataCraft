@@ -9,7 +9,8 @@ internal ``ai_link`` network and treats the answer as untrusted input:
 - a proposed query is only checked by the SQL gate (``inspect_query``),
   never run, and nothing about it is recorded;
 - a proposed graph is parsed as a ``PipelineGraph`` (one that cannot be
-  read, or that uses a node id twice, is dropped with ``proposal_error``),
+  read, uses a node id twice or has an edge the canvas cannot draw is
+  dropped with ``proposal_error``),
   keeps the current graph settings when it leaves them out, has its reused
   ids settled, is validated like a graph from the editor and is compared
   with the graph the question was about. Nothing is saved or run.
@@ -36,6 +37,7 @@ from sqlalchemy.orm import Session
 from app.ai_relay.schemas import GenerateResult, RelayErrorOut, RelayStatus
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
+from app.domain.nodes import NODE_INPUT_PORTS
 from app.domain.pipeline import PipelineGraph
 from app.schemas.assistant import (
     AssistantStatusOut,
@@ -244,7 +246,10 @@ def _ask(session: Session, relay: RelayClient, prompt: AssistantPrompt) -> Relay
 
 # --- SQL Studio -----------------------------------------------------------------
 
-_FENCE = re.compile(r"\A```(?:sql)?[ \t]*\r?\n(?P<body>.*?)```\Z", re.IGNORECASE | re.DOTALL)
+#: A fence with any language name (```sql, ```duckdb, ```postgresql) or none.
+_FENCE = re.compile(
+    r"\A```(?:[A-Za-z0-9_+-]+)?[ \t]*\r?\n(?P<body>.*?)```\Z", re.IGNORECASE | re.DOTALL
+)
 
 
 def clean_sql(text: str) -> str:
@@ -381,6 +386,23 @@ def graph_changes(before: PipelineGraph, after: PipelineGraph) -> GraphChangesOu
     )
 
 
+def edges_fit_the_canvas(graph: PipelineGraph) -> bool:
+    """Whether the editor can draw every edge of ``graph``.
+
+    The canvas draws an edge only from a node of the graph that has an output
+    (every type but ``output``) to an input the target's type has
+    (``NODE_INPUT_PORTS``). It draws nothing for any other edge, so after
+    applying it the user could neither see nor delete it.
+    """
+    types = {node.id: node.type for node in graph.nodes}
+    return all(
+        types.get(edge.source) not in (None, "output")
+        and edge.target in types
+        and edge.target_handle in NODE_INPUT_PORTS[types[edge.target]]
+        for edge in graph.edges
+    )
+
+
 def _without_positions(graph: PipelineGraph) -> PipelineGraph:
     return graph.model_copy(
         update={"nodes": [node.model_copy(update={"position": None}) for node in graph.nodes]}
@@ -406,6 +428,8 @@ def ask_pipeline(
         return unusable
     # The editor keys nodes by id: a graph that uses an id twice cannot be applied.
     if len({node.id for node in proposed.nodes}) != len(proposed.nodes):
+        return unusable
+    if not edges_fit_the_canvas(proposed):
         return unusable
     if "settings" not in proposed.model_fields_set:
         # Left out is not a request to reset them to the defaults.

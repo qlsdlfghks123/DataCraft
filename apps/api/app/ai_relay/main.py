@@ -82,6 +82,11 @@ def create_relay_app(
             return JSONResponse(
                 RelayErrorOut(code=exc.code).model_dump(), status_code=exc.status_code
             )
+        except Exception:
+            # For example a key with a character a header cannot carry. The
+            # framework answers 500 without detail; the log line says it failed.
+            code = "INTERNAL_ERROR"
+            raise
         finally:
             logger.info(
                 "ai relay generate",

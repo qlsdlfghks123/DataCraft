@@ -311,8 +311,25 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
     `column_<n>`, leading digits get `col_`, case-insensitive duplicates get
     `_2`, `_3`, ...; the original names are kept in the schema.
   - CSV encoding is UTF-8 unless CP949 is chosen explicitly.
+- The optional AI assistant (ADR-020, root README section 6) is under
+  `/assistant/*`: `GET /assistant/status` (`off`, `not_configured` or
+  `ready` with the model), `POST /assistant/sql` and `POST /assistant/pipeline`
+  (one question each, at most `DATACRAFT_AI_MAX_CONCURRENT` at once, else
+  `429 RESOURCE_LIMIT`), and `POST /assistant/sql/context-preview` and
+  `/assistant/pipeline/context-preview` (exactly what the question would send;
+  nothing is sent). The API never calls OpenAI itself: it posts the prompt to
+  the data-free `ai-relay` service (`app/ai_relay/`, same image, Compose
+  profile `ai`, the only holder of `OPENAI_API_KEY`) at
+  `DATACRAFT_AI_RELAY_URL` on an internal network, and the relay makes the one
+  outbound call. Answers are untrusted input: a proposed query only goes
+  through the SQL gate and is never run; a proposed graph is parsed, checked
+  and validated like a graph from the editor and is never saved or run (one
+  that cannot be read, reuses a node id or has an edge the canvas cannot draw
+  comes back as `proposal_error` without a proposal). Questions, context,
+  answers and the key are never logged.
 - Configuration comes from `DATACRAFT_*` environment variables (see the root
-  `.env.example`). No API keys or cloud credentials exist. In Docker only
+  `.env.example`). The API itself holds no API keys or cloud credentials (the
+  optional assistant's OpenAI key is only in the `ai-relay` container). In Docker only
   Compose reads `.env`, so every documented setting must be forwarded by
   `compose.yaml`; `tests/test_deployment_config.py` checks that the names
   and defaults of `.env.example`, `compose.yaml` and `Settings` agree.
@@ -343,4 +360,11 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 | `PIPELINE_FAILED` | — | Run only: it failed while processing data (for example an integer overflow) |
 | `INTERRUPTED` | — / 503 | Job or run: the app stopped before it finished |
 | `CANCELLED` | — / 409 | A run or a query was cancelled on request |
+| `AI_UNAVAILABLE` | 503 | AI assistant: the `ai-relay` service is not running or cannot be reached (assistant off) |
+| `AI_NOT_CONFIGURED` | 503 | AI assistant: the relay runs but has no OpenAI API key |
+| `AI_AUTH_FAILED` | 502 | AI assistant: OpenAI refused the API key |
+| `AI_RATE_LIMITED` | 429 | AI assistant: OpenAI's rate or spending limit |
+| `AI_TIMEOUT` | 504 | AI assistant: no answer in time (`DATACRAFT_AI_TIMEOUT_SECONDS`) |
+| `AI_BAD_RESPONSE` | 502 | AI assistant: the answer was cut off, refused or not of the expected form, or OpenAI failed in another way |
+| `AI_CONTEXT_TOO_LARGE` | 413 | AI assistant: the question with its context is over `DATACRAFT_AI_MAX_CONTEXT_CHARS`; nothing was sent |
 | `INTERNAL_ERROR` | 500 | Unexpected failure; details are in the server log only |

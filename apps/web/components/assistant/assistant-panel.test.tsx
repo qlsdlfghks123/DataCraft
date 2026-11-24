@@ -225,15 +225,17 @@ describe("AssistantPanel conversation", () => {
     ]);
   });
 
-  it("restores the stored turns as text only after a reload", async () => {
+  it("restores the stored turns as text and SQL without a card after a reload", async () => {
     saveConversation("sql", [
       { role: "user", text: "예전 질문" },
       {
         role: "assistant",
         text: "예전 답",
-        sql: "SELECT 2",
+        sql: "SELECT 2\nFROM \"승객\"",
         usage: { input_tokens: 7, output_tokens: 3 },
       },
+      { role: "user", text: "설명만 해 줘" },
+      { role: "assistant", text: "SQL 없는 답", sql: null },
     ]);
     const { renderProposal } = renderPanel();
 
@@ -241,6 +243,29 @@ describe("AssistantPanel conversation", () => {
     expect(screen.getByText("예전 질문")).toBeTruthy();
     expect(screen.getByText("토큰 입력 7 · 출력 3")).toBeTruthy();
     expect(renderProposal).not.toHaveBeenCalled();
+    // The stored SQL is shown as plain monospace text, with nothing to press.
+    const turns = within(screen.getByRole("list", { name: "대화" })).getAllByRole("listitem");
+    const withSql = turns[1];
+    const code = withSql.querySelector("pre");
+    expect(code?.textContent).toBe("SELECT 2\nFROM \"승객\"");
+    expect(code?.className).toContain("font-mono");
+    expect(code?.children.length).toBe(0);
+    expect(withSql.textContent).toContain("제안한 SQL");
+    expect(within(withSql).queryAllByRole("button")).toHaveLength(0);
+    // A turn without SQL shows none.
+    expect(turns[3].textContent).toContain("SQL 없는 답");
+    expect(turns[3].querySelector("pre")).toBeNull();
+    expect(turns[3].textContent).not.toContain("제안한 SQL");
+  });
+
+  it("shows a live answer's SQL only in its card", async () => {
+    renderPanel();
+
+    await ask("역별 합계");
+
+    expect(await screen.findByText("제안 카드 proposal-1")).toBeTruthy();
+    expect(screen.queryByText("제안한 SQL")).toBeNull();
+    expect(document.querySelector("pre")).toBeNull();
   });
 
   it("keeps each screen's conversation apart", async () => {
@@ -553,6 +578,10 @@ describe("AssistantPanel context preview", () => {
     expect(await within(dialog).findByText(/\[DataCraft SQL Studio\]/)).toBeTruthy();
     expect(within(dialog).getByText(/QUESTION:/)).toBeTruthy();
     expect(within(dialog).getByText(/sql_answer/)).toBeTruthy();
+    // File names are not sent, but a dataset is named after its file unless renamed.
+    expect(dialog.textContent).toContain(
+      "데이터셋 이름은 보냅니다. 불러올 때 이름을 적지 않았다면 처음 올린 파일 이름(확장자 제외)입니다.",
+    );
 
     fireEvent.click(within(dialog).getByRole("button", { name: "닫기" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

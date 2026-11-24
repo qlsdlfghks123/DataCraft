@@ -504,6 +504,65 @@ describe("semanticKey", () => {
     expect(semanticKey(reordered)).toBe(semanticKey(graph));
   });
 
+  it("ignores the order of object keys but not of lists", () => {
+    // The canvas writes params in one order; an AI proposal may use another.
+    const sort: PipelineGraph = {
+      ...EMPTY_GRAPH,
+      nodes: [
+        {
+          id: "s",
+          type: "sort",
+          params: {
+            keys: [
+              { column: "a", descending: false },
+              { column: "b", descending: true },
+            ],
+            nulls: "last",
+          },
+        },
+      ],
+      edges: [],
+      settings: { on_null_comparison: "exclude" },
+    };
+    const shuffled: PipelineGraph = {
+      settings: { on_null_comparison: "exclude" },
+      edges: [],
+      nodes: [
+        {
+          params: {
+            nulls: "last",
+            keys: [
+              { descending: false, column: "a" },
+              { descending: true, column: "b" },
+            ],
+          },
+          type: "sort",
+          id: "s",
+        },
+      ],
+      schema_version: 1,
+    };
+    const swappedKeys: PipelineGraph = {
+      ...sort,
+      nodes: [
+        {
+          id: "s",
+          type: "sort",
+          params: {
+            keys: [
+              { column: "b", descending: true },
+              { column: "a", descending: false },
+            ],
+            nulls: "last",
+          },
+        },
+      ],
+    };
+
+    expect(semanticKey(shuffled)).toBe(semanticKey(sort));
+    expect(semanticKey(swappedKeys)).not.toBe(semanticKey(sort));
+  });
+
   it("changes with parameters, edges and settings", () => {
     const renamed = {
       ...graph,

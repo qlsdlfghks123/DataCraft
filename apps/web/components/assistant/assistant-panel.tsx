@@ -48,7 +48,7 @@ export type ContextChip = {
 /**
  * An answer as the panel needs it. `payload` is the screen's own: the panel
  * never looks inside and hands it back through `renderProposal`. It lives
- * only in memory; after a reload the turn shows its text only.
+ * only in memory; after a reload the turn shows its text and its SQL only.
  */
 export type AssistantAnswer = {
   reply: string;
@@ -170,7 +170,17 @@ function TurnItem({
       <span className="text-xs text-muted-foreground">AI</span>
       {/* Plain text only: an answer is never read as HTML or markdown. */}
       <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{turn.text}</p>
-      {answer !== null ? <div>{renderProposal(answer)}</div> : null}
+      {answer !== null ? (
+        <div>{renderProposal(answer)}</div>
+      ) : turn.sql ? (
+        // Restored after a reload: the card is gone, the proposed SQL can still be read and copied.
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">제안한 SQL</span>
+          <pre className="max-h-64 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
+            {turn.sql}
+          </pre>
+        </div>
+      ) : null}
       {turn.usage ? (
         <p className="text-xs text-muted-foreground">
           {`토큰 입력 ${formatNumber(turn.usage.input_tokens)} · 출력 ${formatNumber(turn.usage.output_tokens)}`}

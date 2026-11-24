@@ -439,12 +439,28 @@ function byId(a: { id: string }, b: { id: string }): number {
 }
 
 /**
+ * `value` as JSON text with the keys of every object in sorted order, so the
+ * order in which the keys were written (by the editor, by the AI) does not
+ * count. Arrays keep their order: it is part of the content.
+ */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item !== null && typeof item === "object" && !Array.isArray(item)
+      ? Object.fromEntries(
+          Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+      : item,
+  );
+}
+
+/**
  * The content of a graph without its layout or the order of its lists, used
  * to decide whether validation must rerun and whether two canvases hold the
- * same graph (undoing a removal puts the node back at the end of the list).
+ * same graph (undoing a removal puts the node back at the end of the list; a
+ * proposal may write a node's parameters in another order).
  */
 export function semanticKey(graph: PipelineGraph): string {
-  return JSON.stringify({
+  return stableJson({
     nodes: [...graph.nodes].sort(byId).map(({ id, type, params }) => ({ id, type, params })),
     edges: graph.edges.map((edge) => edgeId(edge)).sort(),
     settings: graph.settings ?? {},

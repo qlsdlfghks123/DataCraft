@@ -31,6 +31,7 @@ from app.services.assistant import (
     AssistantGate,
     RelayClient,
     clean_sql,
+    edges_fit_the_canvas,
     graph_changes,
     settle_ids,
 )
@@ -297,6 +298,13 @@ def test_denied_sql_from_ai_is_reported_not_run(
         ("```sql\nSELECT 1;\n```", "SELECT 1"),
         ("```\nSELECT 1\n```", "SELECT 1"),
         ("```SQL\n  SELECT 1 ;  \n```", "SELECT 1"),
+        # Any language name: the model may label the query with its dialect.
+        ("```duckdb\nSELECT 1;\n```", "SELECT 1"),
+        ("```postgresql \nSELECT 1\n```", "SELECT 1"),
+        ("```c++\r\nSELECT 1\r\n```", "SELECT 1"),
+        ("```my_sql-2\nSELECT 1\n```", "SELECT 1"),
+        # Not a fence: text after the language name is kept as it is.
+        ("```sql SELECT 1```", "```sql SELECT 1```"),
         ("  SELECT 1;\n", "SELECT 1"),
         ("SELECT 1;;", "SELECT 1;"),
         ("SELECT ';' AS semicolon", "SELECT ';' AS semicolon"),
@@ -517,6 +525,100 @@ def test_duplicate_node_ids_make_the_proposal_unusable(
         "proposal_error": PROPOSAL_ERROR,
         "usage": {"input_tokens": 1200, "output_tokens": 80},
     }
+
+
+def canvas_case(version_id: str, case: str) -> dict[str, Any]:
+    """A proposal whose one bad edge the canvas could not draw."""
+    graph = chain(
+        node("src", "source", dataset_version_id=version_id),
+        node("f", "filter", column="region", operator="not_null"),
+        node("out", "output", dataset_name="결과"),
+    )
+    edge = graph["edges"][0]
+    if case == "missing source":
+        edge["source"] = "ghost"
+    elif case == "missing target":
+        edge["target"] = "ghost"
+    elif case == "bad handle":
+        edge["target_handle"] = "left"
+    elif case == "handle defaulted on a join":
+        graph["nodes"].insert(2, node("j", "join", keys=[{"left": "region", "right": "region"}]))
+        graph["edges"] = [
+            {"source": "src", "target": "f"},
+            {"source": "f", "target": "j"},
+            {"source": "src", "target": "j", "target_handle": "right"},
+            {"source": "j", "target": "out"},
+        ]
+    else:
+        assert case == "edge out of an output node"
+        graph["edges"].append({"source": "out", "target": "f", "target_handle": "input"})
+    return graph
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing source",
+        "missing target",
+        "bad handle",
+        "handle defaulted on a join",
+        "edge out of an output node",
+    ],
+)
+def test_edges_the_canvas_cannot_draw_make_the_proposal_unusable(
+    client: TestClient, relay: FakeRelay, version_id: str, case: str
+) -> None:
+    current = chain(node("src", "source", dataset_version_id=version_id), node("out", "output"))
+    proposed = canvas_case(version_id, case)
+    # The graph itself can be read: only the edge is the problem.
+    assert not edges_fit_the_canvas(PipelineGraph.model_validate(proposed))
+    # Applied, such an edge would be invisible on the canvas and could not be deleted.
+    propose(relay, proposed, reply="연결을 바꿨습니다.")
+
+    response = ask_pipeline(client, current)
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "reply": "연결을 바꿨습니다.",
+        "proposal": None,
+        "proposal_error": PROPOSAL_ERROR,
+        "usage": {"input_tokens": 1200, "output_tokens": 80},
+    }
+
+
+def test_a_proposal_whose_edges_the_canvas_can_draw_gets_a_card(
+    client: TestClient, relay: FakeRelay, version_id: str
+) -> None:
+    source = node("src", "source", dataset_version_id=version_id)
+    current = chain(source, node("out", "output", dataset_name="결과"))
+    # Both join inputs and a defaulted "input" handle are inputs the canvas has.
+    proposed = {
+        "schema_version": 1,
+        "nodes": [
+            source,
+            node("f", "filter", column="region", operator="not_null"),
+            node("j", "join", keys=[{"left": "region", "right": "region"}]),
+            node("out", "output", dataset_name="결과"),
+        ],
+        "edges": [
+            {"source": "src", "target": "f"},
+            {"source": "f", "target": "j", "target_handle": "left"},
+            {"source": "src", "target": "j", "target_handle": "right"},
+            {"source": "j", "target": "out"},
+        ],
+    }
+    propose(relay, proposed)
+
+    body = ask_pipeline(client, current).json()
+
+    assert body["proposal_error"] is None
+    assert body["proposal"]["validation"]["valid"] is True
+    assert [e["target_handle"] for e in body["proposal"]["graph"]["edges"]] == [
+        "input",
+        "left",
+        "right",
+        "input",
+    ]
 
 
 @pytest.mark.parametrize(

@@ -370,15 +370,21 @@ export function SqlStudio() {
 
   return (
     <div
+      data-sql-layout=""
       className={cn(
         "grid grid-cols-[17rem_minmax(0,1fr)] items-start gap-6",
-        // The panel docks as a third column from 1280px; below, it is a sheet.
-        // Its height goes to the second row, so the header row stays as tall as the header.
-        assistantOpen && "xl:grid-cols-[15rem_minmax(0,1fr)_24rem] xl:grid-rows-[auto_1fr]",
+        // The panel docks as a column from 1280px; below, it is a sheet and
+        // nothing moves. Docked, the screen is wider than the page column, as
+        // the pipeline editor is (see layout.tsx). Below 1536px the datasets
+        // then go above the editor, so the editor keeps a usable width; from
+        // 1536px they are beside it again. The panel's height goes to the
+        // last row, so the rows above stay as tall as their content.
+        assistantOpen &&
+          "xl:w-[calc(100cqw-4rem)] xl:max-w-[104rem] xl:grid-cols-[minmax(0,1fr)_24rem] xl:grid-rows-[auto_auto_1fr] xl:self-center 2xl:grid-cols-[15rem_minmax(0,1fr)_24rem] 2xl:grid-rows-[auto_1fr]",
       )}
     >
       {/* Beside the docked panel, so the panel can start at the top of the window. */}
-      <div className="col-span-2">
+      <div className={cn("col-span-2", assistantOpen && "xl:col-span-1 2xl:col-span-2")}>
         <PageHeader
           title="SQL"
           description="등록된 데이터셋을 대상으로 읽기 전용 SELECT 쿼리를 실행합니다. 데이터셋 이름을 테이블 이름으로 씁니다."
@@ -390,6 +396,12 @@ export function SqlStudio() {
         editorEmpty={sql.trim().length === 0}
         onInsert={insert}
         onWrite={write}
+        // Above the editor, a long list must not push the editor out of view.
+        listClassName={
+          assistantOpen
+            ? "xl:max-h-60 xl:overflow-y-auto xl:p-1 2xl:max-h-none 2xl:overflow-visible 2xl:p-0"
+            : undefined
+        }
       />
       <div className="flex min-w-0 flex-col gap-6">
         <section aria-labelledby="sql-editor-heading" className="flex flex-col gap-3">
@@ -516,8 +528,9 @@ export function SqlStudio() {
         note={ASSISTANT_NOTE}
         onClose={() => setAssistantOpen(false)}
         // Docked: the whole right column, from the header row down, so the
-        // window-high panel fits without scrolling the page first.
-        className="xl:col-start-3 xl:row-span-2 xl:row-start-1"
+        // window-high panel fits without scrolling the page first. (A row
+        // span sets the row start too, so each width names the start again.)
+        className="xl:col-start-2 xl:row-span-3 xl:row-start-1 2xl:col-start-3 2xl:row-span-2 2xl:row-start-1"
       />
     </div>
   );

@@ -24,6 +24,10 @@ const ROLE_LABELS: Record<ContextPreview["messages"][number]["role"], string> = 
   assistant: "AI",
 };
 
+/** File names are never sent, but a dataset not named at import is named after its file. */
+const DATASET_NAME_NOTE =
+  "데이터셋 이름은 보냅니다. 불러올 때 이름을 적지 않았다면 처음 올린 파일 이름(확장자 제외)입니다.";
+
 const PRE_CLASS =
   "max-h-80 overflow-y-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap";
 
@@ -76,7 +80,7 @@ export function ContextPreviewDialog({ state, onClose }: ContextPreviewDialogPro
             <Dialog.Description className="text-sm leading-relaxed text-muted-foreground">
               질문을 보내면 아래 내용이 그대로 OpenAI로 갑니다. 아직 아무것도 보내지
               않았고, API 키는 들어 있지 않습니다. 데이터 행과 결과는 보내지 않지만, 직접
-              쓴 SQL이나 필터 조건 안의 값은 함께 갑니다.
+              쓴 SQL이나 필터 조건 안의 값은 함께 갑니다. {DATASET_NAME_NOTE}
             </Dialog.Description>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">

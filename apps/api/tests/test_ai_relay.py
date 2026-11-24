@@ -274,6 +274,39 @@ def test_error_logs_hold_only_the_code(caplog: pytest.LogCaptureFixture) -> None
     assert QUESTION not in caplog.text
 
 
+def _crash(_request: httpx2.Request) -> httpx2.Response:
+    raise RuntimeError("a bug, not an HTTP error: " + QUESTION)
+
+
+@pytest.mark.parametrize(
+    ("key", "respond"),
+    [
+        # A typographic apostrophe pasted with the key: a header cannot carry it.
+        (FAKE_KEY + "’", None),
+        (FAKE_KEY, _crash),
+    ],
+    ids=["non_ascii_key", "unexpected_error"],
+)
+def test_an_unexpected_failure_is_logged_as_internal_error(
+    caplog: pytest.LogCaptureFixture,
+    key: str,
+    respond: Callable[[httpx2.Request], httpx2.Response] | None,
+) -> None:
+    recorder = Recorder(respond or (lambda _r: httpx2.Response(200, json=_completed())))
+    app = create_relay_app(_settings(key=key), transport=httpx2.MockTransport(recorder))
+    client = TestClient(app, base_url="http://ai-relay:8100", raise_server_exceptions=False)
+    with caplog.at_level(logging.DEBUG, logger="datacraft.ai_relay"):
+        response = client.post("/v1/generate", json=_request_body(QUESTION))
+    assert response.status_code == 500
+    for secret in (FAKE_KEY, QUESTION):
+        assert secret not in response.text
+    records = [r for r in caplog.records if r.name == "datacraft.ai_relay"]
+    assert [r.__dict__["code"] for r in records] == ["INTERNAL_ERROR"]
+    for secret in (FAKE_KEY, QUESTION, "be brief"):
+        assert secret not in caplog.text
+        assert secret not in json.dumps(records[0].__dict__, default=str)
+
+
 def test_custom_base_url_warns_without_the_key(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger="datacraft.ai_relay"):
         create_relay_app(_settings(base_url="http://fake-openai:9999/v1"))

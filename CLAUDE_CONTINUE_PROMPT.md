@@ -114,7 +114,7 @@ diff와 테스트 로그를 직접 확인한 뒤 책임집니다.
 - 대시보드 타일에서 "표로 보기"를 열면 차트가 192px 이상을 유지하고 타일이 스크롤됩니다
   (`dashboard-editor.tsx`, `[:has(>details[open])>&]:min-h-48`).
 - 파이프라인 노드 카드에 키보드 초점 표시(`node-card.tsx`, `[[data-id]:focus-visible>&]:ring-3`).
-- `docs/release-checklist.md`: 자동 검사·깨끗한 설치·사람이 볼 항목과 v1.0.0 결과.
+- `docs/release-checklist.md`: 자동 검사·깨끗한 설치·사람이 볼 항목과 점검 결과(5절 v1.1.0, 6절 v1.0.1, 7절 v1.0.0).
 - `docs/decisions/ADR-016-v1-release-scope.md`: PRD와 다른 점 목록.
 
 ## 검사 명령

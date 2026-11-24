@@ -412,17 +412,59 @@ function narrowScreen() {
 describe("SqlStudio AI assistant", () => {
   it("opens the assistant beside the editor and gives the keyboard back to the toggle on 닫기", async () => {
     await renderStudio();
-    const grid = screen.getByRole("region", { name: "사용할 수 있는 데이터셋" }).parentElement;
-    expect(grid).toBeTruthy();
+    const browser = screen.getByRole("region", { name: "사용할 수 있는 데이터셋" });
+    const grid = browser.parentElement;
+    expect(grid?.hasAttribute("data-sql-layout")).toBe(true);
+    const list = browser.querySelector("ul");
+    const header = grid?.firstElementChild;
+    // Closed, the layout is the one without the assistant (v1.0.1).
+    const closedClasses = {
+      grid: "grid grid-cols-[17rem_minmax(0,1fr)] items-start gap-6",
+      header: "col-span-2",
+      list: "flex flex-col gap-2",
+    };
+    const classes = () => ({
+      grid: grid?.className,
+      header: header?.className,
+      list: list?.className,
+    });
     expect(screen.queryByRole("complementary")).toBeNull();
-    expect(grid?.className).not.toContain("xl:grid-cols-");
+    expect(classes()).toEqual(closedClasses);
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
 
     await openAssistant();
 
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
-    // The third column exists only while the panel is open, and only from 1280px.
-    expect(grid?.className).toContain("xl:grid-cols-[15rem_minmax(0,1fr)_24rem]");
+    // Docked (from 1280px only), the screen leaves the page column like the
+    // pipeline editor; the datasets go above the editor below 1536px, so the
+    // editor stays wide, and beside it again from there.
+    const docked = grid?.className.split(" ") ?? [];
+    for (const name of [
+      "xl:w-[calc(100cqw-4rem)]",
+      "xl:max-w-[104rem]",
+      "xl:self-center",
+      "xl:grid-cols-[minmax(0,1fr)_24rem]",
+      "xl:grid-rows-[auto_auto_1fr]",
+      "2xl:grid-cols-[15rem_minmax(0,1fr)_24rem]",
+      "2xl:grid-rows-[auto_1fr]",
+    ]) {
+      expect(docked).toContain(name);
+    }
+    expect(header?.className.split(" ")).toEqual(["col-span-2", "xl:col-span-1", "2xl:col-span-2"]);
+    expect(list?.className).toContain("xl:max-h-60");
+    expect(list?.className).toContain("2xl:max-h-none");
+    // The panel fills the right column from the top at both widths.
+    const panelClasses = panel().className.split(" ");
+    for (const name of [
+      "xl:col-start-2",
+      "xl:row-span-3",
+      "xl:row-start-1",
+      "2xl:col-start-3",
+      "2xl:row-span-2",
+      "2xl:row-start-1",
+    ]) {
+      expect(panelClasses).toContain(name);
+    }
     expect(grid?.contains(panel())).toBe(true);
     expect(window.localStorage.getItem(ASSISTANT_OPEN_KEY)).toBe("true");
 
@@ -431,7 +473,7 @@ describe("SqlStudio AI assistant", () => {
     fireEvent.click(close);
 
     expect(screen.queryByRole("complementary")).toBeNull();
-    expect(grid?.className).not.toContain("xl:grid-cols-");
+    expect(classes()).toEqual(closedClasses);
     await waitFor(() => expect(document.activeElement).toBe(toggle()));
     expect(window.localStorage.getItem(ASSISTANT_OPEN_KEY)).toBe("false");
   });

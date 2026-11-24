@@ -1,6 +1,7 @@
 "use client";
 
 import { RefreshCw } from "lucide-react";
+import { cn } from "cn";
 
 import { TypeBadge } from "@/components/datasets/type-badge";
 import { ErrorNotice } from "@/components/error-notice";
@@ -18,6 +19,8 @@ type TableBrowserProps = {
   onInsert: (text: string) => void;
   /** Replaces the (empty) editor text. */
   onWrite: (text: string) => void;
+  /** Layout classes for the list of datasets (for example a height limit). */
+  listClassName?: string;
 };
 
 /**
@@ -30,6 +33,7 @@ export function TableBrowser({
   editorEmpty,
   onInsert,
   onWrite,
+  listClassName,
 }: TableBrowserProps) {
   return (
     <section
@@ -65,7 +69,7 @@ export function TableBrowser({
           아직 데이터셋이 없습니다. 데이터셋 화면에서 파일을 먼저 불러와 주세요.
         </p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className={cn("flex flex-col gap-2", listClassName)}>
           {tables.data.tables.map((table) => (
             <li key={table.dataset_id}>
               <details className="group rounded-lg border border-border">

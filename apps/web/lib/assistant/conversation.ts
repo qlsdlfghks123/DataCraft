@@ -7,8 +7,9 @@
  * (`datacraft:assistant:sql`, `datacraft:assistant:pipeline:<id>`), so it
  * survives a reload but not the closing of the tab. Only text, SQL and token
  * counts are kept; a proposal itself is not, so turns restored after a reload
- * show their text only. Storage may be unavailable or hold anything: every
- * access is guarded and an unreadable conversation is an empty one.
+ * show their text and proposed SQL without a card. Storage may be
+ * unavailable or hold anything: every access is guarded and an unreadable
+ * conversation is an empty one.
  */
 
 import type { AssistantTurn, AssistantUsage } from "@/lib/types/api";

@@ -50,8 +50,10 @@ SQL이나 노드 구성을 제안해 주는 기능을 원하며, AI 서비스는
 
 - `GET /v1/status`, `POST /v1/generate`. OpenAI Responses API를 `store: false`, 엄격한 JSON 스키마
   (`text.format = json_schema, strict: true`)로 부른다.
-- 완료(`completed`)면 출력과 토큰 수를 돌려준다. `incomplete`·`refusal`·401·429·5xx·시간 초과는 각각 구분한
-  오류 코드로 돌려주며, OpenAI의 오류 본문은 그대로 넘기지 않는다(키 일부가 섞일 수 있다).
+- 완료(`completed`)면 출력과 토큰 수를 돌려준다. 실패는 코드만 돌려준다: `incomplete`·`refusal`·읽을 수 없는
+  응답은 `BAD_RESPONSE`, 401은 `AUTH_FAILED`, 429는 `RATE_LIMITED`, 그 밖의 2xx가 아닌 응답과 연결 실패는
+  `UPSTREAM_ERROR`, 시간 초과는 `TIMEOUT`, 키가 없으면 `NOT_CONFIGURED`. OpenAI의 오류 본문은 그대로 넘기지
+  않는다(키 일부가 섞일 수 있다). 예상하지 못한 예외는 내용 없는 500이 되고 로그의 결과 코드는 `INTERNAL_ERROR`다.
 - Host 검사는 `ai-relay:8100`만 받는다. 로그는 요청 ID, 걸린 시간, 토큰 수, 결과 코드만 남기고 질문·맥락·답·키는
   쓰지 않는다. `DATACRAFT_AI_BASE_URL`은 테스트의 가짜 서버용이며, 바꾸면 시작 로그에 경고를 남긴다.
 - HTTP 클라이언트는 이미 잠금 파일에 있는 `httpx2`를 런타임 의존성으로 올리는 것을 우선한다. 공식 SDK를
