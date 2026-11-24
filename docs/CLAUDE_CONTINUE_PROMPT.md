@@ -4,7 +4,8 @@ DataCraft Studio는 `TASKS.md`의 T00~T29와 선택적 AI 도우미 T34~T39를 �
 T34~T39는 브랜치 `feat/ai-assistant`에서 만들어 2026-11-24에 `main`으로 빨리 감기 병합했고(커밋 해시 그대로,
 아래 커밋 목록), 결과 문서 커밋 `c571056`에 로컬 태그 `v1.1.0`이 있습니다(푸시하지 않음). 브랜치는 병합 뒤 지웠습니다.
 다음 작업은 T30~T33(사용 흐름 개선)입니다. 새 Claude Code 세션에서 이어 갈 때 아래 `---` 사이의 내용을 그대로
-붙여넣으세요. 현재 폴더는 DataCraft Studio 프로젝트 루트여야 합니다.
+붙여넣으세요. 현재 폴더는 DataCraft Studio 프로젝트 루트여야 합니다. 프로젝트 문서(AGENTS·PRD·ARCHITECTURE·TASKS·
+GIT_COMMIT_PLAN·README와 이 파일)는 2026-11-24부터 모두 `docs/`에 있습니다.
 
 ---
 
@@ -18,8 +19,8 @@ diff와 테스트 로그를 직접 확인한 뒤 책임집니다.
 
 ## 먼저 할 일
 
-1. `AGENTS.md`, `README.md`(특히 6절 "AI 도우미"),
-   `ARCHITECTURE.md`, `TASKS.md`, `docs/decisions/ADR-009`·`ADR-010`·`ADR-016`~`ADR-019`,
+1. `docs/AGENTS.md`, `docs/README.md`(특히 6절 "AI 도우미"),
+   `docs/ARCHITECTURE.md`, `docs/TASKS.md`, `docs/decisions/ADR-009`·`ADR-010`·`ADR-016`~`ADR-019`,
    `docs/decisions/ADR-020-optional-ai-assistant.md`, `docs/reviews/2026-11-21-v1.0.1-post-review.md`,
    `docs/release-checklist.md`, `apps/api/README.md`, `apps/web/README.md`, 그리고 이 파일의 "주의사항"을 읽으세요.
    AI 도우미의 설계와 구현 계획은 `docs/superpowers/specs/2026-11-21-ai-assistant-design.md`,
@@ -183,8 +184,10 @@ npm run gen:api
   `approximate`)만 늘었습니다(`logs/live-update/`). 다시 올릴 때도 먼저 사용자에게 묻고 `scripts/backup.ps1` 뒤
   `docker compose up --build -d`. v1.0.1은 마이그레이션이 없고, 기존 데이터셋 버전의 자료형은 바뀌지 않습니다
   (새로 불러오는 파일에만 정밀 소수 규칙 적용).
-- v1.1.0은 아직 3000번 스택에 올리지 않았습니다(사용자 승인 대기). 올릴 때 `.env`에 도우미 두 줄이 없으면 도우미는
-  꺼진 채이며 데이터·마이그레이션 변화는 없습니다.
+- 3000번 스택은 2026-11-24에 사용자 승인을 받아 v1.1.0으로 올렸습니다. 직전 백업은
+  `backups\datacraft-datacraft-studio-20261124-213122.tar.gz`(체크섬 확인). 올리기 전후로 목록·상세 API 응답이 같았고
+  버전만 바뀌었습니다(`logs/live-update-v1.1.0/`). `.env`에 도우미 줄이 없어 도우미는 꺼져 있습니다. 켜려면 사용자가
+  `.env`에 `COMPOSE_PROFILES=ai`와 키를 직접 넣고 `docker compose up --build -d`(README 6절).
 - 사용자는 바탕화면 "DataCraft Studio" 아이콘(T24, `scripts/open-app.ps1`)으로 앱을 엽니다. 아이콘은 Docker
   Desktop과 멈춘 컨테이너를 켜지만 컨테이너를 새로 만들지 않습니다. 실험할 때는
   `-Project datacraft-e2e -Port 3100 -NoWindow`를 쓰세요.
@@ -328,8 +331,8 @@ npm run gen:api
   IP 주소로 직접 나가는 경로까지 막지는 않습니다(앱 코드에는 외부 요청이 없음). AI 도우미를 켠 스택에서도 api의
   인터넷 경로는 없다는 것을 릴리스 점검 6단계가 IP 직접 접속으로 확인합니다.
 - AI 도우미는 제안만 하며 실제 OpenAI 키로 하는 질문 한 번은 사용자가 직접 확인해야 합니다(릴리스 점검표 4절 9번,
-  개발 도구는 키를 쓰지 않음). 사용하는 3000번 스택은 v1.0.1이고, v1.1.0으로 올리는 것과 도우미를 켜는 것은 사용자
-  승인 뒤 `scripts/backup.ps1` → `docker compose up --build -d`(키는 사용자가 `.env`에 넣음)입니다.
+  개발 도구는 키를 쓰지 않음). 사용하는 3000번 스택은 v1.1.0이며 도우미는 꺼져 있습니다. 도우미를 켜는 것은
+  사용자가 `.env`에 키를 넣은 뒤 `docker compose up --build -d`입니다.
 - 도우미 대화 기록은 이 브라우저의 `sessionStorage`에만 있고(서버 저장 없음), 스트리밍·취소 시 요금 방지·여러 모델 비교는
   없습니다. `include_columns`를 꺼도 결합 관련 검증 문장에 열 이름이 들어갈 수 있습니다(Task 4 검토 메모).
 - 바탕화면 아이콘은 Edge 앱 창일 뿐이고 실제로는 localhost에 접속합니다. Docker 없는 설치형 데스크톱 앱

@@ -1,6 +1,6 @@
 # AGENTS.md — DataCraft Studio Engineering Contract
 
-> This file is the repository-level instruction contract for Claude Code (preferably Claude Fable 5.2). Read this file, `PRD.md`, `ARCHITECTURE.md`, `TASKS.md`, and `GIT_COMMIT_PLAN.md` before making changes. Resolve conflicts in this order: user request > safety/security constraints > AGENTS.md > PRD.md > ARCHITECTURE.md > TASKS.md > README.md. If a conflict changes product scope or data safety, document it before coding.
+> This file is the repository-level instruction contract for Claude Code (preferably Claude Fable 5.2). Read this file, `PRD.md`, `ARCHITECTURE.md`, `TASKS.md`, and `GIT_COMMIT_PLAN.md` before making changes (all project guides, including `README.md`, live in `docs/`). Resolve conflicts in this order: user request > safety/security constraints > AGENTS.md > PRD.md > ARCHITECTURE.md > TASKS.md > README.md. If a conflict changes product scope or data safety, document it before coding.
 
 ## 1. Mission and autonomy
 

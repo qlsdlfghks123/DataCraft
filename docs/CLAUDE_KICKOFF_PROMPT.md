@@ -1,6 +1,6 @@
 # Claude Code 첫 지시 프롬프트
 
-아래 내용을 Claude Code/Fable 5.2 대화에 그대로 붙여넣으세요. **현재 폴더는 DataCraft Studio 프로젝트 루트이며, AGENTS.md와 다른 개발 문서 5개가 존재해야 합니다.**
+아래 내용을 Claude Code/Fable 5.2 대화에 그대로 붙여넣으세요. **현재 폴더는 DataCraft Studio 프로젝트 루트이며, `docs/`에 AGENTS.md와 다른 개발 문서 5개가 존재해야 합니다.**
 
 ---
 
@@ -8,12 +8,12 @@
 
 가장 먼저 현재 프로젝트 폴더를 점검하고 다음 문서를 **전부 읽은 뒤** 작업하세요:
 
-1. `AGENTS.md` (가장 중요한 작업 규칙, 영어)
-2. `PRD.md`
-3. `ARCHITECTURE.md`
-4. `TASKS.md`
-5. `GIT_COMMIT_PLAN.md`
-6. `README.md`
+1. `docs/AGENTS.md` (가장 중요한 작업 규칙, 영어)
+2. `docs/PRD.md`
+3. `docs/ARCHITECTURE.md`
+4. `docs/TASKS.md`
+5. `docs/GIT_COMMIT_PLAN.md`
+6. `docs/README.md`
 
 ## 절대 요구사항
 

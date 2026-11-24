@@ -75,7 +75,7 @@ PowerShell:
 git status --short
 git diff --check
 # 현재 작업에 맞는 backend tests / frontend checks를 먼저 실행
-git add <현재-태스크-파일들> TASKS.md
+git add <현재-태스크-파일들> docs/TASKS.md
 git diff --cached --check
 git diff --cached --stat
 git commit -m "feat(web): initialize application shell"

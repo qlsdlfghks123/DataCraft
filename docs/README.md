@@ -379,17 +379,19 @@ Docker를 쓰는 검사는 모두 별도의 일회용 Compose 프로젝트 `data
 
 ## 10. 문서
 
+프로젝트 문서는 모두 `docs/` 폴더에 있습니다(이 README도 `docs/README.md`).
+
 | 문서 | 내용 |
 |---|---|
-| `PRD.md` | 제품 요구사항, 사용자 스토리, 데모 시나리오 |
-| `ARCHITECTURE.md` | 구조, 데이터 모델, API, SQL 보안 모델, 결정 기록(ADR) 목록 |
+| `docs/PRD.md` | 제품 요구사항, 사용자 스토리, 데모 시나리오 |
+| `docs/ARCHITECTURE.md` | 구조, 데이터 모델, API, SQL 보안 모델, 결정 기록(ADR) 목록 |
 | `docs/decisions/` | ADR-008~020 상세(실행기, SQL 샌드박스, SQL Studio, 차트, 대시보드, 품질, 내보내기, 이력·백업, v1.0.0 범위와 PRD 대비 차이, 정밀 숫자, 편집 보호, 긴 작업, 선택적 AI 도우미) |
 | `docs/release-checklist.md` | 릴리스 점검표와 v1.1.0·v1.0.1·v1.0.0 점검 결과 |
 | `docs/benchmarks/README.md` | 100,000행 × 20열 실측 |
 | `apps/api/README.md`, `apps/web/README.md` | 서비스별 동작 규칙과 오류 코드 |
 | `tests/fixtures/README.md`, `tests/perf/README.md` | 데모 데이터 기대값, 성능 측정 방법 |
-| `TASKS.md`, `GIT_COMMIT_PLAN.md`, `AGENTS.md` | 개발 체크리스트, 커밋 계획, 개발 에이전트 규칙 |
-| `CLAUDE_KICKOFF_PROMPT.md`, `CLAUDE_CONTINUE_PROMPT.md` | 개발 세션 시작·이어가기 지침 |
+| `docs/TASKS.md`, `docs/GIT_COMMIT_PLAN.md`, `docs/AGENTS.md` | 개발 체크리스트, 커밋 계획, 개발 에이전트 규칙 |
+| `docs/CLAUDE_KICKOFF_PROMPT.md`, `docs/CLAUDE_CONTINUE_PROMPT.md` | 개발 세션 시작·이어가기 지침 |
 
 개발에는 Claude Code를 사용했으며, 개발하는 동안에는 Claude 서비스 연결이 필요했습니다. 완성된 앱은 어떤
 LLM이나 외부 서비스도 쓰지 않습니다. 단, 선택 기능인 AI 도우미(ADR-020, v1.1)를 켠 경우에만 데이터 없는

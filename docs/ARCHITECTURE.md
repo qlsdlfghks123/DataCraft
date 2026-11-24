@@ -62,12 +62,16 @@ Next.js는 `/backend/:path*` 요청을 `http://api:8000/api/v1/:path*`로 rewrit
 
 ```text
 datacraft-studio/
-  AGENTS.md
-  PRD.md
-  ARCHITECTURE.md
-  TASKS.md
-  GIT_COMMIT_PLAN.md
-  README.md
+  docs/
+    AGENTS.md
+    PRD.md
+    ARCHITECTURE.md
+    TASKS.md
+    GIT_COMMIT_PLAN.md
+    README.md
+    CLAUDE_KICKOFF_PROMPT.md
+    CLAUDE_CONTINUE_PROMPT.md
+    decisions/
   compose.yaml
   .gitignore
   .env.example
