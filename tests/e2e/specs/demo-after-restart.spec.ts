@@ -24,8 +24,14 @@ test("7: the demo's data and work survive a restart", async ({ page }) => {
 
   // The stored quality report of sales comes back without being computed again.
   await page.getByRole("link", { name: DEMO.sales, exact: true }).filter({ visible: true }).click();
+  // The summary first; the full sentences are folded away until opened (ADR-022).
+  const report = page.getByTestId("quality-report");
   await expect(
-    page.getByTestId("quality-report").getByText("모든 열의 값이 앞의 행과 같은 행이 2개(4%) 있습니다.", { exact: false }),
+    report.getByRole("table", { name: /진단 요약/ }).getByRole("row").filter({ hasText: "중복 행" }),
+  ).toContainText("4%");
+  await report.getByText("진단 내용 자세히").click();
+  await expect(
+    report.getByText("모든 열의 값이 앞의 행과 같은 행이 2개(4%) 있습니다.", { exact: false }),
   ).toBeVisible();
 
   // The pipeline and its run history.
