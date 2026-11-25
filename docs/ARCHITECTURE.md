@@ -23,6 +23,8 @@
 - **ADR-019 / Long-running work:** 가져오기는 업로드가 도착한 뒤 시간 한도(`DATACRAFT_IMPORT_TIMEOUT_SECONDS`, 웹 프록시 300초보다 짧게)를 받고 동시에 하나만 처리하며, 넘거나 겹치면 아무것도 남기지 않고 거부한다. 파이프라인은 원본 읽기와 결합 행 수 계산에서도 취소·시간 한도를 확인한다. 결과 저장(게시) 단계는 일부러 끝까지 가며 화면이 그렇게 알린다. 상세: `docs/decisions/ADR-019-long-running-work.md`.
 - **ADR-020 / Optional AI assistant:** ADR-002를 대체한다. 핵심 기능은 외부 서비스 없이 동작하고, 선택 기능인 AI 도우미만 OpenAI API를 부를 수 있다. 호출은 데이터·볼륨이 없는 `ai-relay` 컨테이너(Compose 프로필 `ai`)만 하며, `api`는 internal 네트워크 `ai_link`로 중계만 부르고 인터넷에 닿지 않는다. API 키는 `ai-relay` 환경에만 있다. AI 출력은 신뢰하지 않는 입력이라 사람이 만든 SQL·그래프와 같은 검사를 거치고, 제안만 하며 실행·저장은 사용자가 한다. 상세: `docs/decisions/ADR-020-optional-ai-assistant.md`.
 
+- **ADR-021 / Pipeline start guidance:** 검증 문제마다 서버가 `kind`(`incomplete` 설정 필요 / `error` 문제)를 정하고 화면은 둘을 나눠 보인다(둘 다 실행을 막음). 새 파이프라인은 원본→결과 저장 뼈대로 시작하고, 선택한 노드가 있으면 새 노드는 그 뒤에 이어 넣는다. "자동 정렬"(실행 취소 가능)과 "화면에 맞추기"를 둔다. 선택한 노드의 입력·출력 행 수는 `POST /pipelines/{id}/row-counts`가 저장하지 않은 그래프로 계산한다(실행과 같은 결합 한도, SQL 시간 한도, 한 번에 하나·새 요청 우선, 저장 없음). 상세: `docs/decisions/ADR-021-pipeline-start-guidance.md`.
+
 ## 2. 시스템 구조
 
 ```mermaid
@@ -176,7 +178,8 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` | `/datasets/{id}/versions/{version_id}/schema` | 자료형·행 수·컬럼 통계 |
 | `POST` | `/pipelines` | 신규 그래프 생성 |
 | `PUT` | `/pipelines/{id}` | 리비전 생성 및 갱신 |
-| `POST` | `/pipelines/{id}/validate` | 정적 그래프·타입 검증 |
+| `POST` | `/pipelines/{id}/validate` | 정적 그래프·타입 검증(문제마다 `kind`: 설정 필요 `incomplete` / 문제 `error`) |
+| `POST` | `/pipelines/{id}/row-counts` | 저장하지 않은 그래프에서 한 노드의 입력별·출력 행 수(저장 없음, ADR-021) |
 | `POST` | `/pipelines/{id}/run` | 특정 리비전 실행을 큐에 넣음(202) |
 | `GET` | `/pipelines/{id}/runs` | 실행 이력(최신순) |
 | `GET` | `/pipeline-runs?limit=` | 보관하지 않은 모든 파이프라인의 최근 실행과 파이프라인 이름(홈 화면, 최신순) |

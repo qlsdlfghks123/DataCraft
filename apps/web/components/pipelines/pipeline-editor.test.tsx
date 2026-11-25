@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   getPipeline: vi.fn(),
   listRuns: vi.fn(),
   validateGraph: vi.fn(),
+  countNodeRows: vi.fn(),
   updatePipeline: vi.fn(),
   runPipeline: vi.fn(),
   cancelRun: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("@/lib/api/pipelines", () => ({
   getPipeline: api.getPipeline,
   listRuns: api.listRuns,
   validateGraph: api.validateGraph,
+  countNodeRows: api.countNodeRows,
   updatePipeline: api.updatePipeline,
   runPipeline: api.runPipeline,
   cancelRun: api.cancelRun,
@@ -497,5 +499,142 @@ describe("PipelineEditor AI assistant", () => {
 
     expect(within(panel()).queryByRole("button", { name: "캔버스에 적용" })).toBeNull();
     expect(within(panel()).queryByText(/적용할 수 없습니다/)).toBeNull();
+  });
+});
+
+const SCHEMA = { source_1: [{ name: "역", type: "string" as const }] };
+
+describe("PipelineEditor start guidance (T30)", () => {
+  it("puts a node added from the palette right behind the selected node", async () => {
+    await renderEditor();
+
+    fireEvent.click(screen.getByRole("button", { name: "source_1" }));
+    fireEvent.click(screen.getByRole("button", { name: "중복 제거" }));
+
+    // The filter and the output make room; the new node takes the source's place in the chain.
+    expect(canvasEdges().sort()).toEqual(
+      [
+        "drop_duplicates_1->filter_1:input",
+        "filter_1->output_1:input",
+        "source_1->drop_duplicates_1:input",
+      ].sort(),
+    );
+    expect(positionOf("drop_duplicates_1")).toBe("260,0");
+    expect(positionOf("filter_1")).toBe("520,0");
+    expect(positionOf("output_1")).toBe("780,0");
+    // The new node is selected, ready to be set up.
+    const settings = screen.getByRole("region", { name: "노드 설정" });
+    expect(within(settings).getByText("drop_duplicates_1")).toBeTruthy();
+    expect(revision().textContent).toContain("저장하지 않은 변경 있음");
+  });
+
+  it("adds an unconnected node when nothing is selected", async () => {
+    await renderEditor();
+
+    fireEvent.click(screen.getByRole("button", { name: "정렬" }));
+
+    expect(canvasEdges()).toHaveLength(2);
+    expect(positionOf("sort_1")).toBe("780,0");
+  });
+
+  it("lays the nodes out automatically, and one undo puts them back", async () => {
+    api.getPipeline.mockResolvedValue({
+      ...PIPELINE,
+      current_revision: {
+        ...PIPELINE.current_revision,
+        graph: {
+          ...GRAPH,
+          nodes: [
+            { ...GRAPH.nodes[0], position: { x: 300, y: 400 } },
+            { ...GRAPH.nodes[1], position: { x: -50, y: 10 } },
+            { ...GRAPH.nodes[2], position: { x: 40, y: 900 } },
+          ],
+        },
+      },
+    });
+    await renderEditor();
+
+    fireEvent.click(screen.getByRole("button", { name: "자동 정렬" }));
+
+    expect(["source_1", "filter_1", "output_1"].map(positionOf)).toEqual([
+      "0,0",
+      "260,0",
+      "520,0",
+    ]);
+    expect(screen.getByText("노드를 자동으로 정렬했습니다.")).toBeTruthy();
+    expect(revision().textContent).toContain("저장하지 않은 변경 있음");
+
+    pressCtrlZ();
+
+    expect(["source_1", "filter_1", "output_1"].map(positionOf)).toEqual([
+      "300,400",
+      "-50,10",
+      "40,900",
+    ]);
+    expect(revision().textContent).toContain("저장됨");
+  });
+
+  it("shows rows in and out of the selected node once what feeds it is known", async () => {
+    api.validateGraph.mockResolvedValue({ ...VALID, node_schemas: SCHEMA });
+    api.countNodeRows.mockResolvedValue({
+      node_id: "filter_1",
+      inputs: [{ handle: "input", node_id: "source_1", rows: 1200 }],
+      output_rows: 1034,
+    });
+    await renderEditor();
+
+    fireEvent.click(screen.getByRole("button", { name: "filter_1" }));
+
+    expect(await screen.findByText(/입력 1,200행 → 출력 1,034행 · 166행 줄어듭니다\./)).toBeTruthy();
+    const [pipelineId, graph, nodeId] = api.countNodeRows.mock.calls.at(-1) as [
+      string,
+      PipelineGraph,
+      string,
+    ];
+    expect([pipelineId, nodeId]).toEqual(["p1", "filter_1"]);
+    expect(graph.nodes.map((node) => node.id)).toEqual(["source_1", "filter_1", "output_1"]);
+  });
+
+  it("does not count rows before what feeds the node is set up", async () => {
+    await renderEditor();
+
+    fireEvent.click(screen.getByRole("button", { name: "filter_1" }));
+
+    expect(
+      await screen.findByText("앞 단계를 설정하면 이 노드의 입력·출력 행 수를 셉니다."),
+    ).toBeTruthy();
+    expect(api.countNodeRows).not.toHaveBeenCalled();
+  });
+
+  it("shows a setting still to make as guidance, a problem as an alert", async () => {
+    api.validateGraph.mockResolvedValue({
+      ...VALID,
+      valid: false,
+      issues: [
+        {
+          code: "PIPELINE_INVALID",
+          message: "비교할 값 하나를 지정해 주세요.",
+          node_id: "filter_1",
+          field: "value",
+          kind: "incomplete",
+        },
+        {
+          code: "PIPELINE_INVALID",
+          message: "‘역’ 열이 입력 데이터에 없습니다.",
+          node_id: "filter_1",
+          field: "column",
+          kind: "error",
+        },
+      ],
+    });
+    await renderEditor();
+
+    fireEvent.click(screen.getByRole("button", { name: "filter_1" }));
+
+    const settings = screen.getByRole("region", { name: "노드 설정" });
+    expect(await within(settings).findByText("설정 필요: 비교할 값 하나를 지정해 주세요.")).toBeTruthy();
+    expect(within(settings).getAllByRole("alert").map((item) => item.textContent)).toEqual([
+      "‘역’ 열이 입력 데이터에 없습니다.",
+    ]);
   });
 });

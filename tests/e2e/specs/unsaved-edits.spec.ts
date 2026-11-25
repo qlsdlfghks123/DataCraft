@@ -109,7 +109,9 @@ test("a removed pipeline node comes back with undo", async ({ page }) => {
   const canvas = page.getByRole("region", { name: "파이프라인 캔버스" });
   const palette = page.getByRole("region", { name: "노드 추가" });
   const cards = canvas.locator(".react-flow__node");
-  const before = await cards.count();
+  // A new pipeline starts with a source connected to a result (T30).
+  const before = 2;
+  await expect(cards).toHaveCount(before);
 
   // Removed with the button, brought back with the button.
   await palette.getByRole("button", { name: "행 필터" }).click();

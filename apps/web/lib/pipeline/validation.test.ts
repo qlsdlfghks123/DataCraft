@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { graphLevelIssues, nodeChecks } from "@/lib/pipeline/validation";
-import type { GraphValidation, PipelineGraph } from "@/lib/types/api";
+import {
+  graphLevelIssues,
+  isIncomplete,
+  issueCounts,
+  nodeChecks,
+} from "@/lib/pipeline/validation";
+import type { GraphIssue, GraphValidation, PipelineGraph } from "@/lib/types/api";
 
 const GRAPH: PipelineGraph = {
   schema_version: 1,
@@ -32,6 +37,17 @@ function validation(overrides: Partial<GraphValidation>): GraphValidation {
   };
 }
 
+function issue(overrides: Partial<GraphIssue>): GraphIssue {
+  return {
+    code: "PIPELINE_INVALID",
+    message: "문제",
+    node_id: null,
+    field: null,
+    kind: "error",
+    ...overrides,
+  };
+}
+
 describe("nodeChecks", () => {
   it("lists nodes in execution order with the columns they produce", () => {
     const checks = nodeChecks(
@@ -53,16 +69,15 @@ describe("nodeChecks", () => {
   });
 
   it("separates the node with the problem from the nodes it blocks", () => {
-    const issue = {
-      code: "PIPELINE_INVALID",
+    const problem = issue({
       message: "‘amount’ 열이 입력 데이터에 없습니다.",
       node_id: "big",
       field: "column",
-    };
+    });
     const checks = nodeChecks(
       GRAPH,
       validation({
-        issues: [issue],
+        issues: [problem],
         execution_order: ["src", "keep", "big", "out"],
         node_schemas: { src: [ID, AMOUNT], keep: [ID] },
       }),
@@ -74,18 +89,58 @@ describe("nodeChecks", () => {
       ["big", "problem"],
       ["out", "blocked"],
     ]);
-    expect(checks[2].issues).toEqual([issue]);
+    expect(checks[2].issues).toEqual([problem]);
     expect(checks[3].issues).toEqual([]);
     expect(checks[3].columns).toBeNull();
+  });
+
+  it("tells a node still being set up from a node with a problem", () => {
+    const unset = issue({
+      message: "원본 데이터셋을 선택해 주세요.",
+      node_id: "src",
+      field: "dataset_version_id",
+      kind: "incomplete",
+    });
+    const checks = nodeChecks(
+      GRAPH,
+      validation({ issues: [unset], execution_order: ["src", "keep", "big", "out"] }),
+    );
+
+    // Nothing is wrong yet: the source waits for a dataset, the rest for it.
+    expect(checks.map((check) => [check.node.id, check.status])).toEqual([
+      ["src", "incomplete"],
+      ["keep", "waiting"],
+      ["big", "waiting"],
+      ["out", "waiting"],
+    ]);
+  });
+
+  it("calls a node with any real problem a problem, and blocks what follows it", () => {
+    const checks = nodeChecks(
+      GRAPH,
+      validation({
+        issues: [
+          issue({ node_id: "keep", field: "columns", kind: "incomplete" }),
+          issue({ node_id: "keep", field: "columns" }),
+        ],
+        execution_order: ["src", "keep", "big", "out"],
+        node_schemas: { src: [ID] },
+      }),
+    );
+
+    expect(checks.map((check) => check.status)).toEqual([
+      "ok",
+      "problem",
+      "blocked",
+      "blocked",
+    ]);
   });
 
   it("keeps document order and no step numbers while there is a cycle", () => {
     const checks = nodeChecks(
       GRAPH,
       validation({
-        issues: [
-          { code: "PIPELINE_CYCLE", message: "순환", node_id: "keep", field: null },
-        ],
+        issues: [issue({ code: "PIPELINE_CYCLE", message: "순환", node_id: "keep" })],
         node_schemas: { src: [ID] },
       }),
     );
@@ -110,19 +165,27 @@ describe("nodeChecks", () => {
 
 describe("graphLevelIssues", () => {
   it("returns only issues that point at no node", () => {
-    const whole = {
-      code: "PIPELINE_INVALID",
-      message: "결과 저장 노드가 필요합니다.",
-      node_id: null,
-      field: null,
-    };
+    const whole = issue({ message: "결과 저장 노드가 필요합니다.", kind: "incomplete" });
     const result = validation({
-      issues: [
-        whole,
-        { code: "PIPELINE_INVALID", message: "x", node_id: "src", field: null },
-      ],
+      issues: [whole, issue({ message: "x", node_id: "src" })],
     });
 
     expect(graphLevelIssues(result)).toEqual([whole]);
+  });
+});
+
+describe("issueCounts", () => {
+  it("counts problems and settings still to make apart", () => {
+    const result = validation({
+      issues: [
+        issue({ kind: "incomplete" }),
+        issue({ kind: "incomplete", node_id: "src" }),
+        issue({ node_id: "big" }),
+      ],
+    });
+
+    expect(issueCounts(result)).toEqual({ errors: 1, incomplete: 2 });
+    expect(isIncomplete(result.issues[0])).toBe(true);
+    expect(isIncomplete(result.issues[2])).toBe(false);
   });
 });

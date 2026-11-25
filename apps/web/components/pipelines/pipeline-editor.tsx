@@ -48,6 +48,7 @@ import {
 import {
   NodeCard,
   NodeIssuesContext,
+  NodeRowsContext,
   SourceNamesContext,
 } from "@/components/pipelines/node-card";
 import {
@@ -82,6 +83,7 @@ import { askPipeline, previewPipelineContext } from "@/lib/api/assistant";
 import { ApiError, toApiError } from "@/lib/api/client";
 import {
   cancelRun,
+  countNodeRows,
   getPipeline,
   listRuns,
   retryRun,
@@ -100,12 +102,12 @@ import {
   NODE_TYPES,
   NULL_COMPARISON_LABELS,
   RIGHT_HANDLE,
+  addNode as addGraphNode,
   applyProposal,
+  autoLayout,
   connectableSources,
-  createNode,
   inputColumns,
   inputOf,
-  nextNodePosition,
   nodeSummary,
   nodeTypeInfo,
   normalizeSettings,
@@ -113,12 +115,15 @@ import {
   setNodeInput,
   wouldCreateCycle,
 } from "@/lib/pipeline/model";
+import { rowCountChange, rowCountLine } from "@/lib/pipeline/row-counts";
 import { RUN_POLL_INTERVAL_MS, activeRun } from "@/lib/pipeline/runs";
+import { isIncomplete } from "@/lib/pipeline/validation";
 import type {
   AssistantTurn,
   GraphIssue,
   GraphNode,
   GraphNodeType,
+  NodeRowCounts,
   NullComparisonPolicy,
   Pipeline,
   PipelineAssistantRequest,
@@ -303,6 +308,37 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
 
   const selected = nodes.find((node) => node.selected)?.data.node ?? null;
 
+  // Rows in and out of the selected node (T30), once what feeds it is typed.
+  // The answer carries the key it was asked for, so counts of another node or
+  // of an older graph are never shown as this one's (T27).
+  const rowsReady =
+    selected !== null &&
+    (selected.type === "source"
+      ? nodeSchemas[selected.id] !== undefined
+      : nodeTypeInfo(selected.type).inputs.some((port) => {
+          const feeding = inputOf(graphEdges, selected.id, port.handle);
+          return feeding !== null && nodeSchemas[feeding] !== undefined;
+        }));
+  const rowsKey =
+    selected !== null && rowsReady
+      ? `rows:${initial.id}:${selected.id}:${validationKey}`
+      : null;
+  const rowCounts = useApiQuery(rowsKey, async (signal) => ({
+    key: rowsKey,
+    counts: await countNodeRows(initial.id, graph, selected?.id ?? "", signal),
+  }));
+  const currentRows =
+    selected !== null && rowCounts.data !== null && rowCounts.data.key === rowsKey
+      ? rowCounts.data.counts
+      : null;
+  const rowsForCard = useMemo(
+    () =>
+      selected !== null && currentRows !== null
+        ? { nodeId: selected.id, text: rowCountLine(selected.type, currentRows) }
+        : null,
+    [selected, currentRows],
+  );
+
   function restoreDraft() {
     const restored = draft.takePending();
     if (restored === null) {
@@ -468,20 +504,61 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
     [setNodes],
   );
 
+  /**
+   * Adds a node from the palette. With a node selected, the new node goes
+   * right behind it, connected (`addNode` in `lib/pipeline/model.ts`).
+   */
   function addNode(type: GraphNodeType) {
-    const position = nextNodePosition(
-      type,
-      nodes.map((item) => ({ type: item.data.node.type, position: item.position })),
+    const added = addGraphNode(graph, type, selected?.id ?? null);
+    const before = new Map(graph.nodes.map((node) => [node.id, node.position]));
+    const moved = new Map(
+      added.graph.nodes.flatMap((node) => {
+        const old = before.get(node.id);
+        return node.position && old && (old.x !== node.position.x || old.y !== node.position.y)
+          ? [[node.id, node.position] as const]
+          : [];
+      }),
     );
-    const node = createNode(
-      type,
-      nodes.map((item) => item.id),
-      position,
-    );
+    const created = added.graph.nodes.find((node) => node.id === added.nodeId) as GraphNode;
     setNodes((current) => [
-      ...current.map((item) => ({ ...item, selected: false })),
-      { id: node.id, type: FLOW_NODE_TYPE, position, data: { node }, selected: true },
+      ...current.map((item) => ({
+        ...item,
+        selected: false,
+        position: moved.get(item.id) ?? item.position,
+      })),
+      {
+        id: created.id,
+        type: FLOW_NODE_TYPE,
+        position: created.position ?? { x: 0, y: 0 },
+        data: { node: created },
+        selected: true,
+      },
     ]);
+    setEdges(toFlowEdges(added.graph.edges));
+  }
+
+  /** "자동 정렬": lays the nodes out in the order data flows, then shows them all. */
+  function arrange() {
+    const laidOut = new Map(
+      autoLayout(graph).nodes.map((node) => [node.id, node.position ?? { x: 0, y: 0 }]),
+    );
+    const changes = nodes.some((node) => {
+      const target = laidOut.get(node.id);
+      return (
+        target !== undefined &&
+        (Math.round(node.position.x) !== target.x || Math.round(node.position.y) !== target.y)
+      );
+    });
+    if (changes) {
+      remember({
+        kind: "layout",
+        positions: new Map(nodes.map((node) => [node.id, node.position])),
+      });
+      setNodes((current) =>
+        current.map((node) => ({ ...node, position: laidOut.get(node.id) ?? node.position })),
+      );
+    }
+    void fitView(FIT_VIEW_OPTIONS);
   }
 
   function updateParams(nodeId: string, params: GraphNode["params"]) {
@@ -565,6 +642,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
 
   return (
     <NodeIssuesContext.Provider value={issuesByNode}>
+      <NodeRowsContext.Provider value={rowsForCard}>
       <SourceNamesContext.Provider value={sourceNames}>
       {/* Wider than the page column: the canvas needs the room (see layout.tsx). */}
       <div
@@ -686,11 +764,33 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
             </div>
           ) : null}
           <p className="text-xs leading-relaxed text-muted-foreground">
-            노드의 오른쪽 점을 다음 노드의 왼쪽 점으로 끌어 연결합니다. 키보드로는
+            노드를 선택한 채로 추가하면 그 노드 바로 뒤에 연결해 넣습니다. 노드의
+            오른쪽 점을 다음 노드의 왼쪽 점으로 끌어 연결할 수도 있고, 키보드로는
             노드를 선택한 뒤 ‘노드 설정’의 ‘입력 연결’에서 고를 수 있습니다. 결합
             노드는 왼쪽 점이 두 개입니다(위: 왼쪽 입력, 아래: 오른쪽 입력).
           </p>
         </section>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={nodes.length === 0}
+            title="데이터가 흐르는 순서대로 왼쪽에서 오른쪽으로 노드를 늘어놓습니다."
+            onClick={arrange}
+          >
+            자동 정렬
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={nodes.length === 0}
+            title="모든 노드가 보이도록 캔버스를 맞춥니다."
+            onClick={() => void fitView(FIT_VIEW_OPTIONS)}
+          >
+            화면에 맞추기
+          </Button>
+        </div>
 
         <div
           className={cn(
@@ -763,6 +863,14 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
                   <span className="font-medium">{nodeTypeInfo(selected.type).label}</span>
                   <span className="ml-2 text-xs text-muted-foreground">{selected.id}</span>
                 </p>
+                <NodeRows
+                  type={selected.type}
+                  asked={rowsKey !== null}
+                  counts={currentRows}
+                  loading={rowCounts.isLoading}
+                  error={rowCounts.error}
+                  onRetry={rowCounts.reload}
+                />
                 {nodeTypeInfo(selected.type).inputs.map((port) => {
                   const single = nodeTypeInfo(selected.type).inputs.length === 1;
                   const selectId = `${inputSelectId}-${port.handle}`;
@@ -799,11 +907,17 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
                   nodeSchemas={nodeSchemas}
                   onChange={(params) => updateParams(selected.id, params)}
                 />
-                {(issuesByNode.get(selected.id) ?? []).map((issue, index) => (
-                  <p key={index} role="alert" className="text-sm text-destructive">
-                    {issue.message}
-                  </p>
-                ))}
+                {(issuesByNode.get(selected.id) ?? []).map((issue, index) =>
+                  isIncomplete(issue) ? (
+                    <p key={index} className="text-sm text-muted-foreground">
+                      설정 필요: {issue.message}
+                    </p>
+                  ) : (
+                    <p key={index} role="alert" className="text-sm text-destructive">
+                      {issue.message}
+                    </p>
+                  ),
+                )}
                 <Button
                   variant="destructive"
                   size="sm"
@@ -854,7 +968,60 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
       />
       </div>
       </SourceNamesContext.Provider>
+      </NodeRowsContext.Provider>
     </NodeIssuesContext.Provider>
+  );
+}
+
+/**
+ * The row counts of the selected node in its settings (T30). Nothing is
+ * asked before what feeds the node is set up.
+ */
+function NodeRows({
+  type,
+  asked,
+  counts,
+  loading,
+  error,
+  onRetry,
+}: {
+  type: GraphNodeType;
+  asked: boolean;
+  counts: NodeRowCounts | null;
+  loading: boolean;
+  error: ApiError | null;
+  onRetry: () => void;
+}) {
+  if (!asked) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        앞 단계를 설정하면 이 노드의 입력·출력 행 수를 셉니다.
+      </p>
+    );
+  }
+  if (error !== null) {
+    return (
+      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span>행 수를 세지 못했습니다: {error.message}</span>
+        <Button variant="outline" size="xs" onClick={onRetry}>
+          다시 세기
+        </Button>
+      </p>
+    );
+  }
+  if (counts === null || loading) {
+    return (
+      <p role="status" className="text-xs text-muted-foreground">
+        행 수를 세는 중…
+      </p>
+    );
+  }
+  const change = rowCountChange(type, counts);
+  return (
+    <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
+      <span className="font-medium text-foreground">행 수</span> {rowCountLine(type, counts)}
+      {change ? ` · ${change}` : ""}
+    </p>
   );
 }
 

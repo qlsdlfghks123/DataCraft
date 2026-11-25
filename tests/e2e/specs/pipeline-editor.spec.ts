@@ -45,6 +45,8 @@ const checks = (page: Page) => page.getByRole("table", { name: /노드별 검증
 /** The buttons that add a node (other parts of the screen also name node types). */
 const palette = (page: Page) => page.getByRole("region", { name: "노드 추가" });
 const runHistory = (page: Page) => page.getByRole("table", { name: /최근 실행 기록/ });
+/** The card on the canvas that shows ``text`` (a node's summary). */
+const node = (page: Page, text: string) => nodeCards(page).filter({ hasText: text });
 
 test("a pipeline is built, saved, reopened and run", async ({ page }) => {
   await importDataset(page);
@@ -56,26 +58,39 @@ test("a pipeline is built, saved, reopened and run", async ({ page }) => {
   await expect(page).toHaveURL(/\/pipelines\/[0-9a-f-]{36}$/);
   await expect(nameField(page)).toHaveValue(pipelineName);
 
-  // Source: choose the imported dataset.
-  await page.getByRole("button", { name: "데이터 원본" }).click();
-  await settings(page).getByLabel("데이터셋").selectOption({ label: datasetName });
+  // A new pipeline starts as a source connected to a result, both still to
+  // be set up: that is not a problem yet.
+  await expect(nodeCards(page)).toHaveCount(2);
+  await expect(canvas(page).locator(".react-flow__edge")).toHaveCount(1);
+  await expect(page.getByText("설정 중 · 남은 설정 1개")).toBeVisible();
+  await expect(page.getByText(/문제 \d+개/)).toHaveCount(0);
 
-  // Filter: connected and configured with the keyboard-accessible controls.
-  await page.getByRole("button", { name: "행 필터" }).click();
-  await settings(page).getByLabel("입력 연결").selectOption({ index: 1 });
+  // Source: choose the imported dataset.
+  await node(page, "데이터셋을 선택하세요").click();
+  await settings(page).getByLabel("데이터셋").selectOption({ label: datasetName });
+  await expect(settings(page).getByText("행 수 읽는 행 7행")).toBeVisible();
+
+  // Filter: added while the source is selected, it goes between the source
+  // and the result, already connected.
+  await palette(page).getByRole("button", { name: "행 필터", exact: true }).click();
+  await expect(nodeCards(page)).toHaveCount(3);
+  await expect(canvas(page).locator(".react-flow__edge")).toHaveCount(2);
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("source_1");
   await settings(page).getByLabel("열", { exact: true }).selectOption("amount");
   await settings(page).getByLabel("조건").selectOption("gte");
   await settings(page).getByLabel("비교 값").fill("0");
+  // Rows in and out of the selected node, in its settings and on its card.
+  await expect(
+    settings(page).getByText("행 수 입력 7행 → 출력 5행 · 2행 줄어듭니다."),
+  ).toBeVisible();
+  await expect(node(page, "amount 크거나 같음 0")).toContainText("입력 7행 → 출력 5행");
 
-  // Output.
-  await page.getByRole("button", { name: "결과 저장" }).click();
-  await settings(page)
-    .getByLabel("입력 연결")
-    .selectOption({ label: "행 필터 · amount 크거나 같음 0" });
+  // Output: name the result.
+  await node(page, "이름을 입력하세요").click();
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("filter_1");
   await settings(page).getByLabel("결과 데이터셋 이름").fill(outputName);
+  await expect(settings(page).getByText("행 수 입력 5행 → 저장 5행")).toBeVisible();
 
-  await expect(nodeCards(page)).toHaveCount(3);
-  await expect(canvas(page).locator(".react-flow__edge")).toHaveCount(2);
   await expect(page.getByText("실행 가능")).toBeVisible();
 
   // The check lists every node in execution order with the columns it produces.
@@ -117,36 +132,44 @@ test("a pipeline is built, saved, reopened and run", async ({ page }) => {
   await expect(preview.getByText("-50")).toHaveCount(0);
 });
 
-test("problems are shown on the node and block running", async ({ page }) => {
+test("settings still to make and real problems are told apart, and both block running", async ({
+  page,
+}) => {
   await page.goto("/pipelines");
   await nameField(page).fill(`E2E 미완성 ${suffix}`);
   await page.getByRole("button", { name: "만들기" }).click();
   await expect(page).toHaveURL(/\/pipelines\/[0-9a-f-]{36}$/);
 
-  await page.getByRole("button", { name: "데이터 원본" }).click();
-  await page.getByRole("button", { name: "결과 저장" }).click();
-
-  await expect(page.getByText(/문제 \d+개/).first()).toBeVisible();
-  await expect(page.getByText("원본 데이터셋을 선택해 주세요.").first()).toBeVisible();
+  // The starter graph: the source waits for a dataset, the result for it.
+  await expect(page.getByText("설정 중 · 남은 설정 1개")).toBeVisible();
+  await expect(page.getByText(/문제 \d+개/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /실행/ })).toBeDisabled();
-
-  // Each problem is listed on the row of the node that has it.
-  await expect(checks(page).getByRole("row").filter({ hasText: "결과 저장" })).toContainText(
-    "입력이 연결되지 않았습니다.",
-  );
   await expect(checks(page).getByRole("row").filter({ hasText: "데이터 원본" })).toContainText(
     "원본 데이터셋을 선택해 주세요.",
   );
-
-  // Connecting the output (still selected) moves its problem: it now waits
-  // for the source to be fixed.
-  await settings(page).getByLabel("입력 연결").selectOption({ index: 1 });
-  await settings(page).getByLabel("결과 데이터셋 이름").fill(`e2e-draft-${suffix}`);
   await expect(checks(page).getByRole("row").filter({ hasText: "결과 저장" })).toContainText(
-    "앞 단계의 문제로 확인하지 못함",
+    "앞 단계 설정을 마치면 확인합니다",
   );
+  await expect(node(page, "데이터셋을 선택하세요")).toContainText("설정 필요");
+
+  // A second result node is a real problem, and its free input is still to connect.
+  await canvas(page).locator(".react-flow__pane").click({ position: { x: 5, y: 5 } });
+  await palette(page).getByRole("button", { name: "결과 저장", exact: true }).click();
+  await expect(nodeCards(page)).toHaveCount(3);
+  await expect(page.getByText("문제 1개")).toBeVisible();
+  await expect(page.getByText("설정 필요 2개")).toBeVisible();
+  await expect(page.getByRole("list", { name: "파이프라인 전체의 문제" })).toContainText(
+    "결과 저장 노드는 하나만 둘 수 있습니다.",
+  );
+  await expect(settings(page).getByText("설정 필요: 입력이 연결되지 않았습니다.")).toBeVisible();
+
+  // Removing it leaves only settings to make again.
+  await settings(page).getByRole("button", { name: "노드 삭제" }).click();
+  await expect(page.getByText("설정 중 · 남은 설정 1개")).toBeVisible();
 
   // An unfinished draft can still be saved and comes back after a reload.
+  await node(page, "이름을 입력하세요").click();
+  await settings(page).getByLabel("결과 데이터셋 이름").fill(`e2e-draft-${suffix}`);
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.getByText(/저장됨/)).toBeVisible();
   await page.reload();
@@ -159,18 +182,19 @@ test("a node can be removed with the keyboard", async ({ page }) => {
   await page.getByRole("button", { name: "만들기" }).click();
   await expect(page).toHaveURL(/\/pipelines\/[0-9a-f-]{36}$/);
 
-  await page.getByRole("button", { name: "데이터 원본" }).click();
-  await page.getByRole("button", { name: "중복 제거" }).click();
   await expect(nodeCards(page)).toHaveCount(2);
 
-  // Tab from the palette reaches the nodes, and a focused node shows a focus
-  // ring of its own (React Flow removes the outline of focused nodes).
+  // Tab from the canvas tools reaches the nodes, and a focused node shows a
+  // focus ring of its own (React Flow removes the outline of focused nodes).
   await canvas(page).locator(".react-flow__pane").click({ position: { x: 5, y: 5 } });
   await expect(canvas(page).locator(".react-flow__node.selected")).toHaveCount(0);
   const cardShadow = (index: number) =>
     nodeCards(page).nth(index).locator(":scope > div").evaluate((card) => getComputedStyle(card).boxShadow);
   const unfocused = await cardShadow(0);
-  await page.getByRole("button", { name: "결과 저장" }).focus();
+  await page.getByRole("button", { name: "화면에 맞추기" }).focus();
+  // React Flow puts the connections before the nodes in the tab order.
+  await page.keyboard.press("Tab");
+  await expect(canvas(page).locator(".react-flow__edge").first()).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(nodeCards(page).first()).toBeFocused();
   expect(await cardShadow(0)).not.toBe(unfocused);
@@ -181,7 +205,7 @@ test("a node can be removed with the keyboard", async ({ page }) => {
   await page.keyboard.press("Delete");
 
   await expect(nodeCards(page)).toHaveCount(1);
-  await expect(nodeCards(page).first()).toContainText("중복 제거");
+  await expect(nodeCards(page).first()).toContainText("결과 저장");
 });
 
 test("two datasets are joined and sorted, and the run history keeps the results", async ({
@@ -216,18 +240,19 @@ test("two datasets are joined and sorted, and the run history keeps the results"
   await expect(page).toHaveURL(/\/pipelines\/[0-9a-f-]{36}$/);
 
   // Two sources; each shows the name of its dataset so they can be told apart.
-  await palette(page).getByRole("button", { name: "데이터 원본", exact: true }).click();
+  await node(page, "데이터셋을 선택하세요").click();
   await settings(page).getByLabel("데이터셋").selectOption({ label: ordersName });
+  // A second source is never connected for the user: it goes below the first.
   await palette(page).getByRole("button", { name: "데이터 원본", exact: true }).click();
   await settings(page).getByLabel("데이터셋").selectOption({ label: productsName });
   await expect(canvas(page).getByText(ordersName)).toBeVisible();
   await expect(canvas(page).getByText(productsName)).toBeVisible();
+  await expect(canvas(page).locator(".react-flow__edge")).toHaveCount(1);
 
-  // Join: each side is connected on its own input, then the key is chosen.
+  // Join, added behind the orders: the orders are its left input already.
+  await node(page, ordersName).click();
   await palette(page).getByRole("button", { name: "결합", exact: true }).click();
-  await settings(page)
-    .getByLabel("왼쪽 입력 연결")
-    .selectOption({ label: `데이터 원본 · ${ordersName}` });
+  await expect(settings(page).getByLabel("왼쪽 입력 연결")).toHaveValue("source_1");
   await settings(page)
     .getByLabel("오른쪽 입력 연결")
     .selectOption({ label: `데이터 원본 · ${productsName}` });
@@ -236,23 +261,34 @@ test("two datasets are joined and sorted, and the run history keeps the results"
   await key.getByLabel("왼쪽 열").selectOption("product_id");
   // The right column of the same name is filled in.
   await expect(key.getByLabel("오른쪽 열")).toHaveValue("product_id");
+  await expect(settings(page).getByText("행 수 왼쪽 5행 · 오른쪽 3행 → 출력 3행")).toBeVisible();
 
-  // Sort the joined rows, biggest quantity first.
+  // Sort the joined rows, biggest quantity first (added behind the join).
   await palette(page).getByRole("button", { name: "정렬", exact: true }).click();
-  await settings(page)
-    .getByLabel("입력 연결")
-    .selectOption({ label: "결합 · 안쪽 결합 · product_id" });
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("join_1");
   await settings(page).getByRole("button", { name: "정렬 기준 추가" }).click();
   await settings(page).getByLabel("기준 열").selectOption("qty");
   await settings(page).getByLabel("방향").selectOption("desc");
 
-  await palette(page).getByRole("button", { name: "결과 저장", exact: true }).click();
-  await settings(page).getByLabel("입력 연결").selectOption({ label: "정렬 · qty 내림차순" });
+  await node(page, "이름을 입력하세요").click();
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("sort_1");
   await settings(page).getByLabel("결과 데이터셋 이름").fill(joinedName);
 
   await expect(nodeCards(page)).toHaveCount(5);
   await expect(canvas(page).locator(".react-flow__edge")).toHaveCount(4);
   await expect(page.getByText("실행 가능")).toBeVisible();
+
+  // Automatic layout moves the join between its inputs; one undo puts it back.
+  const joinCard = node(page, "안쪽 결합 · product_id");
+  const placed = await joinCard.getAttribute("style");
+  await page.getByRole("button", { name: "자동 정렬" }).click();
+  await expect(palette(page).getByText("노드를 자동으로 정렬했습니다.")).toBeVisible();
+  await expect(joinCard).not.toHaveAttribute("style", placed ?? "");
+  await page.keyboard.press("Control+z");
+  await expect(joinCard).toHaveAttribute("style", placed ?? "");
+  await page.getByRole("button", { name: "자동 정렬" }).click();
+  await page.getByRole("button", { name: "화면에 맞추기" }).click();
+  await expect(nodeCards(page)).toHaveCount(5);
   const joinCheck = checks(page).getByRole("row").filter({ hasText: "안쪽 결합" });
   await expect(joinCheck).toContainText("order_id (정수)");
   await expect(joinCheck).toContainText("price (정수)");

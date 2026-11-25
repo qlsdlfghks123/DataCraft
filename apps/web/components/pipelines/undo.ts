@@ -12,6 +12,9 @@
  * the canvas was edited after applying, that undo would throw the edits away
  * too (`undoDiscardsEdits`): the editor then only does it from its button,
  * after saying so, never from Ctrl+Z.
+ *
+ * "자동 정렬" (T30) only moves nodes. Its entry remembers where they were;
+ * undoing it puts back those places and nothing else.
  */
 import { INPUT_HANDLE, nodeTypeInfo } from "@/lib/pipeline/model";
 import type { GraphSettings } from "@/lib/types/api";
@@ -23,6 +26,8 @@ export type Removal = { nodes: FlowNode[]; edges: FlowEdge[] };
 /** One step "실행 취소" can take back, newest last. */
 export type UndoEntry =
   | { kind: "removal"; removal: Removal }
+  /** "자동 정렬" (T30): where each node was before. */
+  | { kind: "layout"; positions: ReadonlyMap<string, { x: number; y: number }> }
   | {
       kind: "replace";
       nodes: FlowNode[];
@@ -106,6 +111,16 @@ export function undoEntry(
   if (entry.kind === "removal") {
     return undoRemoval(nodes, edges, entry.removal);
   }
+  if (entry.kind === "layout") {
+    // Only the places go back; nodes added since keep theirs.
+    return {
+      nodes: nodes.map((node) => {
+        const position = entry.positions.get(node.id);
+        return position ? { ...node, position } : node;
+      }),
+      edges: [...edges],
+    };
+  }
   return { nodes: entry.nodes, edges: entry.edges, settings: entry.settings };
 }
 
@@ -136,6 +151,9 @@ export function undoDiscardsEdits(entry: UndoEntry, currentKey: string): boolean
 export function describeUndo(entry: UndoEntry, currentKey: string): string {
   if (entry.kind === "removal") {
     return describeRemoval(entry.removal);
+  }
+  if (entry.kind === "layout") {
+    return "노드를 자동으로 정렬했습니다.";
   }
   return undoDiscardsEdits(entry, currentKey)
     ? "AI 제안 적용 전으로 되돌리면 적용한 뒤의 변경도 사라집니다."

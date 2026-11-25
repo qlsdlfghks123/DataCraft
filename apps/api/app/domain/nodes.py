@@ -131,13 +131,24 @@ def dtype_matches(dtype: pl.DataType, column_type: LogicalType) -> bool:
 
 
 class NodeValidationError(Exception):
-    """A node's parameters do not fit its input. ``message`` is user-facing Korean."""
+    """A node's parameters do not fit its input. ``message`` is user-facing Korean.
 
-    def __init__(self, node_id: str, field: str, message: str) -> None:
+    ``incomplete`` marks a setting that has not been made yet (a column not
+    chosen, a value not entered): the node is still being set up rather than
+    wrong (T30).
+    """
+
+    def __init__(self, node_id: str, field: str, message: str, *, incomplete: bool = False) -> None:
         super().__init__(f"{node_id}.{field}")
         self.node_id = node_id
         self.field = field
         self.message = message
+        self.incomplete = incomplete
+
+
+def _not_set(node_id: str, field: str, message: str) -> NodeValidationError:
+    """A setting that is still to be made (see ``NodeValidationError.incomplete``)."""
+    return NodeValidationError(node_id, field, message, incomplete=True)
 
 
 class NodeExecutionError(Exception):
@@ -153,7 +164,7 @@ class NodeExecutionError(Exception):
 
 def _require_column(schema: TableSchema, name: str, node_id: str, field: str) -> LogicalType:
     if not name:
-        raise NodeValidationError(node_id, field, "열을 선택해 주세요.")
+        raise _not_set(node_id, field, "열을 선택해 주세요.")
     column_type = schema.type_of(name)
     if column_type is None:
         raise NodeValidationError(node_id, field, f"‘{name}’ 열이 입력 데이터에 없습니다.")
@@ -279,7 +290,7 @@ def _infer_select(
 ) -> TableSchema:
     schema = inputs[INPUT_PORT]
     if not node.params.columns:
-        raise NodeValidationError(node.id, "columns", "남길 열을 하나 이상 선택해 주세요.")
+        raise _not_set(node.id, "columns", "남길 열을 하나 이상 선택해 주세요.")
     _require_unique(node.params.columns, node.id, "columns")
     return TableSchema(
         tuple(
@@ -305,10 +316,14 @@ def _filter_literals(node: FilterNode, column_type: LogicalType) -> Any:
             raise NodeValidationError(node.id, "value", "이 조건에는 비교 값을 지정하지 않습니다.")
         return None
     if operator == "in":
-        if not isinstance(value, list) or not value:
+        if value is None or value == []:
+            raise _not_set(node.id, "value", "비교할 값을 하나 이상 지정해 주세요.")
+        if not isinstance(value, list):
             raise NodeValidationError(node.id, "value", "비교할 값을 하나 이상 지정해 주세요.")
         return [coerce_literal(item, column_type, node.id, "value") for item in value]
-    if value is None or isinstance(value, list):
+    if value is None:
+        raise _not_set(node.id, "value", "비교할 값 하나를 지정해 주세요.")
+    if isinstance(value, list):
         raise NodeValidationError(node.id, "value", "비교할 값 하나를 지정해 주세요.")
     if operator in {"gt", "gte", "lt", "lte"} and column_type not in _ORDERED:
         raise NodeValidationError(
@@ -374,7 +389,7 @@ def _infer_fill_null(
     schema = inputs[INPUT_PORT]
     column_type = _require_column(schema, node.params.column, node.id, "column")
     if node.params.value is None:
-        raise NodeValidationError(node.id, "value", "빈 값을 채울 값을 입력해 주세요.")
+        raise _not_set(node.id, "value", "빈 값을 채울 값을 입력해 주세요.")
     coerce_literal(node.params.value, column_type, node.id, "value")
     return schema
 
@@ -401,7 +416,7 @@ def _infer_drop_duplicates(
     schema = inputs[INPUT_PORT]
     if node.params.subset is not None:
         if not node.params.subset:
-            raise NodeValidationError(
+            raise _not_set(
                 node.id, "subset", "중복을 판단할 열을 선택하거나 모든 열 기준으로 바꿔 주세요."
             )
         _require_unique(node.params.subset, node.id, "subset")
@@ -437,9 +452,9 @@ def _infer_group_by(
 ) -> TableSchema:
     schema = inputs[INPUT_PORT]
     if not node.params.keys:
-        raise NodeValidationError(node.id, "keys", "묶을 기준 열을 하나 이상 선택해 주세요.")
+        raise _not_set(node.id, "keys", "묶을 기준 열을 하나 이상 선택해 주세요.")
     if not node.params.aggregations:
-        raise NodeValidationError(node.id, "aggregations", "집계를 하나 이상 추가해 주세요.")
+        raise _not_set(node.id, "aggregations", "집계를 하나 이상 추가해 주세요.")
     _require_unique(node.params.keys, node.id, "keys")
     columns = [
         ColumnSchema(name, _require_column(schema, name, node.id, "keys"))
@@ -454,7 +469,7 @@ def _infer_group_by(
         if aggregation.column is not None:
             column_type = _require_column(schema, aggregation.column, node.id, f"{field}.column")
         elif function != "count":
-            raise NodeValidationError(node.id, f"{field}.column", "집계할 열을 선택해 주세요.")
+            raise _not_set(node.id, f"{field}.column", "집계할 열을 선택해 주세요.")
         if function in {"sum", "mean"} and column_type not in _NUMERIC:
             raise NodeValidationError(
                 node.id, f"{field}.function", "합계와 평균은 숫자 열에만 쓸 수 있습니다."
@@ -519,7 +534,7 @@ def _infer_rename(
 ) -> TableSchema:
     schema = inputs[INPUT_PORT]
     if not node.params.renames:
-        raise NodeValidationError(node.id, "renames", "이름을 바꿀 열을 하나 이상 추가해 주세요.")
+        raise _not_set(node.id, "renames", "이름을 바꿀 열을 하나 이상 추가해 주세요.")
     mapping: dict[str, str] = {}
     for index, item in enumerate(node.params.renames):
         field = f"renames.{index}"
@@ -529,7 +544,7 @@ def _infer_rename(
                 node.id, f"{field}.column", f"‘{item.column}’ 열을 두 번 지정했습니다."
             )
         if not item.new_name:
-            raise NodeValidationError(node.id, f"{field}.new_name", "새 이름을 입력해 주세요.")
+            raise _not_set(node.id, f"{field}.new_name", "새 이름을 입력해 주세요.")
         validate_new_column_name(item.new_name, node.id, f"{field}.new_name")
         if item.new_name == item.column:
             raise NodeValidationError(
@@ -576,7 +591,7 @@ def _infer_sort(
 ) -> TableSchema:
     schema = inputs[INPUT_PORT]
     if not node.params.keys:
-        raise NodeValidationError(node.id, "keys", "정렬 기준 열을 하나 이상 추가해 주세요.")
+        raise _not_set(node.id, "keys", "정렬 기준 열을 하나 이상 추가해 주세요.")
     seen: set[str] = set()
     for index, key in enumerate(node.params.keys):
         field = f"keys.{index}.column"
@@ -610,7 +625,7 @@ def _infer_drop_null(
     schema = inputs[INPUT_PORT]
     if node.params.subset is not None:
         if not node.params.subset:
-            raise NodeValidationError(
+            raise _not_set(
                 node.id, "subset", "빈 값을 확인할 열을 선택하거나 모든 열 기준으로 바꿔 주세요."
             )
         _require_unique(node.params.subset, node.id, "subset")
@@ -668,7 +683,7 @@ def _infer_join(
 ) -> TableSchema:
     left, right = inputs[LEFT_PORT], inputs[RIGHT_PORT]
     if not node.params.keys:
-        raise NodeValidationError(node.id, "keys", "결합할 키 열을 하나 이상 추가해 주세요.")
+        raise _not_set(node.id, "keys", "결합할 키 열을 하나 이상 추가해 주세요.")
     left_seen: set[str] = set()
     right_seen: set[str] = set()
     for index, key in enumerate(node.params.keys):
@@ -848,10 +863,10 @@ def _infer_output(
     node: OutputNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
 ) -> TableSchema:
     name = unicodedata.normalize("NFC", node.params.dataset_name).strip()
-    if (
-        not name
-        or len(name) > MAX_OUTPUT_NAME_LENGTH
-        or any(unicodedata.category(ch) in {"Cc", "Cf", "Cs", "Co", "Cn"} for ch in name)
+    if not name:
+        raise _not_set(node.id, "dataset_name", "결과 데이터셋 이름을 입력해 주세요.")
+    if len(name) > MAX_OUTPUT_NAME_LENGTH or any(
+        unicodedata.category(ch) in {"Cc", "Cf", "Cs", "Co", "Cn"} for ch in name
     ):
         raise NodeValidationError(
             node.id, "dataset_name", "결과 데이터셋 이름이 올바르지 않습니다."

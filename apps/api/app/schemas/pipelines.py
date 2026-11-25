@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 from app.db.models import DatasetVersion, JobStatus, Pipeline, PipelineRevision, PipelineRun
 from app.domain.graph import GraphIssue
 from app.domain.nodes import ColumnSchema
-from app.domain.pipeline import PipelineGraph, UuidText
+from app.domain.pipeline import NodeId, PipelineGraph, UuidText
 from app.schemas.common import ApiModel
 from app.schemas.datasets import ColumnType
-from app.services.transformations import ValidationResult
+from app.services.transformations import NodeRowCounts, ValidationResult
 from app.workers.jobs import JobRunner
 
 PipelineName = Annotated[str, Field(min_length=1, max_length=200)]
@@ -125,6 +125,10 @@ class GraphIssueOut(ApiModel):
     message: str
     node_id: str | None
     field: str | None
+    # ``incomplete``: something is not chosen, entered or connected yet (the
+    # graph is still being set up). ``error``: a setting or connection to fix.
+    # Both block a run.
+    kind: Literal["incomplete", "error"]
 
 
 class SchemaColumnOut(ApiModel):
@@ -143,6 +147,30 @@ class ValidationOut(ApiModel):
     # Node ids in the order they would run (each after the nodes it reads
     # from). Empty while the graph has a cycle.
     execution_order: list[str]
+
+
+class RowCountRequest(ApiModel):
+    """Count rows around one node of this (possibly unsaved) graph."""
+
+    graph: PipelineGraph
+    node_id: NodeId
+
+
+class InputRowsOut(ApiModel):
+    handle: str
+    # The node connected to this input.
+    node_id: str
+    # Null while the node feeding this input is not set up.
+    rows: int | None
+
+
+class RowCountsOut(ApiModel):
+    """Rows reaching each connected input of a node and rows it passes on."""
+
+    node_id: str
+    inputs: list[InputRowsOut]
+    # For a result node: the rows it would store. Null while the node is not set up.
+    output_rows: int | None
 
 
 class RunRequest(ApiModel):
@@ -235,12 +263,27 @@ def run_out(session: Session, run: PipelineRun, runner: JobRunner | None = None)
 
 def issue_out(issue: GraphIssue) -> GraphIssueOut:
     return GraphIssueOut(
-        code=issue.code, message=issue.message, node_id=issue.node_id, field=issue.field
+        code=issue.code,
+        message=issue.message,
+        node_id=issue.node_id,
+        field=issue.field,
+        kind="incomplete" if issue.incomplete else "error",
     )
 
 
 def column_out(column: ColumnSchema) -> SchemaColumnOut:
     return SchemaColumnOut(name=column.name, type=column.type)
+
+
+def row_counts_out(counts: NodeRowCounts) -> RowCountsOut:
+    return RowCountsOut(
+        node_id=counts.node_id,
+        inputs=[
+            InputRowsOut(handle=item.handle, node_id=item.node_id, rows=item.rows)
+            for item in counts.inputs
+        ],
+        output_rows=counts.output_rows,
+    )
 
 
 def validation_out(result: ValidationResult) -> ValidationOut:

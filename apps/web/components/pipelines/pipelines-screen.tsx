@@ -30,7 +30,7 @@ import { ApiError, toApiError } from "@/lib/api/client";
 import { archivePipeline, createPipeline, listPipelines } from "@/lib/api/pipelines";
 import { useApiQuery } from "@/lib/api/use-api-query";
 import { formatDateTime } from "@/lib/format";
-import { EMPTY_GRAPH } from "@/lib/pipeline/model";
+import { starterGraph } from "@/lib/pipeline/model";
 import { RUN_POLL_INTERVAL_MS, isActiveRun } from "@/lib/pipeline/runs";
 import type { PipelineRun, PipelineSummary } from "@/lib/types/api";
 
@@ -71,7 +71,9 @@ export function PipelinesScreen() {
     setCreating(true);
     setCreateError(null);
     try {
-      const created = await createPipeline(name.trim(), EMPTY_GRAPH);
+      // A source already connected to a result: the user picks a dataset,
+      // a name, and adds steps between them (T30).
+      const created = await createPipeline(name.trim(), starterGraph());
       router.push(`/pipelines/${created.id}`);
     } catch (error) {
       setCreateError(toApiError(error));
@@ -100,8 +102,9 @@ export function PipelinesScreen() {
             <h2>새 파이프라인</h2>
           </CardTitle>
           <CardDescription>
-            이름을 정하면 편집 화면이 열립니다. 노드를 연결해 변환 과정을 만들고
-            저장한 뒤 실행하세요.
+            이름을 정하면 ‘데이터 원본’과 ‘결과 저장’이 연결된 편집 화면이 열립니다.
+            원본 데이터셋과 결과 이름을 정하고, 그 사이에 필요한 노드를 넣은 뒤 저장해
+            실행하세요.
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -24,17 +24,22 @@ export type ApiQuery<T> = {
 /**
  * Loads data for `key` and reloads when the key changes. Requests for an
  * outdated key are aborted, so a slow response can never overwrite a newer one.
+ * A `null` key asks for nothing: no request is sent, and the query reports
+ * no data, no error and no loading.
  */
 export function useApiQuery<T>(
-  key: string,
+  key: string | null,
   fetcher: (signal: AbortSignal) => Promise<T>,
 ): ApiQuery<T> {
   const [settled, setSettled] = useState<Settled<T> | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const requestKey = `${key}#${attempt}`;
+  const requestKey = key === null ? null : `${key}#${attempt}`;
   const run = useEffectEvent((signal: AbortSignal) => fetcher(signal));
 
   useEffect(() => {
+    if (requestKey === null) {
+      return;
+    }
     const controller = new AbortController();
     run(controller.signal).then(
       (data) => {
@@ -52,6 +57,9 @@ export function useApiQuery<T>(
   }, [requestKey]);
 
   const reload = useCallback(() => setAttempt((value) => value + 1), []);
+  if (requestKey === null) {
+    return { data: null, error: null, isLoading: false, reload };
+  }
   const isCurrent = settled !== null && settled.key === requestKey;
 
   return {

@@ -37,6 +37,9 @@ export const DEMO = {
 const canvas = (page: Page) => page.getByRole("region", { name: "파이프라인 캔버스" });
 const settings = (page: Page) => page.getByRole("region", { name: "노드 설정" });
 const palette = (page: Page) => page.getByRole("region", { name: "노드 추가" });
+/** The node card on the canvas that shows ``text`` (its summary). */
+const card = (page: Page, text: string) =>
+  canvas(page).locator(".react-flow__node").filter({ hasText: text });
 
 /** Picks the option whose text starts with ``prefix`` (labels carry node summaries). */
 async function connect(select: Locator, prefix: string) {
@@ -94,28 +97,33 @@ test("3: a visual pipeline cleans sales and joins the products", async ({ page }
   await page.getByRole("button", { name: "만들기" }).click();
   await expect(page).toHaveURL(/\/pipelines\/[0-9a-f-]{36}$/);
 
-  await palette(page).getByRole("button", { name: "데이터 원본", exact: true }).click();
+  // The editor opens with a source connected to a result. Steps added while
+  // a node is selected go right behind it.
+  await card(page, "데이터셋을 선택하세요").click();
   await settings(page).getByLabel("데이터셋").selectOption({ label: DEMO.sales });
 
   await palette(page).getByRole("button", { name: "중복 제거", exact: true }).click();
-  await connect(settings(page).getByLabel("입력 연결"), "데이터 원본");
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("source_1");
 
   await palette(page).getByRole("button", { name: "빈 값 행 제거", exact: true }).click();
-  await connect(settings(page).getByLabel("입력 연결"), "중복 제거");
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("drop_duplicates_1");
   await settings(page).getByLabel("어느 열이든 빈 값이 있으면 그 행을 지웁니다").uncheck();
   await settings(page).getByRole("group", { name: "빈 값을 확인할 열" }).getByLabel("amount").check();
+  // 50 orders, 2 duplicates gone, then 2 without an amount.
+  await expect(settings(page).getByText("행 수 입력 48행 → 출력 46행 · 2행 줄어듭니다.")).toBeVisible();
 
   await palette(page).getByRole("button", { name: "데이터 원본", exact: true }).click();
   await settings(page).getByLabel("데이터셋").selectOption({ label: DEMO.products });
 
+  await card(page, "기준 열 1개").click();
   await palette(page).getByRole("button", { name: "결합", exact: true }).click();
-  await connect(settings(page).getByLabel("왼쪽 입력 연결"), "빈 값 행 제거");
+  await expect(settings(page).getByLabel("왼쪽 입력 연결")).toHaveValue("drop_null_1");
   await connect(settings(page).getByLabel("오른쪽 입력 연결"), `데이터 원본 · ${DEMO.products}`);
   await settings(page).getByRole("button", { name: "키 추가" }).click();
   await settings(page).getByRole("group", { name: "키 1" }).getByLabel("왼쪽 열").selectOption("product_id");
 
-  await palette(page).getByRole("button", { name: "결과 저장", exact: true }).click();
-  await connect(settings(page).getByLabel("입력 연결"), "결합");
+  await card(page, "이름을 입력하세요").click();
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("join_1");
   await settings(page).getByLabel("결과 데이터셋 이름").fill(DEMO.result);
 
   await expect(canvas(page).locator(".react-flow__node")).toHaveCount(6);

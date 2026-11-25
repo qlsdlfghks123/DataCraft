@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
 
+from app.api.v1.datasets import AnalyticsStoreDep
 from app.core.config import SettingsDep
 from app.db.models import PipelineRevision
 from app.db.sqlite import SessionDep
@@ -18,12 +19,15 @@ from app.schemas.pipelines import (
     PipelineUpdate,
     RecentRunListOut,
     RecentRunOut,
+    RowCountRequest,
+    RowCountsOut,
     RunListOut,
     RunOut,
     RunRequest,
     ValidateRequest,
     ValidationOut,
     pipeline_out,
+    row_counts_out,
     run_out,
     validation_out,
 )
@@ -142,6 +146,40 @@ def validate(
             session, transformations.get_revision(session, pipeline)
         )
     return validation_out(result)
+
+
+@router.post(
+    "/pipelines/{pipeline_id}/row-counts",
+    response_model=RowCountsOut,
+    responses={
+        **_NOT_FOUND,
+        **_CONFLICT,
+        408: {"model": ErrorResponse},
+        413: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
+    },
+)
+def row_counts(
+    pipeline_id: UuidPath,
+    body: RowCountRequest,
+    request: Request,
+    settings: SettingsDep,
+    session: SessionDep,
+    store: AnalyticsStoreDep,
+) -> RowCountsOut:
+    """Rows reaching each input of one node and rows it passes on.
+
+    Computed from the given (possibly unsaved) graph; nothing is stored. A
+    count that cannot be made yet is null. One count runs at a time: a newer
+    request stops the one still counting (which ends with 409). Stopped after
+    the SQL time limit (408); a join over the join limit is refused (413).
+    """
+    transformations.get_pipeline(session, pipeline_id)
+    gate: transformations.RowCountGate = request.app.state.row_count_gate
+    counts = transformations.count_node_rows(
+        session, store, settings, gate, body.graph, body.node_id
+    )
+    return row_counts_out(counts)
 
 
 @router.post(

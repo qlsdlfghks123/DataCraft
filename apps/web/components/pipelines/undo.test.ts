@@ -155,3 +155,32 @@ describe("undo entries", () => {
     expect(describeUndo(removal, "anything")).toBe("‘행 필터’ 노드를 삭제했습니다.");
   });
 });
+
+describe("auto layout", () => {
+  it("puts back only the places, keeping nodes added since and every connection", () => {
+    const entry: UndoEntry = {
+      kind: "layout",
+      positions: new Map([
+        ["src", { x: 40, y: 400 }],
+        ["f", { x: -10, y: 5 }],
+      ]),
+    };
+    const laidOut = [
+      ...NODES.map((node, index) => ({ ...node, position: { x: index * 260, y: 0 } })),
+      { ...flowNode("sort", "later"), position: { x: 900, y: 0 } },
+    ];
+
+    const restored = undoEntry(laidOut, EDGES, entry);
+
+    expect(restored.nodes.map((node) => [node.id, node.position])).toEqual([
+      ["src", { x: 40, y: 400 }],
+      ["f", { x: -10, y: 5 }],
+      ["out", { x: 520, y: 0 }],
+      ["later", { x: 900, y: 0 }],
+    ]);
+    expect(restored.edges).toEqual(EDGES);
+    expect(restored.settings).toBeUndefined();
+    expect(undoDiscardsEdits(entry, "anything")).toBe(false);
+    expect(describeUndo(entry, "anything")).toBe("노드를 자동으로 정렬했습니다.");
+  });
+});

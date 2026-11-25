@@ -722,6 +722,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pipelines/{pipeline_id}/row-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Row Counts
+         * @description Rows reaching each input of one node and rows it passes on.
+         *
+         *     Computed from the given (possibly unsaved) graph; nothing is stored. A
+         *     count that cannot be made yet is null. One count runs at a time: a newer
+         *     request stops the one still counting (which ends with 409). Stopped after
+         *     the SQL time limit (408); a join over the join limit is refused (413).
+         */
+        post: operations["row_counts_api_v1_pipelines__pipeline_id__row_counts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pipelines/{pipeline_id}/run": {
         parameters: {
             query?: never;
@@ -1729,6 +1754,11 @@ export interface components {
             code: string;
             /** Field */
             field: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "incomplete" | "error";
             /** Message */
             message: string;
             /** Node Id */
@@ -1827,6 +1857,15 @@ export interface components {
             /** Job Id */
             job_id: string;
             version: components["schemas"]["DatasetVersionOut"];
+        };
+        /** InputRowsOut */
+        InputRowsOut: {
+            /** Handle */
+            handle: string;
+            /** Node Id */
+            node_id: string;
+            /** Rows */
+            rows: number | null;
         };
         /** JobListOut */
         JobListOut: {
@@ -2500,6 +2539,27 @@ export interface components {
             only_in_base: number;
             /** Only In Target */
             only_in_target: number;
+        };
+        /**
+         * RowCountRequest
+         * @description Count rows around one node of this (possibly unsaved) graph.
+         */
+        RowCountRequest: {
+            graph: components["schemas"]["PipelineGraph"];
+            /** Node Id */
+            node_id: string;
+        };
+        /**
+         * RowCountsOut
+         * @description Rows reaching each connected input of a node and rows it passes on.
+         */
+        RowCountsOut: {
+            /** Inputs */
+            inputs: components["schemas"]["InputRowsOut"][];
+            /** Node Id */
+            node_id: string;
+            /** Output Rows */
+            output_rows: number | null;
         };
         /** RunInputOut */
         RunInputOut: {
@@ -5208,6 +5268,95 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    row_counts_api_v1_pipelines__pipeline_id__row_counts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RowCountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RowCountsOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

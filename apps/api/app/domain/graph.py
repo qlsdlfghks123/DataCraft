@@ -55,6 +55,9 @@ class GraphIssue:
     message: str
     node_id: str | None = None
     field: str | None = None
+    #: The graph is still being set up here (nothing chosen, typed or connected
+    #: yet) rather than wrong. It still blocks a run (T30).
+    incomplete: bool = False
 
 
 class GraphValidationError(Exception):
@@ -121,7 +124,7 @@ def _structure_issues(graph: PipelineGraph) -> tuple[list[GraphIssue], dict[str,
             )
         nodes[node.id] = node
     if not nodes:
-        issues.append(GraphIssue(INVALID_CODE, "노드가 하나도 없습니다."))
+        issues.append(GraphIssue(INVALID_CODE, "노드가 하나도 없습니다.", incomplete=True))
         return issues, {}
 
     wiring: dict[str, dict[str, str]] = {node_id: {} for node_id in nodes}
@@ -165,7 +168,9 @@ def _structure_issues(graph: PipelineGraph) -> tuple[list[GraphIssue], dict[str,
         for port in NODE_INPUT_PORTS[node.type]:
             if port not in wiring[node.id]:
                 issues.append(
-                    GraphIssue(INVALID_CODE, "입력이 연결되지 않았습니다.", node.id, port)
+                    GraphIssue(
+                        INVALID_CODE, "입력이 연결되지 않았습니다.", node.id, port, incomplete=True
+                    )
                 )
         if isinstance(node, OutputNode):
             if outgoing[node.id]:
@@ -174,16 +179,21 @@ def _structure_issues(graph: PipelineGraph) -> tuple[list[GraphIssue], dict[str,
                 )
         elif outgoing[node.id] == 0:
             issues.append(
-                GraphIssue(INVALID_CODE, "이 노드의 결과가 어디에도 쓰이지 않습니다.", node.id)
+                GraphIssue(
+                    INVALID_CODE,
+                    "이 노드의 결과가 어디에도 쓰이지 않습니다.",
+                    node.id,
+                    incomplete=True,
+                )
             )
 
     output_count = sum(1 for node in nodes.values() if isinstance(node, OutputNode))
     if output_count == 0:
-        issues.append(GraphIssue(INVALID_CODE, "결과 저장 노드가 필요합니다."))
+        issues.append(GraphIssue(INVALID_CODE, "결과 저장 노드가 필요합니다.", incomplete=True))
     elif output_count > 1:
         issues.append(GraphIssue(INVALID_CODE, "결과 저장 노드는 하나만 둘 수 있습니다."))
     if not any(isinstance(node, SourceNode) for node in nodes.values()):
-        issues.append(GraphIssue(INVALID_CODE, "데이터 원본 노드가 필요합니다."))
+        issues.append(GraphIssue(INVALID_CODE, "데이터 원본 노드가 필요합니다.", incomplete=True))
     return issues, wiring
 
 
@@ -358,6 +368,7 @@ def analyze_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> Graph
                             "원본 데이터셋을 선택해 주세요.",
                             node.id,
                             "dataset_version_id",
+                            incomplete=True,
                         )
                     )
                     continue
@@ -373,7 +384,11 @@ def analyze_graph(graph: PipelineGraph, resolve_source: SourceResolver) -> Graph
             issues.append(GraphIssue(INVALID_CODE, exc.message, node.id, "dataset_version_id"))
             continue
         except NodeValidationError as exc:
-            issues.append(GraphIssue(INVALID_CODE, exc.message, exc.node_id, exc.field))
+            issues.append(
+                GraphIssue(
+                    INVALID_CODE, exc.message, exc.node_id, exc.field, incomplete=exc.incomplete
+                )
+            )
             continue
         compiled[node_id] = CompiledNode(
             node=node, inputs={port: wiring[node_id][port] for port in ports}, schema=schema

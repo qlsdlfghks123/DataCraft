@@ -2201,6 +2201,14 @@
             ],
             "title": "Field"
           },
+          "kind": {
+            "enum": [
+              "incomplete",
+              "error"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "message": {
             "title": "Message",
             "type": "string"
@@ -2221,7 +2229,8 @@
           "code",
           "message",
           "node_id",
-          "field"
+          "field",
+          "kind"
         ],
         "title": "GraphIssueOut",
         "type": "object"
@@ -2433,6 +2442,37 @@
           "job_id"
         ],
         "title": "ImportResponse",
+        "type": "object"
+      },
+      "InputRowsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "handle": {
+            "title": "Handle",
+            "type": "string"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rows"
+          }
+        },
+        "required": [
+          "handle",
+          "node_id",
+          "rows"
+        ],
+        "title": "InputRowsOut",
         "type": "object"
       },
       "JobListOut": {
@@ -4258,6 +4298,61 @@
           "in_both"
         ],
         "title": "RowComparisonOut",
+        "type": "object"
+      },
+      "RowCountRequest": {
+        "additionalProperties": false,
+        "description": "Count rows around one node of this (possibly unsaved) graph.",
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/PipelineGraph"
+          },
+          "node_id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "graph",
+          "node_id"
+        ],
+        "title": "RowCountRequest",
+        "type": "object"
+      },
+      "RowCountsOut": {
+        "additionalProperties": false,
+        "description": "Rows reaching each connected input of a node and rows it passes on.",
+        "properties": {
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/InputRowsOut"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "output_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Rows"
+          }
+        },
+        "required": [
+          "node_id",
+          "inputs",
+          "output_rows"
+        ],
+        "title": "RowCountsOut",
         "type": "object"
       },
       "RunInputOut": {
@@ -8693,6 +8788,122 @@
           }
         },
         "summary": "Archive",
+        "tags": [
+          "pipelines"
+        ]
+      }
+    },
+    "/api/v1/pipelines/{pipeline_id}/row-counts": {
+      "post": {
+        "description": "Rows reaching each input of one node and rows it passes on.\n\nComputed from the given (possibly unsaved) graph; nothing is stored. A\ncount that cannot be made yet is null. One count runs at a time: a newer\nrequest stops the one still counting (which ends with 409). Stopped after\nthe SQL time limit (408); a join over the join limit is refused (413).",
+        "operationId": "row_counts_api_v1_pipelines__pipeline_id__row_counts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pipeline_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Pipeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RowCountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RowCountsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Row Counts",
         "tags": [
           "pipelines"
         ]

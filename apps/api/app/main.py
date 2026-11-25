@@ -31,6 +31,7 @@ from app.services.imports import ImportGate
 from app.services.quality import QualityGate
 from app.services.query_executor import QueryRegistry
 from app.services.recovery import reconcile_unpublished
+from app.services.transformations import RowCountGate
 from app.workers.jobs import JobRunner
 
 logger = get_logger("main")
@@ -70,6 +71,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.quality_gate = QualityGate()
     # Imports at the same time are capped (each holds a whole table in memory).
     app.state.import_gate = ImportGate(settings.import_max_concurrent)
+    # Row counts for the pipeline editor: one at a time, the newest wins (T30).
+    app.state.row_count_gate = RowCountGate()
 
     runner = JobRunner()
     app.state.job_runner = runner

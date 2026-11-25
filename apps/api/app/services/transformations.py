@@ -12,6 +12,8 @@ import threading
 import time
 import traceback
 import unicodedata
+from collections.abc import Callable, Collection, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
@@ -37,6 +39,7 @@ from app.db.models import (
 from app.db.types import new_id, new_physical_table_name, utcnow
 from app.domain.graph import (
     CompiledGraph,
+    CompiledNode,
     GraphIssue,
     GraphValidationError,
     SourceResolver,
@@ -47,12 +50,14 @@ from app.domain.graph import (
 from app.domain.nodes import (
     INPUT_PORT,
     LEFT_PORT,
+    NODE_INPUT_PORTS,
     RIGHT_PORT,
     ColumnSchema,
     NodeExecutionError,
     TableSchema,
     build,
     collect,
+    collect_stoppable,
     join_row_count,
 )
 from app.domain.pipeline import GraphSettings, JoinNode, OutputNode, PipelineGraph, SourceNode
@@ -304,6 +309,237 @@ def validate_graph(session: Session, graph: PipelineGraph) -> ValidationResult:
 
 def validate_revision(session: Session, revision: PipelineRevision) -> ValidationResult:
     return validate_graph(session, PipelineGraph.model_validate(revision.graph_json))
+
+
+# --- row counts of one node (T30) -------------------------------------------
+
+
+@dataclass(frozen=True)
+class InputRows:
+    """Rows arriving at one input of the counted node."""
+
+    handle: str
+    #: The node connected to this input.
+    node_id: str
+    #: Null while the node feeding the input is not set up (cannot be computed).
+    rows: int | None
+
+
+@dataclass(frozen=True)
+class NodeRowCounts:
+    node_id: str
+    #: One entry per connected input, in the order of the node's inputs.
+    inputs: list[InputRows]
+    #: Rows the node passes on (for a result: the rows it would store); null
+    #: while the node itself is not set up.
+    output_rows: int | None
+
+
+class _CountTimeout(Exception):
+    """The count used up its time."""
+
+
+class RowCountGate:
+    """Rows are counted for one node at a time; a newer request stops an older one.
+
+    The editor asks again whenever the selected node or the graph changes, so
+    a count still running is no longer wanted: it is cancelled at once and
+    stops at its next checkpoint, and the newer request waits for it.
+    """
+
+    def __init__(self) -> None:
+        self._turn = threading.Lock()
+        self._guard = threading.Lock()
+        self._current: CancelToken | None = None
+
+    @contextmanager
+    def slot(self, wait_seconds: float) -> Iterator[CancelToken]:
+        token = CancelToken()
+        with self._guard:
+            if self._current is not None:
+                self._current.cancel()
+            self._current = token
+        if not self._turn.acquire(timeout=wait_seconds):
+            raise AppError(
+                ErrorCode.RESOURCE_LIMIT,
+                "앞선 행 수 세기가 아직 끝나지 않았습니다. 잠시 뒤 다시 시도해 주세요.",
+                status_code=429,
+            )
+        try:
+            yield token
+        finally:
+            self._turn.release()
+            with self._guard:
+                if self._current is token:
+                    self._current = None
+
+
+def _rows_of(frame: pl.LazyFrame, checkpoint: Callable[[], None]) -> int:
+    try:
+        counted = collect_stoppable(frame.select(pl.len()), checkpoint)
+    except pl.exceptions.PolarsError as exc:
+        raise NodeExecutionError(
+            "데이터를 처리하는 중 오류가 발생했습니다. 합계가 표현 범위를 넘었을 수 있습니다."
+        ) from exc
+    return int(counted.item())
+
+
+def _count_rows(
+    compiled: Mapping[str, CompiledNode],
+    target_id: str,
+    feeders: Collection[str],
+    store: AnalyticsStore,
+    session: Session,
+    graph_settings: GraphSettings,
+    settings: Settings,
+    checkpoint: Callable[[], None],
+) -> dict[str, int]:
+    """Rows produced by the target node and by the nodes feeding it.
+
+    Only what they read from is built, in the same way a run builds it (a
+    join is sized before it is built, and refused over the same limit). The
+    feeding nodes are materialized once, so the target is counted from them.
+    Only compiled nodes may be asked for: their inputs are compiled too.
+    """
+    wanted = [node_id for node_id in (*feeders, target_id) if node_id in compiled]
+    needed: list[str] = []
+    seen: set[str] = set()
+
+    def visit(node_id: str) -> None:
+        if node_id in seen:
+            return
+        seen.add(node_id)
+        for source in compiled[node_id].inputs.values():
+            visit(source)
+        needed.append(node_id)
+
+    for node_id in wanted:
+        visit(node_id)
+    read_by_others = {source for node_id in needed for source in compiled[node_id].inputs.values()}
+
+    frames: dict[str, pl.LazyFrame] = {}
+    tables: dict[str, pl.DataFrame] = {}
+    counts: dict[str, int] = {}
+
+    def materialize(node_id: str) -> pl.DataFrame:
+        if node_id not in tables:
+            tables[node_id] = collect(frames[node_id], compiled[node_id].schema, checkpoint)
+            frames[node_id] = tables[node_id].lazy()
+        return tables[node_id]
+
+    for node_id in needed:
+        checkpoint()
+        item = compiled[node_id]
+        node = item.node
+        if isinstance(node, SourceNode):
+            version = session.get(DatasetVersion, node.params.dataset_version_id)
+            if version is None:  # pragma: no cover - checked during analysis
+                raise NodeExecutionError("원본 데이터셋 버전을 찾을 수 없습니다.")
+            if node_id not in read_by_others:
+                # Counted, not read: the stored version knows its size.
+                counts[node_id] = version.row_count
+                continue
+            tables[node_id] = store.read_frame(version.physical_table, checkpoint=checkpoint)
+            inputs = {INPUT_PORT: tables[node_id].lazy()}
+            schemas = {INPUT_PORT: item.schema}
+        else:
+            if isinstance(node, JoinNode):
+                left = materialize(item.inputs[LEFT_PORT])
+                right = materialize(item.inputs[RIGHT_PORT])
+                rows = join_row_count(node, left, right, checkpoint)
+                if rows > settings.pipeline_max_join_rows:
+                    raise AppError(
+                        ErrorCode.RESOURCE_LIMIT,
+                        f"결합 노드 ‘{node.id}’의 결과가 {rows:,}행이 되어 세지 않았습니다. "
+                        f"최대 {settings.pipeline_max_join_rows:,}행까지 결합할 수 있습니다.",
+                        status_code=413,
+                    )
+                counts[node_id] = rows
+            inputs = {port: frames[source] for port, source in item.inputs.items()}
+            schemas = {port: compiled[source].schema for port, source in item.inputs.items()}
+        frames[node_id] = build(node, inputs, schemas, graph_settings)
+        if node_id != target_id and node_id in feeders and node_id not in counts:
+            counts[node_id] = materialize(node_id).height
+
+    if target_id in compiled and target_id not in counts:
+        counts[target_id] = _rows_of(frames[target_id], checkpoint)
+    return counts
+
+
+def count_node_rows(
+    session: Session,
+    store: AnalyticsStore,
+    settings: Settings,
+    gate: RowCountGate,
+    graph: PipelineGraph,
+    node_id: str,
+) -> NodeRowCounts:
+    """How many rows reach each input of ``node_id`` and how many it passes on.
+
+    Works on a graph that is still being set up: a count that cannot be made
+    yet (the node or what feeds it is not set up) is ``None``. Nothing is
+    stored. The count shares the SQL Studio time limit
+    (``sql_timeout_seconds``), like the other answers computed while the
+    user waits (chart data, version comparison).
+    """
+    nodes = {node.id: node for node in graph.nodes}
+    target = nodes.get(node_id)
+    if target is None:
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR,
+            "입력값이 올바르지 않습니다.",
+            status_code=422,
+            details=[ErrorDetail(field="node_id", message="그래프에 없는 노드입니다.")],
+        )
+    analysis = analyze_graph(graph, source_resolver(session))
+    wiring: dict[str, str] = {}
+    for edge in graph.edges:
+        if edge.target == node_id and edge.source in nodes:
+            wiring.setdefault(edge.target_handle, edge.source)
+    feeding = [(port, wiring[port]) for port in NODE_INPUT_PORTS[target.type] if port in wiring]
+    feeders = {source for _port, source in feeding}
+    counts: dict[str, int] = {}
+    if any(item in analysis.compiled for item in (*feeders, node_id)):
+        timeout = settings.sql_timeout_seconds
+        with gate.slot(timeout) as token:
+            deadline = time.monotonic() + timeout
+
+            def checkpoint() -> None:
+                token.raise_if_cancelled()
+                if time.monotonic() > deadline:
+                    raise _CountTimeout
+
+            try:
+                counts = _count_rows(
+                    analysis.compiled,
+                    node_id,
+                    feeders,
+                    store,
+                    session,
+                    graph.settings,
+                    settings,
+                    checkpoint,
+                )
+            except JobCancelled as cancelled:
+                raise AppError(
+                    ErrorCode.CANCELLED,
+                    "새 요청이 와서 이전 행 수 세기를 멈췄습니다.",
+                    status_code=409,
+                ) from cancelled
+            except _CountTimeout as timed_out:
+                raise AppError(
+                    ErrorCode.RESOURCE_LIMIT,
+                    f"행 수를 {timeout:g}초 안에 세지 못해 중단했습니다. "
+                    "입력을 줄이거나 결합 조건을 확인해 주세요.",
+                    status_code=408,
+                ) from timed_out
+            except NodeExecutionError as error:
+                raise AppError(ErrorCode.PIPELINE_FAILED, error.message, status_code=422) from error
+    return NodeRowCounts(
+        node_id=node_id,
+        inputs=[InputRows(port, source, counts.get(source)) for port, source in feeding],
+        output_rows=counts.get(node_id),
+    )
 
 
 # --- execution --------------------------------------------------------------

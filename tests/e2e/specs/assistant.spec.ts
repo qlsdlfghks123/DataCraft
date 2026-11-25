@@ -121,10 +121,10 @@ test("pipeline editor: a proposed node is applied to the canvas and undone", asy
   await page.getByLabel("파이프라인 이름").filter({ visible: true }).fill(pipelineName);
   await page.getByRole("button", { name: "만들기" }).click();
   await expect(page).toHaveURL(/\/pipelines\/[0-9a-f-]{36}$/);
-  await palette(page).getByRole("button", { name: "데이터 원본", exact: true }).click();
+  // A new pipeline already connects a source to a result (T30).
+  await nodeCards(page).filter({ hasText: "데이터셋을 선택하세요" }).click();
   await settings(page).getByLabel("데이터셋").selectOption({ label: datasetName });
-  await palette(page).getByRole("button", { name: "결과 저장", exact: true }).click();
-  await settings(page).getByLabel("입력 연결").selectOption({ index: 1 });
+  await nodeCards(page).filter({ hasText: "이름을 입력하세요" }).click();
   await settings(page).getByLabel("결과 데이터셋 이름").fill(outputName);
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(page.getByText(/리비전 \d+ · 저장됨/)).toBeVisible();

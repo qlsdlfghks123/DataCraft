@@ -402,6 +402,196 @@ export function withLayout(graph: PipelineGraph): PipelineGraph {
 }
 
 /**
+ * What a new pipeline starts with (T30): a source connected to a result,
+ * both still to be set up. Nodes added while the source is selected go
+ * between the two (`addNode`).
+ */
+export function starterGraph(): PipelineGraph {
+  const source = createNode("source", [], { x: 0, y: 0 });
+  const output = createNode("output", [source.id], { x: COLUMN_GAP, y: 0 });
+  return {
+    schema_version: 1,
+    nodes: [source, output],
+    edges: [{ source: source.id, target: output.id, target_handle: INPUT_HANDLE }],
+    settings: { on_null_comparison: "exclude" },
+  };
+}
+
+/** Node ids reachable from `start` along the connections, `start` excluded. */
+function downstreamOf(edges: readonly GraphEdge[], start: string): Set<string> {
+  const reached = new Set<string>();
+  const stack = [start];
+  while (stack.length > 0) {
+    const current = stack.pop() as string;
+    for (const edge of edges) {
+      if (edge.source === current && !reached.has(edge.target) && edge.target !== start) {
+        reached.add(edge.target);
+        stack.push(edge.target);
+      }
+    }
+  }
+  return reached;
+}
+
+/**
+ * The first place at column `x`, from `y` downwards, that no node of
+ * `placed` occupies.
+ */
+function freeSlot(x: number, y: number, placed: readonly Point[]): Point {
+  let candidate = y;
+  while (
+    placed.some(
+      (point) =>
+        Math.abs(point.x - x) < COLUMN_GAP / 2 && Math.abs(point.y - candidate) < ROW_GAP / 2,
+    )
+  ) {
+    candidate += ROW_GAP;
+  }
+  return { x, y: candidate };
+}
+
+/** The graph with a node added from the palette, and the id of that node. */
+export type NodeAddition = { graph: PipelineGraph; nodeId: string };
+
+/**
+ * Adds a node of `type` from the palette.
+ *
+ * With a node selected (`afterId`) that has an output, a node with an input
+ * goes right behind it: the selected node feeds the new node (its first
+ * input), and what the selected node fed before now comes from the new node
+ * (unless the new node is a result, which feeds nothing). The nodes further
+ * down move one column to the right to make room. Otherwise the node is only
+ * placed (`nextNodePosition`) and left unconnected.
+ */
+export function addNode(
+  graph: PipelineGraph,
+  type: GraphNodeType,
+  afterId: string | null,
+): NodeAddition {
+  const ids = graph.nodes.map((node) => node.id);
+  const after = graph.nodes.find((node) => node.id === afterId) ?? null;
+  const info = nodeTypeInfo(type);
+  const placedOf = (nodes: readonly GraphNode[]) =>
+    nodes.map((node) => ({ type: node.type, position: node.position ?? { x: 0, y: 0 } }));
+
+  if (after === null || !nodeTypeInfo(after.type).hasOutput || info.inputs.length === 0) {
+    const node = createNode(type, ids, nextNodePosition(type, placedOf(graph.nodes)));
+    return { graph: { ...graph, nodes: [...graph.nodes, node] }, nodeId: node.id };
+  }
+
+  const origin = after.position ?? { x: 0, y: 0 };
+  const takesOver = info.hasOutput;
+  const moved = takesOver ? downstreamOf(graph.edges, after.id) : new Set<string>();
+  const nodes = graph.nodes.map((node) =>
+    moved.has(node.id) && node.position
+      ? { ...node, position: { x: node.position.x + COLUMN_GAP, y: node.position.y } }
+      : node,
+  );
+  const position = freeSlot(
+    origin.x + COLUMN_GAP,
+    origin.y,
+    nodes.flatMap((node) => (node.position ? [node.position] : [])),
+  );
+  const node = createNode(type, ids, position);
+  const firstInput = info.inputs[0].handle;
+  const edges = graph.edges.map((edge) =>
+    takesOver && edge.source === after.id ? { ...edge, source: node.id } : edge,
+  );
+  return {
+    graph: {
+      ...graph,
+      nodes: [...nodes, node],
+      edges: [...edges, { source: after.id, target: node.id, target_handle: firstInput }],
+    },
+    nodeId: node.id,
+  };
+}
+
+/**
+ * Places every node anew, left to right in the order data flows (T30): a
+ * node goes one column to the right of the deepest node it reads from, and
+ * within a column nodes sit at the height of the nodes they read from
+ * (sources keep their order from top to bottom), never closer than one row.
+ * Only positions change.
+ */
+export function autoLayout(graph: PipelineGraph): PipelineGraph {
+  const ids = new Set(graph.nodes.map((node) => node.id));
+  const parents = new Map<string, string[]>();
+  for (const edge of graph.edges) {
+    if (ids.has(edge.source) && ids.has(edge.target)) {
+      parents.set(edge.target, [...(parents.get(edge.target) ?? []), edge.source]);
+    }
+  }
+  const depth = new Map<string, number>();
+  const resolve = (nodeId: string, trail: Set<string>): number => {
+    const known = depth.get(nodeId);
+    if (known !== undefined) {
+      return known;
+    }
+    if (trail.has(nodeId)) {
+      // A loop (shown as a problem): the node stays where the walk reached it.
+      return 0;
+    }
+    trail.add(nodeId);
+    const above = (parents.get(nodeId) ?? []).map((parent) => resolve(parent, trail));
+    trail.delete(nodeId);
+    const value = above.length === 0 ? 0 : Math.max(...above) + 1;
+    depth.set(nodeId, value);
+    return value;
+  };
+  const columns = new Map<number, GraphNode[]>();
+  for (const node of graph.nodes) {
+    const column = resolve(node.id, new Set());
+    columns.set(column, [...(columns.get(column) ?? []), node]);
+  }
+
+  const placedY = new Map<string, number>();
+  const current = (node: GraphNode) => node.position?.y ?? 0;
+  for (const column of [...columns.keys()].sort((a, b) => a - b)) {
+    const members = columns.get(column) ?? [];
+    const wanted = new Map(
+      members.map((node) => {
+        const above = (parents.get(node.id) ?? []).flatMap((parent) => {
+          const y = placedY.get(parent);
+          return y === undefined ? [] : [y];
+        });
+        return [
+          node.id,
+          above.length > 0 ? above.reduce((sum, y) => sum + y, 0) / above.length : null,
+        ] as const;
+      }),
+    );
+    // Nodes that read from nothing keep their top-to-bottom order.
+    const loose = members
+      .filter((node) => wanted.get(node.id) === null)
+      .sort((a, b) => current(a) - current(b));
+    loose.forEach((node, index) => wanted.set(node.id, index * ROW_GAP));
+    const ordered = [...members].sort(
+      (a, b) =>
+        (wanted.get(a.id) ?? 0) - (wanted.get(b.id) ?? 0) ||
+        current(a) - current(b) ||
+        byId(a, b),
+    );
+    let floor = Number.NEGATIVE_INFINITY;
+    for (const node of ordered) {
+      const y = Math.max(wanted.get(node.id) ?? 0, floor);
+      placedY.set(node.id, y);
+      floor = y + ROW_GAP;
+    }
+  }
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) => ({
+      ...node,
+      position: {
+        x: (depth.get(node.id) ?? 0) * COLUMN_GAP,
+        y: Math.round(placedY.get(node.id) ?? 0),
+      },
+    })),
+  };
+}
+
+/**
  * The canvas after an AI proposal is applied: the proposal's nodes, edges and
  * graph settings (the current settings if it has none). A node the canvas
  * already has (same id) keeps its place; a new node without a position is

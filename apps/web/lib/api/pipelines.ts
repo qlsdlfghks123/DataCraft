@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api/client";
 import type {
   GraphValidation,
+  NodeRowCounts,
   Pipeline,
   PipelineGraph,
   PipelineList,
@@ -62,6 +63,24 @@ export function validateGraph(
     method: "POST",
     headers: JSON_HEADERS,
     body: JSON.stringify({ graph }),
+    signal,
+  });
+}
+
+/**
+ * Rows reaching each input of `nodeId` and rows it produces, computed from
+ * the given (possibly unsaved) graph. Nothing is stored.
+ */
+export function countNodeRows(
+  pipelineId: string,
+  graph: PipelineGraph,
+  nodeId: string,
+  signal?: AbortSignal,
+): Promise<NodeRowCounts> {
+  return apiFetch<NodeRowCounts>(`${pipelinePath(pipelineId)}/row-counts`, {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ graph, node_id: nodeId }),
     signal,
   });
 }

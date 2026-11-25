@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_GRAPH,
   NODE_TYPES,
+  addNode,
   applyProposal,
+  autoLayout,
   connectableSources,
   createNode,
   inputColumns,
@@ -13,6 +15,7 @@ import {
   removeNode,
   semanticKey,
   setNodeInput,
+  starterGraph,
   withLayout,
   wouldCreateCycle,
 } from "@/lib/pipeline/model";
@@ -604,5 +607,171 @@ describe("nodeSummary", () => {
     expect(nodeSummary({ id: "o", type: "output", params: { dataset_name: "결과" } })).toBe(
       "결과",
     );
+  });
+});
+
+describe("starterGraph", () => {
+  it("connects a source to a result, both still to be set up", () => {
+    const graph = starterGraph();
+
+    expect(graph.nodes.map((node) => [node.id, node.type, node.position])).toEqual([
+      ["source_1", "source", { x: 0, y: 0 }],
+      ["output_1", "output", { x: 260, y: 0 }],
+    ]);
+    expect(graph.nodes.map((node) => node.params)).toEqual([
+      { dataset_version_id: null },
+      { dataset_name: "" },
+    ]);
+    expect(graph.edges).toEqual([edge("source_1", "output_1")]);
+  });
+});
+
+describe("addNode", () => {
+  const at = (x: number, y: number) => ({ x, y });
+  const chain: PipelineGraph = {
+    schema_version: 1,
+    nodes: [
+      { id: "s", type: "source", params: { dataset_version_id: null }, position: at(0, 0) },
+      { id: "f", type: "filter", params: { column: "", operator: "eq", value: null }, position: at(260, 0) },
+      { id: "o", type: "output", params: { dataset_name: "" }, position: at(520, 0) },
+    ],
+    edges: [edge("s", "f"), edge("f", "o")],
+  };
+  const positions = (graph: PipelineGraph) =>
+    Object.fromEntries(graph.nodes.map((node) => [node.id, node.position]));
+
+  it("goes right behind the selected node and takes over what it fed", () => {
+    const { graph, nodeId } = addNode(chain, "sort", "s");
+
+    expect(nodeId).toBe("sort_1");
+    expect(graph.edges).toEqual([edge("sort_1", "f"), edge("f", "o"), edge("s", "sort_1")]);
+    expect(positions(graph)).toEqual({
+      s: at(0, 0),
+      sort_1: at(260, 0),
+      f: at(520, 0),
+      o: at(780, 0),
+    });
+  });
+
+  it("takes over every connection of a node whose result fans out", () => {
+    const fan: PipelineGraph = {
+      ...chain,
+      nodes: [
+        ...chain.nodes,
+        { id: "g", type: "group_by", params: { keys: [], aggregations: [] }, position: at(260, 130) },
+      ],
+      edges: [...chain.edges, edge("s", "g")],
+    };
+
+    const { graph } = addNode(fan, "drop_null", "s");
+
+    expect(graph.edges.filter((item) => item.source === "drop_null_1").map((item) => item.target)).toEqual(
+      ["f", "g"],
+    );
+    expect(graph.edges.filter((item) => item.source === "s")).toEqual([edge("s", "drop_null_1")]);
+  });
+
+  it("connects a join by its left input", () => {
+    const { graph } = addNode(chain, "join", "f");
+
+    expect(graph.edges).toContainEqual({ source: "f", target: "join_1", target_handle: "left" });
+    expect(graph.edges).toContainEqual(edge("join_1", "o"));
+  });
+
+  it("adds a result beside the selected node without moving anything", () => {
+    const { graph, nodeId } = addNode(chain, "output", "f");
+
+    expect(graph.edges).toEqual([edge("s", "f"), edge("f", "o"), edge("f", nodeId)]);
+    // The place right of the filter is the old result's; the new one goes below it.
+    expect(positions(graph)[nodeId]).toEqual(at(520, 130));
+    expect(positions(graph).o).toEqual(at(520, 0));
+  });
+
+  it("only places the node when nothing that can feed it is selected", () => {
+    for (const [type, after] of [
+      ["filter", null],
+      ["filter", "o"],
+      ["source", "s"],
+    ] as const) {
+      const { graph, nodeId } = addNode(chain, type, after);
+
+      expect(graph.edges).toEqual(chain.edges);
+      const added = graph.nodes.find((node) => node.id === nodeId);
+      expect(added?.position).toEqual(
+        nextNodePosition(
+          type,
+          chain.nodes.map((node) => ({ type: node.type, position: node.position ?? at(0, 0) })),
+        ),
+      );
+    }
+  });
+});
+
+describe("autoLayout", () => {
+  it("lays a chain out from left to right", () => {
+    const graph: PipelineGraph = {
+      schema_version: 1,
+      nodes: [
+        { id: "o", type: "output", params: { dataset_name: "" }, position: { x: 5, y: 900 } },
+        { id: "s", type: "source", params: { dataset_version_id: null }, position: { x: 400, y: 3 } },
+        { id: "f", type: "filter", params: { column: "", operator: "eq" }, position: { x: -70, y: 40 } },
+      ],
+      edges: [edge("s", "f"), edge("f", "o")],
+    };
+
+    const laidOut = autoLayout(graph);
+
+    expect(laidOut.nodes.map((node) => [node.id, node.position])).toEqual([
+      ["o", { x: 520, y: 0 }],
+      ["s", { x: 0, y: 0 }],
+      ["f", { x: 260, y: 0 }],
+    ]);
+    expect(laidOut.edges).toEqual(graph.edges);
+    expect(semanticKey(laidOut)).toBe(semanticKey(graph));
+  });
+
+  it("puts a join between its inputs and keeps sources in their order", () => {
+    const graph: PipelineGraph = {
+      schema_version: 1,
+      nodes: [
+        { id: "b", type: "source", params: { dataset_version_id: null }, position: { x: 0, y: 500 } },
+        { id: "a", type: "source", params: { dataset_version_id: null }, position: { x: 90, y: 10 } },
+        { id: "j", type: "join", params: { how: "inner", keys: [], right_suffix: "_r" }, position: { x: 0, y: 0 } },
+        { id: "o", type: "output", params: { dataset_name: "" }, position: { x: 0, y: 0 } },
+        { id: "loose", type: "sort", params: { keys: [], nulls: "last" }, position: { x: 30, y: 900 } },
+      ],
+      edges: [
+        { source: "a", target: "j", target_handle: "left" },
+        { source: "b", target: "j", target_handle: "right" },
+        edge("j", "o"),
+      ],
+    };
+
+    const at = Object.fromEntries(
+      autoLayout(graph).nodes.map((node) => [node.id, node.position]),
+    );
+
+    // a was above b, so it stays above; the join sits halfway between them.
+    expect(at.a).toEqual({ x: 0, y: 0 });
+    expect(at.b).toEqual({ x: 0, y: 130 });
+    expect(at.j).toEqual({ x: 260, y: 65 });
+    expect(at.o).toEqual({ x: 520, y: 65 });
+    // A node nothing feeds is a start like a source, in the same top-to-bottom order.
+    expect(at.loose).toEqual({ x: 0, y: 260 });
+  });
+
+  it("survives a loop", () => {
+    const graph: PipelineGraph = {
+      schema_version: 1,
+      nodes: [
+        { id: "x", type: "drop_null", params: {} },
+        { id: "y", type: "drop_null", params: {} },
+      ],
+      edges: [edge("x", "y"), edge("y", "x")],
+    };
+
+    const laidOut = autoLayout(graph);
+
+    expect(laidOut.nodes.every((node) => node.position !== null)).toBe(true);
   });
 });

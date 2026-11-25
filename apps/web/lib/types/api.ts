@@ -45,6 +45,7 @@ export type RecentRunList = Schemas["RecentRunListOut"];
 export type GraphIssue = Schemas["GraphIssueOut"];
 export type SchemaColumn = Schemas["SchemaColumnOut"];
 export type GraphValidation = Schemas["ValidationOut"];
+export type NodeRowCounts = Schemas["RowCountsOut"];
 
 export type SqlTable = Schemas["SqlTableOut"];
 export type SqlTables = Schemas["SqlTablesOut"];

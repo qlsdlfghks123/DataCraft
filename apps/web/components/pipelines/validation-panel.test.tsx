@@ -74,6 +74,7 @@ describe("ValidationPanel", () => {
           message: "‘amount’ 열이 입력 데이터에 없습니다.",
           node_id: "big",
           field: "column",
+          kind: "error",
         },
       ],
       node_schemas: { src: [COLUMNS[0]] },
@@ -85,9 +86,72 @@ describe("ValidationPanel", () => {
     expect(screen.getByText("문제 1개")).toBeTruthy();
     expect(rows()).toEqual([
       ["1", "데이터 원본데이터셋을 선택하세요", "정상", "1개id (정수)"],
-      ["2", "행 필터amount 보다 큼 1", "‘amount’ 열이 입력 데이터에 없습니다.", "—"],
+      ["2", "행 필터amount 보다 큼 1", "문제: ‘amount’ 열이 입력 데이터에 없습니다.", "—"],
       ["3", "결과 저장정리된 매출", "앞 단계의 문제로 확인하지 못함", "—"],
     ]);
+  });
+
+  it("shows settings still to make apart from problems", () => {
+    const unset = (node_id: string | null, message: string, field: string | null = null) => ({
+      code: "PIPELINE_INVALID",
+      message,
+      node_id,
+      field,
+      kind: "incomplete" as const,
+    });
+    const { rerender } = render(
+      <ValidationPanel
+        graph={GRAPH}
+        validation={query({
+          data: result({
+            issues: [
+              unset("src", "원본 데이터셋을 선택해 주세요.", "dataset_version_id"),
+              unset(null, "결과 저장 노드가 필요합니다."),
+            ],
+          }),
+        })}
+        onSelectNode={() => {}}
+      />,
+    );
+
+    // Nothing is wrong yet: no "문제" badge, the work left instead.
+    expect(screen.queryByText(/문제 \d+개/)).toBeNull();
+    expect(screen.getByText("설정 중 · 남은 설정 2개")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "파이프라인 전체의 문제" })).toBeNull();
+    const left = screen.getByRole("list", { name: "파이프라인 전체의 남은 설정" });
+    expect(left.textContent).toBe("설정 필요: 결과 저장 노드가 필요합니다.");
+    expect(rows()).toEqual([
+      ["1", "데이터 원본데이터셋을 선택하세요", "설정 필요: 원본 데이터셋을 선택해 주세요.", "—"],
+      ["2", "행 필터amount 보다 큼 1", "앞 단계 설정을 마치면 확인합니다", "—"],
+      ["3", "결과 저장정리된 매출", "앞 단계 설정을 마치면 확인합니다", "—"],
+    ]);
+
+    // With a real problem as well, both are counted.
+    rerender(
+      <ValidationPanel
+        graph={GRAPH}
+        validation={query({
+          data: result({
+            issues: [
+              unset(null, "결과 저장 노드가 필요합니다."),
+              {
+                code: "PIPELINE_INVALID",
+                message: "‘amount’ 열이 입력 데이터에 없습니다.",
+                node_id: "big",
+                field: "column",
+                kind: "error",
+              },
+            ],
+            node_schemas: { src: [COLUMNS[0]] },
+          }),
+        })}
+        onSelectNode={() => {}}
+      />,
+    );
+    expect(screen.getByText("문제 1개")).toBeTruthy();
+    expect(screen.getByText("설정 필요 1개")).toBeTruthy();
+    expect(rows()[1][2]).toBe("문제: ‘amount’ 열이 입력 데이터에 없습니다.");
+    expect(rows()[2][2]).toBe("앞 단계의 문제로 확인하지 못함");
   });
 
   it("selects a node from its row", () => {
@@ -114,12 +178,14 @@ describe("ValidationPanel", () => {
           message: "결과 저장 노드는 하나만 둘 수 있습니다.",
           node_id: null,
           field: null,
+          kind: "error",
         },
         {
           code: "PIPELINE_CYCLE",
           message: "노드 연결이 순환합니다: big → out → big. 이 중 연결 하나를 끊어 주세요.",
           node_id: "big",
           field: null,
+          kind: "error",
         },
       ],
     });
@@ -194,6 +260,7 @@ describe("ValidationPanel", () => {
                 message: "노드가 하나도 없습니다.",
                 node_id: null,
                 field: null,
+                kind: "incomplete",
               },
             ],
           }),
