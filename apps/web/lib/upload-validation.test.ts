@@ -30,6 +30,7 @@ const LIMITS: Limits = {
   quality_timeout_seconds: 60,
   export_timeout_seconds: 120,
   max_export_bytes: 2048 * 1024 * 1024,
+  sql_export_max_rows: 1_000_000,
 };
 
 describe("fileExtension", () => {

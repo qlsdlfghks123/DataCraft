@@ -26,6 +26,7 @@
 - **ADR-021 / Pipeline start guidance:** 검증 문제마다 서버가 `kind`(`incomplete` 설정 필요 / `error` 문제)를 정하고 화면은 둘을 나눠 보인다(둘 다 실행을 막음). 새 파이프라인은 원본→결과 저장 뼈대로 시작하고, 선택한 노드가 있으면 새 노드는 그 뒤에 이어 넣는다. "자동 정렬"(실행 취소 가능)과 "화면에 맞추기"를 둔다. 선택한 노드의 입력·출력 행 수는 `POST /pipelines/{id}/row-counts`가 저장하지 않은 그래프로 계산한다(실행과 같은 결합 한도, SQL 시간 한도, 한 번에 하나·새 요청 우선, 저장 없음). 상세: `docs/decisions/ADR-021-pipeline-start-guidance.md`.
 - **ADR-022 / Quality summary and rows:** 품질 진단 결과는 열·항목·영향 행 수·비율·권장 확인(정리에 쓸 파이프라인 노드)의 요약 표를 먼저 보이고, 문장과 정의는 접어 둔다. GET /quality-reports/{id}/rows는 그 리포트에 있는 진단의 행을 리포트가 센 규칙·기준 그대로 원래 순서와 행 번호로 돌려준다(미리보기 행 한도, SQL 시간 한도, 읽기 전용). ADR-013의 ‘화면에 데이터 값을 보이지 않음’을 바꾼다. 상세: docs/decisions/ADR-022-quality-summary-and-rows.md.
 - **ADR-023 / Conversion nodes and import preview:** 형변환(`CAST_TARGETS`의 조합만, 잘라 내지 않음)·문자 정리(고정 순서, 글자 그대로 지우기)·날짜 해석(닫힌 형식 10개)·계산 열(사칙연산·이어 붙이기, 넘치면 실패) 노드를 더한다. 모두 닫힌 목록에서 고르며 식을 실행하지 않는다. 바꿀 수 없는 값은 빈 값으로 두거나(기본) 실행을 멈춘다(개수와 예를 실행 기록에). `POST /datasets/import/preview`는 가져오기와 같은 한도·내용 검사·규칙으로 파일을 읽어 인코딩(UTF-8 → CP949 자동 선택)·시트·열·자료형·경고·처음 20행을 보여 주고 아무것도 저장하지 않는다. 가져오기는 XLSX 시트를 고를 수 있고(`sheet`), 같은 파일의 다른 시트는 중복이 아니다. 상세: `docs/decisions/ADR-023-conversion-nodes-and-import-preview.md`.
+- **ADR-024 / SQL exports, saved queries and storage:** SQL 결과 파일은 SQL 실행과 같은 게이트·쿼리 자리를 쓰고 내보내기 행 한도(`DATACRAFT_SQL_EXPORT_MAX_ROWS`, 넘으면 413, 잘라 쓰지 않음)·시간·크기 한도를 따르며, CSV 수식 방어를 그대로 쓴다. 파일은 카탈로그에 남기지 않고 `exports/.sql-results`에 한 시간만 둔다(재시작·새 내보내기 때 정리, 백업 제외). 저장 쿼리(`saved_query`, 0007)는 사용자가 이름을 붙여 저장할 때만 텍스트를 보관하고 실행하지 않는다(ADR-010 결정 6을 바꿈). `GET /settings/storage`는 항목별 용량과 `backup.ps1`이 볼륨에 남긴 `last-backup.json`의 마지막 백업 시각을 보여 준다. 상세: `docs/decisions/ADR-024-sql-exports-saved-queries-and-storage.md`.
 
 ## 2. 시스템 구조
 
@@ -143,8 +144,8 @@ datacraft-studio/
 | `pipeline_revision` | `id`, `pipeline_id`, `revision_number`, `graph_json`, `created_at` | 그래프 스냅샷 |
 | `pipeline_run` | `id`, `revision_id`, `status`, `inputs_json`, `output_version_id`, `error_code`, `started_at`, `ended_at` | 실행 이력 |
 | `job` | `id`, `kind`, `status`, `progress`, `error_code`, `created_at`, `updated_at` | 비동기 상태 |
-| `saved_query` | `id`, `name`, `sql_text`, `dataset_version_ids_json`, `created_at` | 저장 SQL (보류, ADR-010) |
-| `query_history` | `id`, `query_hash`, `duration_ms`, `row_count`, `status`, `created_at` | 민감 값 제외 실행 이력 (보류, ADR-010) |
+| `saved_query` | `id`, `name`(유일), `sql`, `created_at`, `updated_at` | 이름을 붙여 저장한 SQL(실행하지 않음, 마이그레이션 0007, ADR-024) |
+| `query_history` | `id`, `query_hash`, `duration_ms`, `row_count`, `status`, `created_at` | 민감 값 제외 실행 이력 (보류, ADR-010·024) |
 | `chart` | `id`, `name`, `dataset_version_id`, `chart_type`, `config_json`, `created_at`, `updated_at` | 차트 설정 |
 | `dashboard` | `id`, `name`, `created_at`, `updated_at` | 대시보드 |
 | `dashboard_widget` | `id`, `dashboard_id`, `chart_id`, `x`, `y`, `w`, `h` | 대시보드의 차트 배치(12칸 격자, ADR-012) |
@@ -192,7 +193,11 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` | `/sql/tables` | 쿼리할 수 있는 데이터셋 이름과 열(최신 게시 버전) |
 | `POST` | `/sql/validate` | AST/테이블/function 검사(실행 없음, 거부도 200으로 응답) |
 | `POST` | `/sql/query` | 제한된 결과 실행(요청 안에서 동기 실행, `query_id` 포함) |
-| `POST` | `/sql/queries/{query_id}/cancel` | 실행 중인 쿼리 취소 |
+| `POST` | `/sql/queries/{query_id}/cancel` | 실행 중인 쿼리 취소(SQL 결과 파일 만들기도) |
+| `POST` | `/sql/exports` | 같은 SQL 게이트를 거친 쿼리의 전체 결과를 CSV/Parquet 임시 파일로(내보내기 행·시간·크기 한도, 쿼리 자리 사용, ADR-024) |
+| `GET` | `/sql/exports/{id}` | SQL 결과 파일 다운로드(첨부, 만든 뒤 한 시간) |
+| `GET` / `POST` | `/sql/saved-queries` | 저장한 쿼리 목록(최근 고친 순)·새로 저장(이름 유일, 실행하지 않음) |
+| `PUT` / `DELETE` | `/sql/saved-queries/{id}` | 저장한 쿼리 바꾸기·지우기 |
 | `GET` / `POST` | `/charts` | 차트 목록 / 저장 |
 | `GET` / `PUT` / `DELETE` | `/charts/{id}` | 차트 조회 / 수정 / 삭제 |
 | `POST` | `/charts/preview` | 저장하지 않은 설정의 차트 데이터 |
@@ -213,6 +218,7 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` | `/exports?dataset_version_id=` | 버전에서 만든 파일 목록(최신순) |
 | `POST` | `/datasets/{id}/versions/{version_id}/export` | CSV/Parquet 내보내기 생성(같은 버전·형식이면 기존 파일) |
 | `GET` | `/jobs/{id}` | 실행 진행 상황 |
+| `GET` | `/settings/storage` | 저장 폴더 항목별 크기·파일 수, 디스크 남은 공간, `backup.ps1`이 남긴 마지막 백업 기록(경로 없음, ADR-024) |
 | `GET` | `/assistant/status` | AI 도우미 상태: `off`(relay 없음) / `not_configured`(키 없음) / `ready`(모델 이름), ADR-020 |
 | `POST` | `/assistant/sql` | SQL Studio 질문 → 답과 SQL 제안(SQL 게이트로 검사만 하고 실행하지 않음), 토큰 수 |
 | `POST` | `/assistant/sql/context-preview` | `/assistant/sql`이 relay로 보낼 지시문·메시지 그대로(아무것도 보내지 않음) |

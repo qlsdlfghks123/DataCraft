@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Any
 
 from pydantic import Field, StringConstraints
 
+from app.db.models import SavedQuery
+from app.domain.exports import ExportFormat
 from app.schemas.common import UUID_PATTERN, ApiModel
 from app.schemas.datasets import ColumnType
 from app.services.query_executor import QueryOutcome, TableListing
+from app.services.saved_queries import MAX_NAME_LENGTH
+from app.services.sql_exports import SqlExport
 from app.services.sql_guard import MAX_SQL_LENGTH, DenyReason, QueryTable
 
 #: The same bound the gate applies, so an oversized body is refused before it is parsed.
@@ -121,4 +126,77 @@ def result_out(query_id: str, outcome: QueryOutcome) -> SqlResultOut:
         row_limit=outcome.row_limit,
         duration_ms=outcome.duration_ms,
         tables=[table_ref_out(table) for table in outcome.tables],
+    )
+
+
+# --- result files and saved queries (T33, ADR-024) ------------------------------
+
+
+class SqlExportRequest(ApiModel):
+    sql: SqlText
+    #: Chosen by the client; ``POST /sql/queries/{query_id}/cancel`` stops the export.
+    query_id: QueryId
+    format: ExportFormat
+
+
+class SqlExportOut(ApiModel):
+    """A temporary file with the whole result of a query. Its location is never exposed."""
+
+    id: str
+    format: ExportFormat
+    #: Name offered to the browser.
+    file_name: str
+    size_bytes: int
+    row_count: int
+    column_count: int
+    #: CSV only: text cells written with a leading apostrophe (formula guard).
+    guarded_cells: int
+    duration_ms: int
+    #: After this the file is removed and ``GET /sql/exports/{id}`` answers 404.
+    expires_at: datetime
+
+
+def sql_export_out(export: SqlExport) -> SqlExportOut:
+    return SqlExportOut(
+        id=export.id,
+        format=export.format,
+        file_name=export.file_name,
+        size_bytes=export.size_bytes,
+        row_count=export.row_count,
+        column_count=export.column_count,
+        guarded_cells=export.guarded_cells,
+        duration_ms=export.duration_ms,
+        expires_at=export.expires_at,
+    )
+
+
+SavedQueryName = Annotated[str, StringConstraints(min_length=1, max_length=MAX_NAME_LENGTH)]
+SavedQueryText = Annotated[str, StringConstraints(min_length=1, max_length=MAX_SQL_LENGTH)]
+
+
+class SavedQueryRequest(ApiModel):
+    name: SavedQueryName
+    sql: SavedQueryText
+
+
+class SavedQueryOut(ApiModel):
+    id: str
+    name: str
+    sql: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class SavedQueryListOut(ApiModel):
+    #: The most recently changed first.
+    items: list[SavedQueryOut]
+
+
+def saved_query_out(saved: SavedQuery) -> SavedQueryOut:
+    return SavedQueryOut(
+        id=saved.id,
+        name=saved.name,
+        sql=saved.sql,
+        created_at=saved.created_at,
+        updated_at=saved.updated_at,
     )

@@ -14,6 +14,7 @@ import { SqlProposalCard } from "@/components/assistant/sql-proposal-card";
 import { ErrorNotice } from "@/components/error-notice";
 import { PageHeader } from "@/components/page-header";
 import { ResultPanel, type RunState } from "@/components/sql/result-panel";
+import { SavedQueries } from "@/components/sql/saved-queries";
 import { TableBrowser } from "@/components/sql/table-browser";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -181,8 +182,11 @@ export function SqlStudio() {
    * was about, for the assistant; a check or run that went through clears it.
    */
   const [lastError, setLastError] = useState<{ sql: string; text: string } | null>(null);
-  /** The editor text before the last "편집기에 넣기", until the next edit. */
-  const [undo, setUndo] = useState<{ previous: string } | null>(null);
+  /**
+   * The editor text before the last "편집기에 넣기" (an AI proposal or a saved
+   * query) and what was put in, until the next edit.
+   */
+  const [undo, setUndo] = useState<{ previous: string; note: string } | null>(null);
   const [assistantOpen, setAssistantOpen] = useAssistantOpen();
   const [include, setInclude] = useState<Record<IncludeId, boolean>>({
     columns: true,
@@ -240,7 +244,7 @@ export function SqlStudio() {
     try {
       const result = await runSql({ sql: ran, queryId, maxRows: rowLimit ?? undefined });
       if (activeQuery.current === queryId) {
-        setRun({ status: "done", result });
+        setRun({ status: "done", result, sql: ran, queryId });
         setLastError(null);
       }
     } catch (error) {
@@ -301,10 +305,10 @@ export function SqlStudio() {
   }
 
   /** "편집기에 넣기": replaces the text and nothing else (no check, no run). */
-  function insertProposal(text: string) {
+  function insertProposal(text: string, note = "AI가 제안한 SQL을 넣었습니다.") {
     const previous = sql;
     changeSql(text);
-    setUndo({ previous });
+    setUndo({ previous, note });
   }
 
   function undoProposal() {
@@ -391,18 +395,24 @@ export function SqlStudio() {
           actions={<AssistantToggle open={assistantOpen} onOpenChange={setAssistantOpen} />}
         />
       </div>
-      <TableBrowser
-        tables={tables}
-        editorEmpty={sql.trim().length === 0}
-        onInsert={insert}
-        onWrite={write}
-        // Above the editor, a long list must not push the editor out of view.
-        listClassName={
-          assistantOpen
-            ? "xl:max-h-60 xl:overflow-y-auto xl:p-1 2xl:max-h-none 2xl:overflow-visible 2xl:p-0"
-            : undefined
-        }
-      />
+      <div className="flex min-w-0 flex-col gap-6">
+        <TableBrowser
+          tables={tables}
+          editorEmpty={sql.trim().length === 0}
+          onInsert={insert}
+          onWrite={write}
+          // Above the editor, a long list must not push the editor out of view.
+          listClassName={
+            assistantOpen
+              ? "xl:max-h-60 xl:overflow-y-auto xl:p-1 2xl:max-h-none 2xl:overflow-visible 2xl:p-0"
+              : undefined
+          }
+        />
+        <SavedQueries
+          sql={sql}
+          onLoad={(query) => insertProposal(query.sql, `저장한 쿼리 ‘${query.name}’을(를) 넣었습니다.`)}
+        />
+      </div>
       <div className="flex min-w-0 flex-col gap-6">
         <section aria-labelledby="sql-editor-heading" className="flex flex-col gap-3">
           <h2 id="sql-editor-heading" className="sr-only">
@@ -447,7 +457,7 @@ export function SqlStudio() {
               </p>
               {undo !== null ? (
                 <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  AI가 제안한 SQL을 넣었습니다.
+                  {undo.note}
                   <Button type="button" size="xs" variant="outline" onClick={undoProposal}>
                     되돌리기
                   </Button>
@@ -507,6 +517,14 @@ export function SqlStudio() {
           run={run}
           timeoutSeconds={limits.data?.sql_timeout_seconds ?? null}
           maxRows={limits.data?.sql_max_rows ?? null}
+          exportLimits={
+            limits.data
+              ? {
+                  maxRows: limits.data.sql_export_max_rows,
+                  timeoutSeconds: limits.data.export_timeout_seconds,
+                }
+              : null
+          }
           onCancel={() => void cancel()}
         />
       </div>

@@ -545,6 +545,79 @@ class AnalyticsStore:
             sql, max_rows=max_rows, timeout_seconds=timeout_seconds, on_start=on_start
         )
 
+    @contextmanager
+    def stream_approved_select(
+        self,
+        sql: str,
+        *,
+        batch_rows: int,
+        timeout_seconds: float,
+        on_start: Callable[[Callable[[], None]], None] | None = None,
+    ) -> Iterator[BatchStream]:
+        """Stream the result of one approved SELECT as Arrow batches (SQL result files, T33).
+
+        The same checks as ``run_approved_select``: exactly one SELECT for
+        DuckDB's parser, a read-only transaction that is always rolled back,
+        and a time limit counted from the start that also runs while the
+        caller consumes batches. Row limits are the query's own (the gate adds
+        one). ``on_start`` receives the function that stops the query.
+        Raises ``QueryInterrupted`` when the query was stopped.
+        """
+        if batch_rows < 1 or timeout_seconds <= 0:
+            raise AnalyticsStoreError("invalid read limits")
+        try:
+            statements = duckdb.extract_statements(sql)
+        except duckdb.Error as exc:
+            raise AnalyticsStoreError("not a single SELECT statement") from exc
+        if (
+            len(statements) != 1
+            or statements[0].type != duckdb.StatementType.SELECT
+            or statements[0].named_parameters
+        ):
+            raise AnalyticsStoreError("not a single SELECT statement")
+        stop = threading.Event()
+        ended = threading.Event()
+        timed_out = threading.Event()
+        with self._cursor() as cursor:
+
+            def watchdog() -> None:
+                if not stop.wait(timeout_seconds):
+                    timed_out.set()
+                while not ended.wait(_INTERRUPT_INTERVAL_SECONDS):
+                    cursor.interrupt()
+
+            watcher = threading.Thread(target=watchdog, name="stream-watchdog", daemon=True)
+            cursor.execute("BEGIN TRANSACTION READ ONLY")
+
+            def batches(reader: pa.RecordBatchReader) -> Iterator[pa.RecordBatch]:
+                try:
+                    yield from reader
+                except (duckdb.InterruptException, OSError) as exc:
+                    if timed_out.is_set() or stop.is_set():
+                        raise QueryInterrupted(timed_out=timed_out.is_set()) from exc
+                    raise
+
+            try:
+                if on_start is not None:
+                    on_start(stop.set)
+                watcher.start()
+                try:
+                    reader = cursor.sql(sql).to_arrow_reader(batch_rows)
+                except duckdb.InterruptException as exc:
+                    raise QueryInterrupted(timed_out=timed_out.is_set()) from exc
+                yield BatchStream(schema=reader.schema, batches=batches(reader))
+                if timed_out.is_set():
+                    raise QueryInterrupted(timed_out=True)
+                if stop.is_set():
+                    raise QueryInterrupted(timed_out=False)
+            finally:
+                ended.set()
+                stop.set()
+                if watcher.is_alive():
+                    watcher.join()
+                with contextlib.suppress(duckdb.Error):
+                    cursor.execute("ROLLBACK")
+
     def _run_bounded(
         self,
         sql: str,

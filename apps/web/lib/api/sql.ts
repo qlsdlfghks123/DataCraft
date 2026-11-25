@@ -1,6 +1,10 @@
-import { apiFetch } from "@/lib/api/client";
+import { API_BASE_PATH, apiFetch } from "@/lib/api/client";
 import type {
+  ExportFormat,
+  SavedQuery,
+  SavedQueryList,
   SqlCancel,
+  SqlExport,
   SqlResult,
   SqlTables,
   SqlValidation,
@@ -53,4 +57,59 @@ export function cancelSql(queryId: string): Promise<SqlCancel> {
     `/sql/queries/${encodeURIComponent(queryId)}/cancel`,
     { method: "POST" },
   );
+}
+
+/**
+ * Writes the whole result of `sql` to a temporary CSV or Parquet file (T33).
+ * It uses a query slot, so `cancelSql(queryId)` stops it like a run.
+ */
+export function exportSqlResult(
+  request: { sql: string; queryId: string; format: ExportFormat },
+  signal?: AbortSignal,
+): Promise<SqlExport> {
+  return apiFetch<SqlExport>("/sql/exports", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({
+      sql: request.sql,
+      query_id: request.queryId,
+      format: request.format,
+    }),
+    signal,
+  });
+}
+
+/** Where the browser downloads a SQL result file (for an hour after it was made). */
+export function sqlExportDownloadUrl(exportId: string): string {
+  return `${API_BASE_PATH}/sql/exports/${encodeURIComponent(exportId)}`;
+}
+
+/** Saved queries, the most recently changed first. */
+export function listSavedQueries(signal?: AbortSignal): Promise<SavedQueryList> {
+  return apiFetch<SavedQueryList>("/sql/saved-queries", { signal });
+}
+
+export function createSavedQuery(body: { name: string; sql: string }): Promise<SavedQuery> {
+  return apiFetch<SavedQuery>("/sql/saved-queries", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateSavedQuery(
+  id: string,
+  body: { name: string; sql: string },
+): Promise<SavedQuery> {
+  return apiFetch<SavedQuery>(`/sql/saved-queries/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteSavedQuery(id: string): Promise<void> {
+  return apiFetch<void>(`/sql/saved-queries/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }

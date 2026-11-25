@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     export_timeout_seconds: float = Field(default=120.0, gt=0)
     # Largest export file; a larger one is stopped and removed.
     max_export_bytes: int = Field(default=2048 * MIB, gt=0)
+    # Most rows a SQL Studio result file may hold; a larger result is not written.
+    sql_export_max_rows: int = Field(default=1_000_000, gt=0)
 
     # Optional AI assistant (ADR-020). How long the API waits for the relay's
     # answer; below the web proxy's 300 s so the browser gets this message.

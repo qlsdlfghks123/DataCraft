@@ -3,6 +3,7 @@
 import { Info, TriangleAlert } from "lucide-react";
 
 import { PreviewTable } from "@/components/datasets/preview-table";
+import { SqlExportControls } from "@/components/sql/sql-export";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { ApiError } from "@/lib/api/client";
@@ -13,7 +14,8 @@ import type { Cell, SqlResult } from "@/lib/types/api";
 export type RunState =
   | { status: "idle" }
   | { status: "running"; queryId: string; cancelling: boolean }
-  | { status: "done"; result: SqlResult }
+  /** `sql` and `queryId` are those of the run that produced `result`. */
+  | { status: "done"; result: SqlResult; sql: string; queryId: string }
   | { status: "failed"; error: ApiError };
 
 type ResultPanelProps = {
@@ -22,6 +24,8 @@ type ResultPanelProps = {
   timeoutSeconds: number | null;
   /** The largest row limit the server allows, when known. */
   maxRows: number | null;
+  /** Limits of result files (T33), when known. */
+  exportLimits?: { maxRows: number; timeoutSeconds: number } | null;
   onCancel: () => void;
 };
 
@@ -93,7 +97,13 @@ function Result({ result, maxRows }: { result: SqlResult; maxRows: number | null
 }
 
 /** What the last run produced: rows, a refusal, a failure, or nothing yet. */
-export function ResultPanel({ run, timeoutSeconds, maxRows, onCancel }: ResultPanelProps) {
+export function ResultPanel({
+  run,
+  timeoutSeconds,
+  maxRows,
+  exportLimits = null,
+  onCancel,
+}: ResultPanelProps) {
   return (
     <section aria-labelledby="sql-result-heading" className="flex flex-col gap-3">
       <h2 id="sql-result-heading" className="text-lg font-semibold">
@@ -130,7 +140,16 @@ export function ResultPanel({ run, timeoutSeconds, maxRows, onCancel }: ResultPa
         ) : run.status === "failed" ? (
           <Problem error={run.error} />
         ) : (
-          <Result result={run.result} maxRows={maxRows} />
+          <>
+            <Result result={run.result} maxRows={maxRows} />
+            {/* Keyed by the run: a new run starts with no export of its own. */}
+            <SqlExportControls
+              key={run.queryId}
+              sql={run.sql}
+              maxRows={exportLimits?.maxRows ?? null}
+              timeoutSeconds={exportLimits?.timeoutSeconds ?? null}
+            />
+          </>
         )}
       </div>
     </section>

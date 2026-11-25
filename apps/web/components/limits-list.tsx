@@ -47,6 +47,7 @@ export function LimitsList() {
     ["품질 진단 최대 계산 시간", `${formatNumber(data.quality_timeout_seconds)}초`],
     ["내보내기 최대 파일 크기", formatBytes(data.max_export_bytes)],
     ["내보내기 최대 작성 시간", `${formatNumber(data.export_timeout_seconds)}초`],
+    ["SQL 결과 파일 최대 행 수", `${formatNumber(data.sql_export_max_rows)}행`],
   ] as const;
 
   return (

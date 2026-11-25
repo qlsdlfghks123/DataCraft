@@ -60,6 +60,12 @@ export type SqlValidation = Schemas["SqlValidationOut"];
 export type SqlDenyReason = NonNullable<SqlValidation["reason"]>;
 export type SqlResult = Schemas["SqlResultOut"];
 export type SqlCancel = Schemas["SqlCancelOut"];
+export type SqlExport = Schemas["SqlExportOut"];
+export type SavedQuery = Schemas["SavedQueryOut"];
+export type SavedQueryList = Schemas["SavedQueryListOut"];
+export type StorageUsage = Schemas["StorageUsageOut"];
+export type StorageItem = Schemas["StorageItemOut"];
+export type StorageKey = StorageItem["key"];
 
 export type Chart = Schemas["ChartOut"];
 export type ChartList = Schemas["ChartListOut"];

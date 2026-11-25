@@ -47,7 +47,7 @@
 | T30 | 개선 | `feat(web): guide new pipelines and separate drafts from errors` | UI tests, Playwright |
 | T31 | 개선 | `feat(quality): summarize findings and link to affected rows` | unit/UI tests |
 | T32 | 개선 | `feat(pipeline): add conversion nodes and an import preview` | node golden tests, import preview API/UI tests, Playwright |
-| T33 | 개선 | `feat(sql): export results and save queries` | SQL export security tests |
+| T33 | 개선 | `feat(sql): export results, save queries and show storage use` | SQL export security tests, saved query API/UI tests, backup-restore check |
 | T34 | AI 도우미 | `docs: allow an optional external AI assistant (ADR-020)` | check-docs, diff check |
 | T35 | AI 도우미 | `feat(ai): add the OpenAI relay service` + `feat(compose): run the AI relay behind an opt-in profile` | relay pytest (mock transport), deployment config tests, compose config |
 | T36 | AI 도우미 | `feat(assistant): build assistant prompts from the catalog` + `feat(assistant): add assistant endpoints with checked proposals` | pytest, ruff, mypy, API contract |

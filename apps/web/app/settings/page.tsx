@@ -5,6 +5,7 @@ import { AssistantStatus } from "@/components/assistant/assistant-status";
 import { LimitsList } from "@/components/limits-list";
 import { PageHeader } from "@/components/page-header";
 import { ServerStatus } from "@/components/server-status";
+import { StorageOverview } from "@/components/storage-overview";
 import {
   Card,
   CardContent,
@@ -62,10 +63,13 @@ export default function SettingsPage() {
             필요하지 않습니다.
           </CardDescription>
         </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          Docker 볼륨 <code className="font-mono text-foreground">datacraft-studio_datacraft_storage</code>의{" "}
-          <code className="font-mono text-foreground">/app/storage</code> 폴더에 카탈로그(metadata.sqlite),
-          분석 데이터(analytics.duckdb), 원본 파일(uploads), 내보낸 파일(exports)이 있습니다.
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">
+            Docker 볼륨 <code className="font-mono text-foreground">datacraft-studio_datacraft_storage</code>의{" "}
+            <code className="font-mono text-foreground">/app/storage</code> 폴더에 카탈로그(metadata.sqlite),
+            분석 데이터(analytics.duckdb), 원본 파일(uploads), 내보낸 파일(exports)이 있습니다.
+          </p>
+          <StorageOverview />
         </CardContent>
       </Card>
       <Card>

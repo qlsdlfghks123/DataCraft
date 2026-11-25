@@ -63,3 +63,15 @@ test("a version is exported as CSV and Parquet and downloaded through the app", 
   await page.reload();
   await expect(page.getByRole("link", { name: /내려받기$/ }).filter({ visible: true })).toHaveCount(2);
 });
+
+test("the settings show what the storage holds, exports included", async ({ page }) => {
+  await page.goto("/settings");
+  const table = page.getByRole("table", { name: "항목별 사용 용량" });
+  await expect(table).toBeVisible();
+  const exportsRow = table.getByRole("row").filter({ hasText: "내보낸 파일" });
+  // The files of the test above (and of earlier specs) are counted.
+  await expect(exportsRow.getByRole("cell").nth(1)).not.toHaveText("0");
+  await expect(table.getByRole("row").filter({ hasText: "분석 데이터" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "마지막 백업" })).toBeVisible();
+  await expect(page.getByText(/디스크 남은 공간:/)).toBeVisible();
+});

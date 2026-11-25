@@ -134,6 +134,10 @@ function Get-Fingerprint {
         $dashboard = Api GET "/dashboards/$($item.id)"
         $parts["dashboard $($item.name)"] = @{ widgets = $dashboard.widgets }
     }
+    $saved = Api GET '/sql/saved-queries'
+    foreach ($item in @($saved.items | Sort-Object name)) {
+        $parts["saved query $($item.name)"] = @{ sql = $item.sql; updated = $item.updated_at }
+    }
     return ($parts | ConvertTo-Json -Depth 30 -Compress)
 }
 
@@ -184,6 +188,8 @@ try {
     Api POST '/quality-reports' @{ dataset_version_id = $versionId } | Out-Null
     Api POST "/datasets/$($imported.dataset.id)/versions/$versionId/export" @{ format = 'csv' } | Out-Null
     Api POST "/datasets/$($run.output_dataset_id)/versions/$($run.output_version_id)/export" @{ format = 'parquet' } | Out-Null
+    Api POST '/sql/saved-queries' @{ name = 'sales by region'; sql = 'SELECT region, count(*) AS n FROM "clean sales" GROUP BY 1' } | Out-Null
+    Check ($null -eq (Api GET '/settings/storage').last_backup) 'no backup is recorded before the first one'
 
     $before = Get-Fingerprint
     Check ($before.Length -gt 1000) 'the stored work was recorded'
@@ -193,6 +199,8 @@ try {
     $archive = $backup.Output[-1]
     Check ($backup.ExitCode -eq 0 -and (Test-Path $archive)) 'backup.ps1 wrote an archive'
     Check ((Api GET '/health').status -eq 'ok') 'the API is running again after the backup'
+    $recorded = (Api GET '/settings/storage').last_backup
+    Check ($null -ne $recorded -and $recorded.file_name -eq (Split-Path -Leaf $archive)) 'the app shows the backup that was just made'
 
     # Restoring over existing data without -Replace is refused and changes nothing.
     $refused = Invoke-Script 'restore.ps1' @('-Project', $project, '-Archive', $archive)
@@ -224,7 +232,10 @@ try {
     $health = Api GET '/health'
     Check ($health.status -eq 'ok' -and $health.checks.consistency -eq 'ok') 'health and consistency are ok after the restore'
     $after = Get-Fingerprint
-    Check ($after -eq $before) 'datasets, pipelines, runs, charts, dashboards, quality reports and exports are identical'
+    Check ($after -eq $before) 'datasets, pipelines, runs, charts, dashboards, quality reports, exports and saved queries are identical'
+    # The record is written after the archive, so the restored volume holds the one
+    # before it (none here).
+    Check ($null -eq (Api GET '/settings/storage').last_backup) 'the restored volume holds the backup record it had when it was backed up'
 
     # The restored data is usable, not only readable.
     $again = Api POST '/sql/query' @{ query_id = [guid]::NewGuid().ToString(); sql = 'SELECT count(*) AS n FROM "clean sales"' }

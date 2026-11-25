@@ -408,5 +408,6 @@ def test_limits_endpoint_reports_enforced_values(tmp_path: Path) -> None:
         "quality_timeout_seconds": 60.0,
         "export_timeout_seconds": 120.0,
         "max_export_bytes": 2048 * 1024 * 1024,
+        "sql_export_max_rows": 1_000_000,
     }
     assert str(tmp_path) not in str(body)

@@ -52,12 +52,12 @@ CSV_TIME_FORMAT = "%H:%M:%S%.f"
 CSV_DATE_FORMAT = "%Y-%m-%d"
 
 
-class _TooLarge(Exception):
-    pass
+class TooLarge(Exception):
+    """The file grew past ``DATACRAFT_MAX_EXPORT_BYTES`` (also for SQL results)."""
 
 
-class _OutOfDisk(Exception):
-    pass
+class OutOfDisk(Exception):
+    """Writing would eat into the free-disk reserve."""
 
 
 def batch_rows(column_count: int) -> int:
@@ -129,11 +129,11 @@ def list_exports(session: Session, version: DatasetVersion) -> list[ExportFile]:
 # --- writing ----------------------------------------------------------------
 
 
-def _check_limits(settings: Settings, size: int) -> None:
+def check_limits(settings: Settings, size: int) -> None:
     if size > settings.max_export_bytes:
-        raise _TooLarge
+        raise TooLarge
     if settings.storage.free_bytes() < settings.min_free_disk_bytes:
-        raise _OutOfDisk
+        raise OutOfDisk
 
 
 def _csv(frame: pl.DataFrame, handle: BinaryIO, *, header: bool) -> None:
@@ -148,7 +148,7 @@ def _csv(frame: pl.DataFrame, handle: BinaryIO, *, header: bool) -> None:
     )
 
 
-def _write_csv(stream: BatchStream, handle: BinaryIO, settings: Settings) -> int:
+def write_csv(stream: BatchStream, handle: BinaryIO, settings: Settings) -> int:
     """UTF-8 with BOM, header row, empty field = empty value, ``""`` = empty text."""
     guarded = 0
     first = True
@@ -160,7 +160,7 @@ def _write_csv(stream: BatchStream, handle: BinaryIO, settings: Settings) -> int
         guarded += count
         _csv(frame, handle, header=first)
         first = False
-        _check_limits(settings, handle.tell())
+        check_limits(settings, handle.tell())
     if first:
         # No rows: the header alone, so the file still names its columns.
         empty = pl.from_arrow(stream.schema.empty_table())
@@ -170,13 +170,13 @@ def _write_csv(stream: BatchStream, handle: BinaryIO, settings: Settings) -> int
     return guarded
 
 
-def _write_parquet(stream: BatchStream, path: Path, settings: Settings) -> None:
+def write_parquet(stream: BatchStream, path: Path, settings: Settings) -> None:
     with pq.ParquetWriter(path, stream.schema) as writer:
         wrote = False
         for batch in stream.batches:
             writer.write_batch(batch)
             wrote = True
-            _check_limits(settings, path.stat().st_size)
+            check_limits(settings, path.stat().st_size)
         if not wrote:
             writer.write_table(pa.Table.from_batches([], schema=stream.schema))
 
@@ -247,11 +247,11 @@ def create_export(
         ) as stream:
             if file_format == "csv":
                 with staging.open("wb") as handle:
-                    guarded = _write_csv(stream, handle, settings)
+                    guarded = write_csv(stream, handle, settings)
             else:
-                _write_parquet(stream, staging, settings)
+                write_parquet(stream, staging, settings)
         size = staging.stat().st_size
-        _check_limits(settings, size)
+        check_limits(settings, size)
         digest = _sha256(staging)
         relative = storage.export_relative_path(export_id, file_format)
         final = storage.resolve(relative)
@@ -262,7 +262,7 @@ def create_export(
             f"{timeout:g}초 안에 파일을 만들지 못해 중단했습니다. 만들던 파일은 지웠습니다.",
             status_code=408,
         ) from interrupted
-    except _TooLarge as error:
+    except TooLarge as error:
         limit_mib = settings.max_export_bytes / (1024 * 1024)
         raise AppError(
             ErrorCode.RESOURCE_LIMIT,
@@ -270,7 +270,7 @@ def create_export(
             "만들던 파일은 지웠습니다.",
             status_code=413,
         ) from error
-    except _OutOfDisk as error:
+    except OutOfDisk as error:
         raise AppError(
             ErrorCode.RESOURCE_LIMIT,
             "저장 공간이 부족해 내보내기를 중단했습니다. 만들던 파일은 지웠습니다.",

@@ -3129,6 +3129,32 @@
         "title": "JoinParams",
         "type": "object"
       },
+      "LastBackupOut": {
+        "additionalProperties": false,
+        "description": "The last backup scripts/backup.ps1 recorded in the volume (ADR-024).",
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "finished_at": {
+            "format": "date-time",
+            "title": "Finished At",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "finished_at",
+          "file_name",
+          "size_bytes"
+        ],
+        "title": "LastBackupOut",
+        "type": "object"
+      },
       "LimitsOut": {
         "additionalProperties": false,
         "properties": {
@@ -3206,6 +3232,10 @@
             "title": "Sql Default Rows",
             "type": "integer"
           },
+          "sql_export_max_rows": {
+            "title": "Sql Export Max Rows",
+            "type": "integer"
+          },
           "sql_max_concurrent": {
             "title": "Sql Max Concurrent",
             "type": "integer"
@@ -3244,7 +3274,8 @@
           "sql_max_concurrent",
           "quality_timeout_seconds",
           "export_timeout_seconds",
-          "max_export_bytes"
+          "max_export_bytes",
+          "sql_export_max_rows"
         ],
         "title": "LimitsOut",
         "type": "object"
@@ -5177,6 +5208,82 @@
         "title": "RunRequest",
         "type": "object"
       },
+      "SavedQueryListOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedQueryOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SavedQueryListOut",
+        "type": "object"
+      },
+      "SavedQueryOut": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "sql",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SavedQueryOut",
+        "type": "object"
+      },
+      "SavedQueryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "sql": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Sql",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sql"
+        ],
+        "title": "SavedQueryRequest",
+        "type": "object"
+      },
       "ScatterConfig": {
         "additionalProperties": false,
         "properties": {
@@ -5636,6 +5743,98 @@
         "title": "SqlColumnOut",
         "type": "object"
       },
+      "SqlExportOut": {
+        "additionalProperties": false,
+        "description": "A temporary file with the whole result of a query. Its location is never exposed.",
+        "properties": {
+          "column_count": {
+            "title": "Column Count",
+            "type": "integer"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "parquet"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "guarded_cells": {
+            "title": "Guarded Cells",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "format",
+          "file_name",
+          "size_bytes",
+          "row_count",
+          "column_count",
+          "guarded_cells",
+          "duration_ms",
+          "expires_at"
+        ],
+        "title": "SqlExportOut",
+        "type": "object"
+      },
+      "SqlExportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "enum": [
+              "csv",
+              "parquet"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "query_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "title": "Query Id",
+            "type": "string"
+          },
+          "sql": {
+            "maxLength": 20000,
+            "title": "Sql",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sql",
+          "query_id",
+          "format"
+        ],
+        "title": "SqlExportRequest",
+        "type": "object"
+      },
       "SqlProposalOut": {
         "additionalProperties": false,
         "description": "A query the AI proposed and the SQL gate's decision on it. It was never run.",
@@ -5978,6 +6177,78 @@
           "row_limit"
         ],
         "title": "SqlValidationOut",
+        "type": "object"
+      },
+      "StorageItemOut": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "key": {
+            "enum": [
+              "catalog",
+              "analytics",
+              "uploads",
+              "exports",
+              "catalog_backups",
+              "temporary",
+              "other"
+            ],
+            "title": "Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "bytes",
+          "files"
+        ],
+        "title": "StorageItemOut",
+        "type": "object"
+      },
+      "StorageUsageOut": {
+        "additionalProperties": false,
+        "description": "What the storage folder holds, by part, and the free disk space. No paths.",
+        "properties": {
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StorageItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_backup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastBackupOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total_bytes",
+          "free_bytes",
+          "last_backup"
+        ],
+        "title": "StorageUsageOut",
         "type": "object"
       },
       "ValidateRequest": {
@@ -10337,6 +10608,233 @@
         ]
       }
     },
+    "/api/v1/settings/storage": {
+      "get": {
+        "description": "Space used by each part of the storage folder and the last recorded backup (T33).",
+        "operationId": "get_storage_api_v1_settings_storage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageUsageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Storage",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/sql/exports": {
+      "post": {
+        "description": "Write the whole result of one read-only SELECT to a temporary CSV or Parquet file.\n\nThe query passes the same gate as ``/sql/query`` with the export row\nlimit (``DATACRAFT_SQL_EXPORT_MAX_ROWS``); a larger result is refused\n(413) rather than cut off. It holds a query slot (429 when all are busy)\nand stops on ``POST /sql/queries/{query_id}/cancel`` (409) or after the\nexport time limit (408). CSV text cells that a spreadsheet would read as\na formula get a leading apostrophe. The file can be downloaded for an\nhour; the query text is never stored or logged.",
+        "operationId": "export_result_api_v1_sql_exports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Export Result",
+        "tags": [
+          "sql"
+        ]
+      }
+    },
+    "/api/v1/sql/exports/{export_id}": {
+      "get": {
+        "description": "Download a SQL result file as an attachment, within an hour of making it.",
+        "operationId": "download_result_api_v1_sql_exports__export_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Export Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.apache.parquet": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The file"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Download Result",
+        "tags": [
+          "sql"
+        ]
+      }
+    },
     "/api/v1/sql/queries/{query_id}/cancel": {
       "post": {
         "description": "Stop the running query with this id. Harmless when it is not running.",
@@ -10490,6 +10988,281 @@
           }
         },
         "summary": "Run",
+        "tags": [
+          "sql"
+        ]
+      }
+    },
+    "/api/v1/sql/saved-queries": {
+      "get": {
+        "description": "Saved queries, the most recently changed first.",
+        "operationId": "list_saved_api_v1_sql_saved_queries_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "List Saved",
+        "tags": [
+          "sql"
+        ]
+      },
+      "post": {
+        "description": "Keep the SQL text under a new name. Nothing is checked or run.",
+        "operationId": "create_saved_api_v1_sql_saved_queries_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Create Saved",
+        "tags": [
+          "sql"
+        ]
+      }
+    },
+    "/api/v1/sql/saved-queries/{saved_id}": {
+      "delete": {
+        "description": "Delete a saved query. Only its text and name are removed.",
+        "operationId": "delete_saved_api_v1_sql_saved_queries__saved_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "saved_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Saved Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Delete Saved",
+        "tags": [
+          "sql"
+        ]
+      },
+      "put": {
+        "description": "Replace the name and text of a saved query.",
+        "operationId": "update_saved_api_v1_sql_saved_queries__saved_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "saved_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Saved Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQueryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Update Saved",
         "tags": [
           "sql"
         ]

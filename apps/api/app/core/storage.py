@@ -16,6 +16,10 @@ STAGING_DIRNAME = ".staging"
 EXPORTS_DIRNAME = "exports"
 ANALYTICS_FILENAME = "analytics.duckdb"
 ANALYTICS_TEMP_DIRNAME = "duckdb-tmp"
+#: Finished SQL Studio result files, kept for an hour (ADR-024).
+SQL_RESULTS_DIRNAME = ".sql-results"
+#: Written by scripts/backup.ps1 after a verified backup (ADR-024).
+LAST_BACKUP_FILENAME = "last-backup.json"
 
 
 class StoragePathError(ValueError):
@@ -43,6 +47,10 @@ class StorageLayout:
         return self.exports / STAGING_DIRNAME
 
     @property
+    def sql_results(self) -> Path:
+        return self.exports / SQL_RESULTS_DIRNAME
+
+    @property
     def analytics_db(self) -> Path:
         return self.root / ANALYTICS_FILENAME
 
@@ -57,13 +65,17 @@ class StorageLayout:
             self.staging,
             self.exports,
             self.exports_staging,
+            self.sql_results,
         ):
             directory.mkdir(parents=True, exist_ok=True)
 
     def clear_staging(self) -> int:
-        """Remove partial uploads and exports left behind by an interrupted process."""
+        """Remove partial uploads and exports left behind by an interrupted process.
+
+        SQL result files are temporary too: they do not outlive the process.
+        """
         removed = 0
-        for staging in (self.staging, self.exports_staging):
+        for staging in (self.staging, self.exports_staging, self.sql_results):
             if staging.is_dir():
                 for leftover in staging.iterdir():
                     if leftover.is_file():

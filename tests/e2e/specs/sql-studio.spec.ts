@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, test, type Page } from "@playwright/test";
 
 import { importCsv, suffix } from "../support";
@@ -146,4 +148,47 @@ test("a long query can be cancelled, and one left running hits the time limit", 
   // The app still answers afterwards.
   await run(page, `SELECT count(*) AS n FROM ${quoted(heavyName)}`);
   await expect(resultTable(page).getByRole("row").nth(1)).toContainText("4001");
+});
+
+test("a query is saved, put back into the editor, and its whole result is downloaded", async ({
+  page,
+}) => {
+  const name = `e2e-sql-file-${suffix}`;
+  const savedName = `메모 ${suffix}`;
+  const sql = `SELECT id, note FROM ${quoted(name)} ORDER BY id`;
+  await importCsv(page, name, ["id,note", "1,=1+1", "2,plain", "3,@x", `4,${suffix}`, ""].join("\n"));
+  await page.goto("/sql");
+  await run(page, sql);
+  await expect(resultTable(page).getByRole("row")).toHaveCount(5);
+
+  // Keep the query under a name.
+  await page.getByLabel("현재 쿼리를 저장할 이름").fill(savedName);
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByText(`‘${savedName}’(으)로 저장했습니다.`)).toBeVisible();
+
+  // The whole result as a CSV file, through the same-origin proxy, with the formula guard.
+  await results(page).getByRole("button", { name: "CSV로 내보내기" }).click();
+  const link = results(page).getByRole("link", { name: /파일 받기/ });
+  await expect(link).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), link.click()]);
+  expect(download.suggestedFilename()).toBe("SQL_결과.csv");
+  const csv = await readFile(await download.path());
+  expect([...csv.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  expect(csv.subarray(3).toString("utf-8")).toBe(
+    ["id,note", "1,'=1+1", "2,plain", "3,'@x", `4,${suffix}`, ""].join("\n"),
+  );
+
+  // After a reload the saved query is still there and goes back into the editor.
+  await page.reload();
+  await editor(page).fill("SELECT 1");
+  await page.getByRole("button", { name: `‘${savedName}’ 편집기에 넣기` }).click();
+  await expect(editor(page)).toHaveValue(sql);
+  await page.getByRole("button", { name: "되돌리기" }).click();
+  await expect(editor(page)).toHaveValue("SELECT 1");
+
+  // Deleting asks first.
+  await page.getByRole("button", { name: `‘${savedName}’ 지우기` }).click();
+  await page.getByRole("button", { name: "지우기", exact: true }).click();
+  await expect(page.getByText(`‘${savedName}’을(를) 지웠습니다.`)).toBeVisible();
+  await expect(page.getByRole("button", { name: `‘${savedName}’ 편집기에 넣기` })).toHaveCount(0);
 });

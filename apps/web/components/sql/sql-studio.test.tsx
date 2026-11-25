@@ -23,6 +23,11 @@ const api = vi.hoisted(() => ({
   getAssistantStatus: vi.fn(),
   askSql: vi.fn(),
   previewSqlContext: vi.fn(),
+  exportSqlResult: vi.fn(),
+  listSavedQueries: vi.fn(),
+  createSavedQuery: vi.fn(),
+  updateSavedQuery: vi.fn(),
+  deleteSavedQuery: vi.fn(),
 }));
 
 vi.mock("@/lib/api/sql", () => ({
@@ -30,6 +35,12 @@ vi.mock("@/lib/api/sql", () => ({
   validateSql: api.validateSql,
   runSql: api.runSql,
   cancelSql: api.cancelSql,
+  exportSqlResult: api.exportSqlResult,
+  sqlExportDownloadUrl: (id: string) => `/backend/sql/exports/${id}`,
+  listSavedQueries: api.listSavedQueries,
+  createSavedQuery: api.createSavedQuery,
+  updateSavedQuery: api.updateSavedQuery,
+  deleteSavedQuery: api.deleteSavedQuery,
 }));
 vi.mock("@/lib/api/datasets", () => ({ getLimits: api.getLimits }));
 vi.mock("@/lib/api/assistant", () => ({
@@ -44,6 +55,8 @@ const LIMITS = {
   sql_timeout_seconds: 15,
   sql_memory_limit_mb: 512,
   sql_max_concurrent: 2,
+  sql_export_max_rows: 1_000_000,
+  export_timeout_seconds: 120,
 } as Limits;
 
 const TABLES: SqlTables = {
@@ -122,6 +135,11 @@ beforeEach(() => {
   api.getAssistantStatus.mockReset().mockResolvedValue({ state: "ready", model: "gpt-5.4-mini" });
   api.askSql.mockReset();
   api.previewSqlContext.mockReset();
+  api.exportSqlResult.mockReset();
+  api.listSavedQueries.mockReset().mockResolvedValue({ items: [] });
+  api.createSavedQuery.mockReset();
+  api.updateSavedQuery.mockReset();
+  api.deleteSavedQuery.mockReset();
 });
 
 afterEach(() => {
@@ -413,7 +431,8 @@ describe("SqlStudio AI assistant", () => {
   it("opens the assistant beside the editor and gives the keyboard back to the toggle on 닫기", async () => {
     await renderStudio();
     const browser = screen.getByRole("region", { name: "사용할 수 있는 데이터셋" });
-    const grid = browser.parentElement;
+    // The datasets and the saved queries share the first column.
+    const grid = browser.parentElement?.parentElement;
     expect(grid?.hasAttribute("data-sql-layout")).toBe(true);
     const list = browser.querySelector("ul");
     const header = grid?.firstElementChild;
@@ -821,5 +840,190 @@ describe("SqlStudio AI assistant", () => {
     await askAssistant("SQL이 뭔가요?");
 
     expect(within(panel()).queryByRole("button", { name: "편집기에 넣기" })).toBeNull();
+  });
+});
+
+const SAVED = {
+  id: "11111111-1111-4111-8111-111111111111",
+  name: "월별 매출",
+  sql: "SELECT month, SUM(amount)\nFROM orders\nGROUP BY 1",
+  created_at: "2026-11-25T03:00:00Z",
+  updated_at: "2026-11-25T03:10:00Z",
+};
+const savedList = () => screen.getByRole("list", { name: "저장한 쿼리 목록" });
+const nameField = () => screen.getByLabelText<HTMLInputElement>("현재 쿼리를 저장할 이름");
+
+describe("SqlStudio saved queries (T33)", () => {
+  it("puts a saved query into the editor without running it, and can undo that", async () => {
+    api.listSavedQueries.mockResolvedValue({ items: [SAVED] });
+    await renderStudio();
+    type("SELECT 1");
+
+    const item = await within(await screen.findByRole("list", { name: "저장한 쿼리 목록" })).findByText(
+      "월별 매출",
+    );
+    expect(item).toBeTruthy();
+    expect(savedList().textContent).toContain("SELECT month, SUM(amount)");
+    fireEvent.click(screen.getByRole("button", { name: "‘월별 매출’ 편집기에 넣기" }));
+
+    expect(editor().value).toBe(SAVED.sql);
+    expect(screen.getByText("저장한 쿼리 ‘월별 매출’을(를) 넣었습니다.")).toBeTruthy();
+    expect(api.runSql).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "되돌리기" }));
+    expect(editor().value).toBe("SELECT 1");
+  });
+
+  it("saves the editor's text under a name and then overwrites it", async () => {
+    api.createSavedQuery.mockResolvedValue({ ...SAVED, sql: "SELECT 1" });
+    api.updateSavedQuery.mockResolvedValue({ ...SAVED, sql: "SELECT 2" });
+    await renderStudio();
+    await screen.findByText(/아직 저장한 쿼리가 없습니다/);
+    const save = () => screen.getByRole<HTMLButtonElement>("button", { name: "저장" });
+
+    fireEvent.change(nameField(), { target: { value: "월별 매출" } });
+    expect(save().disabled).toBe(true);
+    type("SELECT 1");
+    fireEvent.click(save());
+
+    await screen.findByText("‘월별 매출’(으)로 저장했습니다.");
+    expect(api.createSavedQuery).toHaveBeenCalledWith({ name: "월별 매출", sql: "SELECT 1" });
+    expect(nameField().value).toBe("");
+    // The list is read again.
+    await waitFor(() => expect(api.listSavedQueries).toHaveBeenCalledTimes(2));
+
+    type("SELECT 2");
+    fireEvent.click(screen.getByRole("button", { name: "‘월별 매출’에 덮어쓰기" }));
+    await screen.findByText("‘월별 매출’에 현재 쿼리를 덮어썼습니다.");
+    expect(api.updateSavedQuery).toHaveBeenCalledWith(SAVED.id, {
+      name: "월별 매출",
+      sql: "SELECT 2",
+    });
+  });
+
+  it("shows why a query could not be saved", async () => {
+    api.createSavedQuery.mockRejectedValue(
+      apiError(409, "CONFLICT", "‘월별 매출’ 이름의 저장한 쿼리가 이미 있습니다."),
+    );
+    await renderStudio();
+    type("SELECT 1");
+    fireEvent.change(nameField(), { target: { value: "월별 매출" } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    await screen.findByText("쿼리를 저장하지 못했습니다");
+    expect(screen.getByText("‘월별 매출’ 이름의 저장한 쿼리가 이미 있습니다.")).toBeTruthy();
+    expect(nameField().value).toBe("월별 매출");
+  });
+
+  it("asks before deleting a saved query", async () => {
+    api.listSavedQueries.mockResolvedValue({ items: [SAVED] });
+    api.deleteSavedQuery.mockResolvedValue(undefined);
+    await renderStudio();
+    fireEvent.click(await screen.findByRole("button", { name: "‘월별 매출’ 지우기" }));
+
+    expect(screen.getByText("‘월별 매출’을(를) 지울까요? 되돌릴 수 없습니다.")).toBeTruthy();
+    expect(api.deleteSavedQuery).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "취소" }));
+    expect(screen.queryByText(/지울까요/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "‘월별 매출’ 지우기" }));
+    fireEvent.click(screen.getByRole("button", { name: "지우기" }));
+    await screen.findByText("‘월별 매출’을(를) 지웠습니다.");
+    expect(api.deleteSavedQuery).toHaveBeenCalledWith(SAVED.id);
+  });
+});
+
+const EXPORTED = {
+  id: "22222222-2222-4222-8222-222222222222",
+  format: "csv" as const,
+  file_name: "SQL_결과.csv",
+  size_bytes: 2048,
+  row_count: 5000,
+  column_count: 2,
+  guarded_cells: 3,
+  duration_ms: 40,
+  expires_at: "2026-11-25T04:00:00Z",
+};
+
+async function runQuery(sql: string) {
+  type(sql);
+  fireEvent.click(runButton());
+  await within(results()).findByText(/2행 · 12ms/);
+}
+
+describe("SqlStudio result files (T33)", () => {
+  beforeEach(() => {
+    api.runSql.mockResolvedValue(result());
+  });
+
+  it("exports the query that produced the result, not the editor's newer text", async () => {
+    api.exportSqlResult.mockResolvedValue(EXPORTED);
+    await renderStudio();
+    await runQuery("SELECT * FROM orders");
+    type("SELECT 1");
+
+    expect(within(results()).getByText(/최대 1,000,000행/)).toBeTruthy();
+    fireEvent.click(within(results()).getByRole("button", { name: "CSV로 내보내기" }));
+
+    const link = await within(results()).findByRole("link", { name: /파일 받기/ });
+    const request = api.exportSqlResult.mock.calls[0][0];
+    expect(request.sql).toBe("SELECT * FROM orders");
+    expect(request.format).toBe("csv");
+    expect(request.queryId).not.toBe(api.runSql.mock.calls[0][0].queryId);
+    expect(link.getAttribute("href")).toBe(`/backend/sql/exports/${EXPORTED.id}`);
+    expect(within(results()).getByText(/5,000행 · 2열 · 2 KiB/)).toBeTruthy();
+    expect(within(results()).getByText(/글자 3칸 앞에 작은따옴표/)).toBeTruthy();
+    expect(within(results()).getByText(/까지 받을 수 있습니다/)).toBeTruthy();
+  });
+
+  it("cancels an export through the query's cancel endpoint", async () => {
+    let reject: (reason: unknown) => void = () => {};
+    api.exportSqlResult.mockReturnValue(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    api.cancelSql.mockResolvedValue({ query_id: "x", cancelled: true });
+    await renderStudio();
+    await runQuery("SELECT * FROM orders");
+    fireEvent.click(within(results()).getByRole("button", { name: "Parquet로 내보내기" }));
+
+    await within(results()).findByText(/Parquet 파일을 만드는 중입니다/);
+    expect(within(results()).getByText(/120초 안에 끝나지 않으면/)).toBeTruthy();
+    expect(
+      within(results()).getByRole<HTMLButtonElement>("button", { name: "CSV로 내보내기" }).disabled,
+    ).toBe(true);
+    fireEvent.click(within(results()).getByRole("button", { name: "내보내기 취소" }));
+    const exportId = api.exportSqlResult.mock.calls[0][0].queryId;
+    await waitFor(() => expect(api.cancelSql).toHaveBeenCalledWith(exportId));
+
+    await act(async () => reject(apiError(409, "CANCELLED", "내보내기를 취소했습니다.")));
+    expect(within(results()).getByText("내보내기를 취소했습니다. 만들던 파일은 지웠습니다.")).toBeTruthy();
+  });
+
+  it("shows why a file was not made", async () => {
+    api.exportSqlResult.mockRejectedValue(
+      apiError(413, "RESOURCE_LIMIT", "결과가 1,000,000행을 넘어 내보내지 않았습니다."),
+    );
+    await renderStudio();
+    await runQuery("SELECT * FROM orders");
+    fireEvent.click(within(results()).getByRole("button", { name: "CSV로 내보내기" }));
+
+    await within(results()).findByText("결과를 내보내지 못했습니다");
+    expect(within(results()).getByText("결과가 1,000,000행을 넘어 내보내지 않았습니다.")).toBeTruthy();
+  });
+
+  it("forgets the file of an earlier run", async () => {
+    api.exportSqlResult.mockResolvedValue(EXPORTED);
+    await renderStudio();
+    await runQuery("SELECT * FROM orders");
+    fireEvent.click(within(results()).getByRole("button", { name: "CSV로 내보내기" }));
+    await within(results()).findByRole("link", { name: /파일 받기/ });
+
+    api.runSql.mockResolvedValue(result({ duration_ms: 13 }));
+    type("SELECT order_id FROM orders");
+    fireEvent.click(runButton());
+    await within(results()).findByText(/2행 · 13ms/);
+
+    expect(within(results()).queryByRole("link", { name: /파일 받기/ })).toBeNull();
   });
 });

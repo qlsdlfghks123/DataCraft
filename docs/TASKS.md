@@ -193,8 +193,9 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
   - 구현(ADR-023): 노드 4종(`cast`·`clean_text`·`parse_date`·`compute`, 바꿀 수 없는 값은 빈 값 또는 실행 중단), `POST /datasets/import/preview`(저장 없음, 가져오기와 같은 한도·내용 검사, UTF-8 → CP949 자동 선택), 가져오기의 `sheet`(다른 시트는 중복 아님), 업로드 화면 미리보기·인코딩·시트 선택.
   - 테스트: 노드 골든 테스트, 그래프 검증, 업로드 미리보기 API·화면 테스트.
 
-- [ ] **T33 — SQL 결과 내보내기·저장 쿼리와 저장 공간 정보**
+- [x] **T33 — SQL 결과 내보내기·저장 쿼리와 저장 공간 정보**
   - 읽기 전용 검사를 유지한 SQL 결과 CSV/Parquet 내보내기, 저장 쿼리, 항목별 사용 용량·마지막 백업 시각 표시.
+  - 구현(ADR-024): `POST /sql/exports`(같은 SQL 게이트·쿼리 자리·취소, 내보내기 행 한도 `DATACRAFT_SQL_EXPORT_MAX_ROWS`·시간·크기 한도, CSV 수식 방어, 한 시간짜리 임시 파일), 저장 쿼리(`saved_query`, 마이그레이션 0007, 실행하지 않음), `GET /settings/storage`와 `backup.ps1`이 남기는 `last-backup.json`.
   - 테스트: SQL 내보내기 보안·왕복 테스트, 저장 쿼리 API·화면 테스트.
 
 ## AI 도우미 (v1.1, 2026-11-21 사용자 결정)

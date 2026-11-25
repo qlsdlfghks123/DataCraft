@@ -257,6 +257,18 @@ def check_query(
     return check.approved
 
 
+def check_export_query(session: Session, settings: Settings, sql: str) -> ApprovedQuery:
+    """The query to execute for a result file: the same gate, the export row limit.
+
+    The screen's row limits (``sql_max_rows``) do not apply; a file holds the
+    whole result up to ``sql_export_max_rows`` (T33, ADR-024).
+    """
+    try:
+        return approve(sql, load_catalog(session), max_rows=settings.sql_export_max_rows)
+    except QueryDenied as denied:
+        raise _denied(denied) from denied
+
+
 def _logical_type(duckdb_type: str) -> LogicalType:
     base = duckdb_type.split("(", 1)[0].strip().upper()
     if base in _INTEGER_TYPES:
@@ -289,7 +301,7 @@ def _safe_detail(error: duckdb.Error) -> str:
     return first_line[:_MAX_ERROR_DETAIL]
 
 
-def _failed(error: duckdb.Error) -> AppError:
+def query_failed(error: duckdb.Error) -> AppError:
     if isinstance(error, duckdb.OutOfMemoryException):
         return AppError(
             ErrorCode.RESOURCE_LIMIT,
@@ -345,7 +357,7 @@ def run_query(
                 ErrorCode.CANCELLED, "쿼리 실행을 취소했습니다.", status_code=409
             ) from interrupted
         except duckdb.Error as error:
-            raise _failed(error) from error
+            raise query_failed(error) from error
     duration_ms = int((time.monotonic() - started) * 1000)
 
     truncated = len(result.rows) > approved.row_limit
