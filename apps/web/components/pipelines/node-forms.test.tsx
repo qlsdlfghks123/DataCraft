@@ -2,8 +2,12 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  CastForm,
+  CleanTextForm,
+  ComputeForm,
   DropNullForm,
   JoinForm,
+  ParseDateForm,
   RenameForm,
   SortForm,
 } from "@/components/pipelines/node-forms";
@@ -212,5 +216,158 @@ describe("DropNullForm", () => {
       within(screen.getByRole("group", { name: "빈 값을 확인할 열" })).getByLabelText(/qty/),
     );
     expect(onChange).toHaveBeenLastCalledWith({ subset: ["qty"] });
+  });
+});
+
+const MIXED: SchemaColumn[] = [
+  { name: "price", type: "string" },
+  { name: "qty", type: "integer" },
+  { name: "rate", type: "decimal" },
+  { name: "day", type: "date" },
+];
+
+describe("CastForm", () => {
+  const node: NodeOf<"cast"> = {
+    id: "cast_1",
+    type: "cast",
+    params: { column: "", to: null, scale: 2, on_error: "null" },
+  };
+
+  it("offers only the conversions the column's type allows", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<CastForm node={node} columns={MIXED} onChange={onChange} />);
+
+    fireEvent.change(select("열"), { target: { value: "day" } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...node.params, column: "day", to: null });
+
+    rerender(
+      <CastForm node={{ ...node, params: { ...node.params, column: "day" } }} columns={MIXED} onChange={onChange} />,
+    );
+    const options = [...select("바꿀 자료형").options].map((option) => option.textContent);
+    expect(options).toEqual(["자료형 선택", "날짜·시간", "문자열"]);
+  });
+
+  it("asks for the scale of a decimal and what to do with values that do not convert", () => {
+    const onChange = vi.fn();
+    render(
+      <CastForm
+        node={{ ...node, params: { ...node.params, column: "price", to: "decimal" } }}
+        columns={MIXED}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("소수점 아래 자릿수"), { target: { value: "4" } });
+    expect(onChange).toHaveBeenLastCalledWith({ column: "price", to: "decimal", scale: 4, on_error: "null" });
+    fireEvent.change(select("바꿀 수 없는 값"), { target: { value: "fail" } });
+    expect(onChange).toHaveBeenLastCalledWith({ column: "price", to: "decimal", scale: 2, on_error: "fail" });
+    expect(screen.getByText(/앞뒤 공백을 지운 뒤 불러오기와 같은 규칙/)).toBeTruthy();
+  });
+});
+
+describe("CleanTextForm", () => {
+  const node: NodeOf<"clean_text"> = {
+    id: "clean_text_1",
+    type: "clean_text",
+    params: {
+      columns: [],
+      remove_characters: "",
+      trim: true,
+      collapse_spaces: false,
+      case: "keep",
+      blank_to_null: false,
+    },
+  };
+
+  it("lists only text columns and sets each step", () => {
+    const onChange = vi.fn();
+    render(<CleanTextForm node={node} columns={MIXED} onChange={onChange} />);
+
+    const group = screen.getByRole("group", { name: "정리할 문자열 열" });
+    expect(within(group).getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.click(within(group).getByLabelText(/^price/));
+    expect(onChange).toHaveBeenLastCalledWith({ ...node.params, columns: ["price"] });
+    fireEvent.change(screen.getByLabelText("지울 글자"), { target: { value: ",원" } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...node.params, remove_characters: ",원" });
+    fireEvent.click(screen.getByLabelText("정리한 뒤 빈 글자는 빈 값으로"));
+    expect(onChange).toHaveBeenLastCalledWith({ ...node.params, blank_to_null: true });
+    fireEvent.change(select("영문 대소문자"), { target: { value: "upper" } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...node.params, case: "upper" });
+  });
+});
+
+describe("ParseDateForm", () => {
+  it("picks a text column, a format and where the result goes", () => {
+    const node: NodeOf<"parse_date"> = {
+      id: "parse_date_1",
+      type: "parse_date",
+      params: { column: "", format: null, new_column: "", on_error: "null" },
+    };
+    const onChange = vi.fn();
+    render(<ParseDateForm node={node} columns={MIXED} onChange={onChange} />);
+
+    const columns = [...select("문자열 열").options].map((option) => option.value);
+    expect(columns).toEqual(["", "price"]);
+    expect(screen.getByRole("option", { name: "YYYY년 MM월 DD일 · 예: 2026년 1월 31일" })).toBeTruthy();
+    fireEvent.change(select("날짜 형식"), { target: { value: "YYYYMMDD" } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...node.params, format: "YYYYMMDD" });
+    fireEvent.change(screen.getByLabelText("결과를 넣을 새 열 (선택)"), { target: { value: "day2" } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...node.params, new_column: "day2" });
+  });
+});
+
+describe("ComputeForm", () => {
+  const node: NodeOf<"compute"> = {
+    id: "compute_1",
+    type: "compute",
+    params: {
+      new_column: "",
+      operation: "add",
+      left: "",
+      right_column: "",
+      right_value: null,
+      separator: "",
+    },
+  };
+
+  it("uses numeric columns for arithmetic and a typed value on the right", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<ComputeForm node={node} columns={MIXED} onChange={onChange} />);
+
+    expect([...select("왼쪽 열").options].map((option) => option.value)).toEqual(["", "qty", "rate"]);
+    fireEvent.change(select("오른쪽"), { target: { value: "value" } });
+
+    const withLeft = { ...node, params: { ...node.params, left: "rate" } };
+    rerender(<ComputeForm node={withLeft} columns={MIXED} onChange={onChange} />);
+    // A decimal keeps every digit: the value goes as text.
+    fireEvent.change(screen.getByLabelText("값"), { target: { value: "0.125" } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...withLeft.params, right_value: "0.125" });
+    fireEvent.change(screen.getByLabelText("새 열 이름"), { target: { value: "total" } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...withLeft.params, new_column: "total" });
+  });
+
+  it("joins any columns as text with a separator", () => {
+    const onChange = vi.fn();
+    render(
+      <ComputeForm
+        node={{ ...node, params: { ...node.params, operation: "concat" } }}
+        columns={MIXED}
+        onChange={onChange}
+      />,
+    );
+
+    expect([...select("왼쪽 열").options].map((option) => option.value)).toEqual([
+      "",
+      "price",
+      "qty",
+      "rate",
+      "day",
+    ]);
+    fireEvent.change(screen.getByLabelText("사이에 넣을 글자 (선택)"), { target: { value: "-" } });
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...node.params,
+      operation: "concat",
+      separator: "-",
+    });
   });
 });

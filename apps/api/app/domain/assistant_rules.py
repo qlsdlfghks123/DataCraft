@@ -163,6 +163,16 @@ _NODE_NOTES: dict[str, str] = {
     "join": "rows match when every key pair is equal; right_suffix is added to a right "
     "column whose name the left input already has",
     "drop_null": "removes a row when one of these columns is empty; subset null means any column",
+    "cast": "converts one column in place; text is read like on import (trimmed), a value that "
+    "does not convert becomes empty (on_error null) or stops the run (fail); scale is the "
+    "digits after the point of a decimal",
+    "clean_text": "cleans text columns in place: removes each character of remove_characters "
+    "literally, then trims, collapses whitespace, changes case, turns empty text into null",
+    "parse_date": "reads a text column in one of the listed formats into a date or datetime, "
+    "in place or into new_column; other values become empty or stop the run",
+    "compute": "adds new_column from left and right_column (or right_value): add, subtract, "
+    "multiply, divide (a float; dividing by 0 gives empty) on numbers, or concat with "
+    "separator on any columns",
     "output": "stores the result as a new dataset named dataset_name",
 }
 

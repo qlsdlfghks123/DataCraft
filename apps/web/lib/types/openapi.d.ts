@@ -308,8 +308,35 @@ export interface paths {
          *
          *     Without ``dataset_id`` a new dataset is created (named ``name`` or after the
          *     file). With ``dataset_id`` the file becomes the next version of that dataset.
+         *     ``sheet`` picks the worksheet of an XLSX file (the first by default); the
+         *     same workbook read from another sheet is not a duplicate.
          */
         post: operations["import_file_api_v1_datasets_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Import
+         * @description Read a file as an import would and show the result; nothing is stored (T32).
+         *
+         *     Without ``encoding`` a CSV file is read with the first of UTF-8 and CP949
+         *     that fits, and the answer says which. ``sheet`` picks the worksheet of an
+         *     XLSX file (the first by default); the answer lists them all. The same
+         *     upload limits, time limit and one-at-a-time rule as an import apply.
+         */
+        post: operations["preview_import_api_v1_datasets_import_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1168,6 +1195,39 @@ export interface components {
             /** Valid Rows */
             valid_rows: number;
         };
+        /** CastNode */
+        CastNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["CastParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "cast";
+        };
+        /** CastParams */
+        CastParams: {
+            /**
+             * Column
+             * @default
+             */
+            column: string;
+            /**
+             * On Error
+             * @default null
+             * @enum {string}
+             */
+            on_error: "null" | "fail";
+            /**
+             * Scale
+             * @default 2
+             */
+            scale: number;
+            /** To */
+            to?: ("integer" | "float" | "decimal" | "string" | "boolean" | "date" | "datetime") | null;
+        };
         /** ChartCreate */
         ChartCreate: {
             /** Config */
@@ -1255,6 +1315,49 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** CleanTextNode */
+        CleanTextNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["CleanTextParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "clean_text";
+        };
+        /** CleanTextParams */
+        CleanTextParams: {
+            /**
+             * Blank To Null
+             * @default false
+             */
+            blank_to_null: boolean;
+            /**
+             * Case
+             * @default keep
+             * @enum {string}
+             */
+            case: "keep" | "lower" | "upper";
+            /**
+             * Collapse Spaces
+             * @default false
+             */
+            collapse_spaces: boolean;
+            /** Columns */
+            columns?: string[];
+            /**
+             * Remove Characters
+             * @default
+             */
+            remove_characters: string;
+            /**
+             * Trim
+             * @default true
+             */
+            trim: boolean;
+        };
         /** ColumnChangeOut */
         ColumnChangeOut: {
             /** Base Null Count */
@@ -1333,6 +1436,49 @@ export interface components {
             row_count_change: number;
             rows: components["schemas"]["RowComparisonOut"] | null;
             target: components["schemas"]["VersionSideOut"];
+        };
+        /** ComputeNode */
+        ComputeNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["ComputeParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "compute";
+        };
+        /** ComputeParams */
+        ComputeParams: {
+            /**
+             * Left
+             * @default
+             */
+            left: string;
+            /**
+             * New Column
+             * @default
+             */
+            new_column: string;
+            /**
+             * Operation
+             * @default add
+             * @enum {string}
+             */
+            operation: "add" | "subtract" | "multiply" | "divide" | "concat";
+            /**
+             * Right Column
+             * @default
+             */
+            right_column: string;
+            /** Right Value */
+            right_value?: boolean | number | string | null;
+            /**
+             * Separator
+             * @default
+             */
+            separator: string;
         };
         /** ContextMessageOut */
         ContextMessageOut: {
@@ -1904,6 +2050,42 @@ export interface components {
             /** Column */
             column: string;
         };
+        /**
+         * ImportPreviewOut
+         * @description What importing a file would give, before anything is stored (T32).
+         *
+         *     The file is read with the import's own rules: column names, types, empty
+         *     values, warnings and the first rows. Nothing is kept on the server.
+         */
+        ImportPreviewOut: {
+            /** Column Count */
+            column_count: number;
+            /** Columns */
+            columns: components["schemas"]["ColumnOut"][];
+            /** Encoding */
+            encoding: ("utf-8" | "cp949") | null;
+            /** Encoding Detected */
+            encoding_detected: boolean;
+            /** File Name */
+            file_name: string;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "csv" | "xlsx" | "json" | "jsonl" | "parquet";
+            /** Row Count */
+            row_count: number;
+            /** Rows */
+            rows: unknown[][];
+            /** Sheet */
+            sheet: string | null;
+            /** Sheets */
+            sheets: string[];
+            /** Size Bytes */
+            size_bytes: number;
+            /** Warnings */
+            warnings: components["schemas"]["ParseWarningOut"][];
+        };
         /** ImportResponse */
         ImportResponse: {
             dataset: components["schemas"]["DatasetOut"];
@@ -2158,6 +2340,39 @@ export interface components {
              */
             dataset_name: string;
         };
+        /** ParseDateNode */
+        ParseDateNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["ParseDateParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "parse_date";
+        };
+        /** ParseDateParams */
+        ParseDateParams: {
+            /**
+             * Column
+             * @default
+             */
+            column: string;
+            /** Format */
+            format?: ("YYYY-MM-DD" | "YYYY/MM/DD" | "YYYY.MM.DD" | "YYYYMMDD" | "DD/MM/YYYY" | "MM/DD/YYYY" | "YYYY년 MM월 DD일" | "YYYY-MM-DD HH:mm" | "YYYY-MM-DD HH:mm:ss" | "YYYY/MM/DD HH:mm:ss") | null;
+            /**
+             * New Column
+             * @default
+             */
+            new_column: string;
+            /**
+             * On Error
+             * @default null
+             * @enum {string}
+             */
+            on_error: "null" | "fail";
+        };
         /** ParseWarningOut */
         ParseWarningOut: {
             /** Code */
@@ -2205,7 +2420,7 @@ export interface components {
             /** Edges */
             edges: components["schemas"]["Edge"][];
             /** Nodes */
-            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["RenameNode"] | components["schemas"]["SortNode"] | components["schemas"]["JoinNode"] | components["schemas"]["DropNullNode"] | components["schemas"]["OutputNode"])[];
+            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["RenameNode"] | components["schemas"]["SortNode"] | components["schemas"]["JoinNode"] | components["schemas"]["DropNullNode"] | components["schemas"]["CastNode"] | components["schemas"]["CleanTextNode"] | components["schemas"]["ParseDateNode"] | components["schemas"]["ComputeNode"] | components["schemas"]["OutputNode"])[];
             /**
              * Schema Version
              * @constant
@@ -4088,6 +4303,7 @@ export interface operations {
                     /** Format: binary */
                     file: string;
                     name?: string;
+                    sheet?: string;
                 };
             };
         };
@@ -4099,6 +4315,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_import_api_v1_datasets_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    encoding?: "utf-8" | "cp949";
+                    /** Format: binary */
+                    file: string;
+                    sheet?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreviewOut"];
                 };
             };
             /** @description Bad Request */

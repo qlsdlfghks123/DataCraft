@@ -10,9 +10,14 @@ import { useApiQuery } from "@/lib/api/use-api-query";
 import { COLUMN_TYPE_LABELS } from "@/lib/format";
 import {
   AGGREGATE_LABELS,
+  CAST_TARGETS,
+  COMPUTE_LABELS,
+  DATE_FORMATS,
   DEFAULT_RIGHT_SUFFIX,
   JOIN_TYPE_LABELS,
+  ON_CONVERSION_ERROR_LABELS,
   OPERATOR_LABELS,
+  TEXT_CASE_LABELS,
 } from "@/lib/pipeline/model";
 import {
   formatLiteral,
@@ -22,16 +27,21 @@ import {
 } from "@/lib/pipeline/values";
 import type {
   Aggregation,
+  CastTarget,
   ColumnType,
+  ComputeOperation,
+  DateFormat,
   FilterOperator,
   GraphNode,
   JoinKey,
   JoinType,
   NullPlacement,
+  OnConversionError,
   Rename,
   Scalar,
   SchemaColumn,
   SortKey,
+  TextCase,
 } from "@/lib/types/api";
 
 const SELECT_CLASS =
@@ -955,6 +965,419 @@ function JoinKeyRow({
   );
 }
 
+// --- conversion nodes (T32) -------------------------------------------------
+
+function OnErrorSelect({
+  value,
+  onChange,
+}: {
+  value: OnConversionError;
+  onChange: (value: OnConversionError) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>바꿀 수 없는 값</Label>
+      <select
+        id={id}
+        value={value}
+        className={SELECT_CLASS}
+        onChange={(event) => onChange(event.target.value as OnConversionError)}
+      >
+        {Object.entries(ON_CONVERSION_ERROR_LABELS).map(([key, label]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-muted-foreground">
+        ‘실행을 멈춤’을 고르면 실행할 때 모든 값을 확인하고, 바꿀 수 없는 값의 개수와 예를
+        알려 줍니다.
+      </p>
+    </div>
+  );
+}
+
+/** What a cast from `from` to `to` does with values, in one line. */
+function castHint(from: ColumnType, to: CastTarget | null): string {
+  if (to === null) {
+    return "";
+  }
+  if (from === "string") {
+    return "앞뒤 공백을 지운 뒤 불러오기와 같은 규칙으로 읽습니다. 날짜는 2026-01-31, 날짜·시간은 2026-01-31 09:30 형식이어야 합니다(다른 형식은 ‘날짜 해석’ 노드).";
+  }
+  if (to === "integer") {
+    return "소수 부분이 있는 값은 잘라 내지 않고 바꿀 수 없는 값으로 봅니다.";
+  }
+  if (to === "float") {
+    return "실수는 유효숫자 약 15자리까지 정확합니다. 더 긴 숫자는 끝자리가 달라질 수 있습니다.";
+  }
+  if (to === "decimal") {
+    return "정한 자릿수보다 긴 소수는 반올림합니다(0.5는 가까운 짝수 쪽으로).";
+  }
+  return "";
+}
+
+export function CastForm({
+  node,
+  columns,
+  onChange,
+}: FormProps<Extract<GraphNode, { type: "cast" }>>) {
+  const columnId = useId();
+  const targetId = useId();
+  const scaleId = useId();
+  if (columns === null) {
+    return <NeedsInput />;
+  }
+  const params = {
+    column: node.params.column ?? "",
+    to: node.params.to ?? null,
+    scale: node.params.scale ?? 2,
+    on_error: node.params.on_error ?? "null",
+  };
+  const columnType = columns.find((item) => item.name === params.column)?.type;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={columnId}>열</Label>
+        <ColumnSelect
+          id={columnId}
+          value={params.column}
+          columns={columns}
+          onChange={(name) => onChange({ ...params, column: name, to: null })}
+        />
+      </div>
+      {columnType ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={targetId}>바꿀 자료형</Label>
+          <select
+            id={targetId}
+            value={params.to ?? ""}
+            className={SELECT_CLASS}
+            onChange={(event) =>
+              onChange({ ...params, to: (event.target.value || null) as CastTarget | null })
+            }
+          >
+            <option value="">자료형 선택</option>
+            {CAST_TARGETS[columnType].map((target) => (
+              <option key={target} value={target}>
+                {COLUMN_TYPE_LABELS[target]}
+              </option>
+            ))}
+          </select>
+          {params.to ? (
+            <p className="text-xs text-muted-foreground">{castHint(columnType, params.to)}</p>
+          ) : null}
+        </div>
+      ) : null}
+      {params.to === "decimal" ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={scaleId}>소수점 아래 자릿수</Label>
+          <Input
+            id={scaleId}
+            type="number"
+            min={0}
+            max={18}
+            value={params.scale}
+            onChange={(event) => {
+              const scale = Number(event.target.value);
+              if (Number.isInteger(scale) && scale >= 0 && scale <= 18) {
+                onChange({ ...params, scale });
+              }
+            }}
+          />
+        </div>
+      ) : null}
+      <OnErrorSelect
+        value={params.on_error}
+        onChange={(on_error) => onChange({ ...params, on_error })}
+      />
+    </div>
+  );
+}
+
+export function CleanTextForm({
+  node,
+  columns,
+  onChange,
+}: FormProps<Extract<GraphNode, { type: "clean_text" }>>) {
+  const charsId = useId();
+  const caseId = useId();
+  if (columns === null) {
+    return <NeedsInput />;
+  }
+  const params = {
+    columns: node.params.columns ?? [],
+    remove_characters: node.params.remove_characters ?? "",
+    trim: node.params.trim ?? true,
+    collapse_spaces: node.params.collapse_spaces ?? false,
+    case: node.params.case ?? "keep",
+    blank_to_null: node.params.blank_to_null ?? false,
+  };
+  const textColumns = columns.filter((column) => column.type === "string");
+  const toggle = (key: "trim" | "collapse_spaces" | "blank_to_null", label: string) => (
+    <label className="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        checked={params[key]}
+        onChange={(event) => onChange({ ...params, [key]: event.target.checked })}
+      />
+      {label}
+    </label>
+  );
+  return (
+    <div className="flex flex-col gap-3">
+      {textColumns.length > 0 ? (
+        <ColumnChecklist
+          legend="정리할 문자열 열"
+          selected={params.columns}
+          columns={textColumns}
+          onChange={(names) => onChange({ ...params, columns: names })}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">입력에 문자열 열이 없습니다.</p>
+      )}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={charsId}>지울 글자</Label>
+        <Input
+          id={charsId}
+          value={params.remove_characters}
+          maxLength={50}
+          placeholder="예: ,원$%"
+          onChange={(event) => onChange({ ...params, remove_characters: event.target.value })}
+        />
+        <p className="text-xs text-muted-foreground">
+          적은 글자 하나하나를 모든 값에서 지웁니다. 패턴이 아니라 글자 그대로입니다.
+        </p>
+      </div>
+      {toggle("trim", "앞뒤 공백 지우기")}
+      {toggle("collapse_spaces", "연속된 공백을 한 칸으로")}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={caseId}>영문 대소문자</Label>
+        <select
+          id={caseId}
+          value={params.case}
+          className={SELECT_CLASS}
+          onChange={(event) => onChange({ ...params, case: event.target.value as TextCase })}
+        >
+          {Object.entries(TEXT_CASE_LABELS).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {toggle("blank_to_null", "정리한 뒤 빈 글자는 빈 값으로")}
+      <p className="text-xs text-muted-foreground">
+        순서: 글자 지우기 → 앞뒤 공백 → 연속 공백 → 대소문자 → 빈 값.
+      </p>
+    </div>
+  );
+}
+
+export function ParseDateForm({
+  node,
+  columns,
+  onChange,
+}: FormProps<Extract<GraphNode, { type: "parse_date" }>>) {
+  const columnId = useId();
+  const formatId = useId();
+  const targetId = useId();
+  if (columns === null) {
+    return <NeedsInput />;
+  }
+  const params = {
+    column: node.params.column ?? "",
+    format: node.params.format ?? null,
+    new_column: node.params.new_column ?? "",
+    on_error: node.params.on_error ?? "null",
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={columnId}>문자열 열</Label>
+        <ColumnSelect
+          id={columnId}
+          value={params.column}
+          columns={columns.filter((column) => column.type === "string")}
+          onChange={(name) => onChange({ ...params, column: name })}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={formatId}>날짜 형식</Label>
+        <select
+          id={formatId}
+          value={params.format ?? ""}
+          className={SELECT_CLASS}
+          onChange={(event) =>
+            onChange({ ...params, format: (event.target.value || null) as DateFormat | null })
+          }
+        >
+          <option value="">형식 선택</option>
+          {DATE_FORMATS.map((item) => (
+            <option key={item.format} value={item.format}>
+              {item.format} · 예: {item.example}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-muted-foreground">
+          월·일·시는 한 자리여도 됩니다. 없는 날짜(2월 30일 등)와 다른 형식의 값은 바꿀 수
+          없는 값입니다.
+        </p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={targetId}>결과를 넣을 새 열 (선택)</Label>
+        <Input
+          id={targetId}
+          value={params.new_column}
+          maxLength={128}
+          placeholder="비워 두면 원래 열을 바꿉니다"
+          onChange={(event) => onChange({ ...params, new_column: event.target.value })}
+        />
+      </div>
+      <OnErrorSelect
+        value={params.on_error}
+        onChange={(on_error) => onChange({ ...params, on_error })}
+      />
+    </div>
+  );
+}
+
+const NUMERIC_TYPES: readonly ColumnType[] = ["integer", "float", "decimal"];
+
+export function ComputeForm({
+  node,
+  columns,
+  onChange,
+}: FormProps<Extract<GraphNode, { type: "compute" }>>) {
+  const operationId = useId();
+  const leftId = useId();
+  const rightKindId = useId();
+  const rightColumnId = useId();
+  const rightValueId = useId();
+  const separatorId = useId();
+  const targetId = useId();
+  const [useValue, setUseValue] = useState(
+    () => !node.params.right_column && node.params.right_value !== null && node.params.right_value !== undefined,
+  );
+  if (columns === null) {
+    return <NeedsInput />;
+  }
+  const params = {
+    new_column: node.params.new_column ?? "",
+    operation: node.params.operation ?? "add",
+    left: node.params.left ?? "",
+    right_column: node.params.right_column ?? "",
+    right_value: node.params.right_value ?? null,
+    separator: node.params.separator ?? "",
+  };
+  const concat = params.operation === "concat";
+  const operands = concat
+    ? columns
+    : columns.filter((column) => NUMERIC_TYPES.includes(column.type));
+  const leftType = columns.find((item) => item.name === params.left)?.type;
+  // The value field follows the left column: a decimal keeps every digit as text.
+  const valueType: ColumnType = concat ? "string" : leftType === "decimal" ? "decimal" : "float";
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={operationId}>계산</Label>
+        <select
+          id={operationId}
+          value={params.operation}
+          className={SELECT_CLASS}
+          onChange={(event) =>
+            onChange({
+              ...params,
+              operation: event.target.value as ComputeOperation,
+              right_value: null,
+            })
+          }
+        >
+          {Object.entries(COMPUTE_LABELS).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={leftId}>왼쪽 열</Label>
+        <ColumnSelect
+          id={leftId}
+          value={params.left}
+          columns={operands}
+          onChange={(name) => onChange({ ...params, left: name })}
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={rightKindId}>오른쪽</Label>
+        <select
+          id={rightKindId}
+          value={useValue ? "value" : "column"}
+          className={SELECT_CLASS}
+          onChange={(event) => {
+            const next = event.target.value === "value";
+            setUseValue(next);
+            onChange({ ...params, right_column: "", right_value: null });
+          }}
+        >
+          <option value="column">열</option>
+          <option value="value">값</option>
+        </select>
+      </div>
+      {useValue ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={rightValueId}>{concat ? "이어 붙일 글자" : "값"}</Label>
+          <LiteralInput
+            key={`${node.id}:${valueType}`}
+            id={rightValueId}
+            type={valueType}
+            value={params.right_value}
+            onChange={(next) =>
+              onChange({ ...params, right_value: Array.isArray(next) ? null : next })
+            }
+          />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={rightColumnId}>오른쪽 열</Label>
+          <ColumnSelect
+            id={rightColumnId}
+            value={params.right_column}
+            columns={operands}
+            onChange={(name) => onChange({ ...params, right_column: name })}
+          />
+        </div>
+      )}
+      {concat ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={separatorId}>사이에 넣을 글자 (선택)</Label>
+          <Input
+            id={separatorId}
+            value={params.separator}
+            maxLength={20}
+            onChange={(event) => onChange({ ...params, separator: event.target.value })}
+          />
+        </div>
+      ) : null}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={targetId}>새 열 이름</Label>
+        <Input
+          id={targetId}
+          value={params.new_column}
+          maxLength={128}
+          onChange={(event) => onChange({ ...params, new_column: event.target.value })}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {concat
+          ? "두 값을 글자로 바꿔 이어 붙입니다. 어느 한쪽이 빈 값이면 결과도 빈 값입니다."
+          : "정수끼리는 정수, 정밀 소수가 있으면 정밀 소수(정확한 값), 실수가 있거나 나누기면 실수입니다. 0으로 나누면 빈 값입니다."}
+      </p>
+    </div>
+  );
+}
 // --- output -----------------------------------------------------------------
 
 export function OutputForm({

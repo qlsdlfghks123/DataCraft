@@ -51,7 +51,7 @@ describe("createNode", () => {
     const single = NODE_TYPES.filter(
       (info) => info.type !== "source" && info.type !== "join",
     );
-    expect(single).toHaveLength(9);
+    expect(single).toHaveLength(13);
     for (const info of single) {
       expect(inputs[info.type]).toEqual(["input"]);
     }
@@ -773,5 +773,36 @@ describe("autoLayout", () => {
     const laidOut = autoLayout(graph);
 
     expect(laidOut.nodes.every((node) => node.position !== null)).toBe(true);
+  });
+});
+
+describe("nodeSummary of the conversion nodes", () => {
+  const at = { x: 0, y: 0 };
+
+  it("says what each node is set up to do", () => {
+    const cast = createNode("cast", [], at);
+    const clean = createNode("clean_text", [], at);
+    const parse = createNode("parse_date", [], at);
+    const compute = createNode("compute", [], at);
+
+    expect([cast, clean, parse, compute].map((item) => nodeSummary(item))).toEqual([
+      "열을 선택하세요",
+      "열을 선택하세요",
+      "열을 선택하세요",
+      "계산할 열을 선택하세요",
+    ]);
+    expect(
+      nodeSummary({ ...cast, type: "cast", params: { ...cast.params, column: "price", to: "integer" } } as GraphNode),
+    ).toBe("price → 정수");
+    expect(
+      nodeSummary({ ...parse, type: "parse_date", params: { column: "t", format: "YYYYMMDD", new_column: "day", on_error: "null" } } as GraphNode),
+    ).toBe("t (YYYYMMDD) → day");
+    expect(
+      nodeSummary({
+        ...compute,
+        type: "compute",
+        params: { new_column: "total", operation: "multiply", left: "qty", right_column: "", right_value: 1.1, separator: "" },
+      } as GraphNode),
+    ).toBe("total = qty × 1.1");
   });
 });

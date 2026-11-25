@@ -46,7 +46,7 @@
 | T29 | 검토 후속 | `chore(release): set version 1.0.1` | full suite, release and backup checks, tag checkout install |
 | T30 | 개선 | `feat(web): guide new pipelines and separate drafts from errors` | UI tests, Playwright |
 | T31 | 개선 | `feat(quality): summarize findings and link to affected rows` | unit/UI tests |
-| T32 | 개선 | `feat(pipeline): add cast, text cleanup and computed column nodes` | node golden tests |
+| T32 | 개선 | `feat(pipeline): add conversion nodes and an import preview` | node golden tests, import preview API/UI tests, Playwright |
 | T33 | 개선 | `feat(sql): export results and save queries` | SQL export security tests |
 | T34 | AI 도우미 | `docs: allow an optional external AI assistant (ADR-020)` | check-docs, diff check |
 | T35 | AI 도우미 | `feat(ai): add the OpenAI relay service` + `feat(compose): run the AI relay behind an opt-in profile` | relay pytest (mock transport), deployment config tests, compose config |

@@ -52,6 +52,9 @@ import {
   SourceNamesContext,
 } from "@/components/pipelines/node-card";
 import {
+  CastForm,
+  CleanTextForm,
+  ComputeForm,
   DropDuplicatesForm,
   DropNullForm,
   FillNullForm,
@@ -59,6 +62,7 @@ import {
   GroupByForm,
   JoinForm,
   OutputForm,
+  ParseDateForm,
   RenameForm,
   SelectForm,
   SortForm,
@@ -1067,6 +1071,14 @@ function NodeForm({
           onChange={onChange}
         />
       );
+    case "cast":
+      return <CastForm node={node} columns={columns} onChange={onChange} />;
+    case "clean_text":
+      return <CleanTextForm node={node} columns={columns} onChange={onChange} />;
+    case "parse_date":
+      return <ParseDateForm node={node} columns={columns} onChange={onChange} />;
+    case "compute":
+      return <ComputeForm node={node} columns={columns} onChange={onChange} />;
     case "output":
       return <OutputForm node={node} columns={columns} onChange={onChange} />;
   }

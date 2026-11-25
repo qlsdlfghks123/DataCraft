@@ -370,6 +370,90 @@
         "title": "BinsDataOut",
         "type": "object"
       },
+      "CastNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/CastParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "cast",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "CastNode",
+        "type": "object"
+      },
+      "CastParams": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Column",
+            "type": "string"
+          },
+          "on_error": {
+            "default": "null",
+            "enum": [
+              "null",
+              "fail"
+            ],
+            "title": "On Error",
+            "type": "string"
+          },
+          "scale": {
+            "default": 2,
+            "maximum": 18.0,
+            "minimum": 0.0,
+            "title": "Scale",
+            "type": "integer"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "enum": [
+                  "integer",
+                  "float",
+                  "decimal",
+                  "string",
+                  "boolean",
+                  "date",
+                  "datetime"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "title": "CastParams",
+        "type": "object"
+      },
       "ChartCreate": {
         "additionalProperties": false,
         "properties": {
@@ -682,6 +766,89 @@
           }
         },
         "title": "ChartUpdate",
+        "type": "object"
+      },
+      "CleanTextNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/CleanTextParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "clean_text",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "CleanTextNode",
+        "type": "object"
+      },
+      "CleanTextParams": {
+        "additionalProperties": false,
+        "properties": {
+          "blank_to_null": {
+            "default": false,
+            "title": "Blank To Null",
+            "type": "boolean"
+          },
+          "case": {
+            "default": "keep",
+            "enum": [
+              "keep",
+              "lower",
+              "upper"
+            ],
+            "title": "Case",
+            "type": "string"
+          },
+          "collapse_spaces": {
+            "default": false,
+            "title": "Collapse Spaces",
+            "type": "boolean"
+          },
+          "columns": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Columns",
+            "type": "array"
+          },
+          "remove_characters": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Remove Characters",
+            "type": "string"
+          },
+          "trim": {
+            "default": true,
+            "title": "Trim",
+            "type": "boolean"
+          }
+        },
+        "title": "CleanTextParams",
         "type": "object"
       },
       "ColumnChangeOut": {
@@ -1003,6 +1170,104 @@
           "rows"
         ],
         "title": "ComparisonOut",
+        "type": "object"
+      },
+      "ComputeNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ComputeParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "compute",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "ComputeNode",
+        "type": "object"
+      },
+      "ComputeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "left": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Left",
+            "type": "string"
+          },
+          "new_column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "New Column",
+            "type": "string"
+          },
+          "operation": {
+            "default": "add",
+            "enum": [
+              "add",
+              "subtract",
+              "multiply",
+              "divide",
+              "concat"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
+          "right_column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Right Column",
+            "type": "string"
+          },
+          "right_value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right Value"
+          },
+          "separator": {
+            "default": "",
+            "maxLength": 20,
+            "title": "Separator",
+            "type": "string"
+          }
+        },
+        "title": "ComputeParams",
         "type": "object"
       },
       "ContextMessageOut": {
@@ -2495,6 +2760,114 @@
         "title": "HistogramConfig",
         "type": "object"
       },
+      "ImportPreviewOut": {
+        "additionalProperties": false,
+        "description": "What importing a file would give, before anything is stored (T32).\n\nThe file is read with the import's own rules: column names, types, empty\nvalues, warnings and the first rows. Nothing is kept on the server.",
+        "properties": {
+          "column_count": {
+            "title": "Column Count",
+            "type": "integer"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "encoding": {
+            "anyOf": [
+              {
+                "enum": [
+                  "utf-8",
+                  "cp949"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Encoding"
+          },
+          "encoding_detected": {
+            "title": "Encoding Detected",
+            "type": "boolean"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "xlsx",
+              "json",
+              "jsonl",
+              "parquet"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sheet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheet"
+          },
+          "sheets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sheets",
+            "type": "array"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ParseWarningOut"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "file_name",
+          "format",
+          "size_bytes",
+          "encoding",
+          "encoding_detected",
+          "sheets",
+          "sheet",
+          "row_count",
+          "column_count",
+          "columns",
+          "warnings",
+          "rows"
+        ],
+        "title": "ImportPreviewOut",
+        "type": "object"
+      },
       "ImportResponse": {
         "additionalProperties": false,
         "properties": {
@@ -3188,6 +3561,92 @@
         "title": "OutputParams",
         "type": "object"
       },
+      "ParseDateNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ParseDateParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "parse_date",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "ParseDateNode",
+        "type": "object"
+      },
+      "ParseDateParams": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Column",
+            "type": "string"
+          },
+          "format": {
+            "anyOf": [
+              {
+                "enum": [
+                  "YYYY-MM-DD",
+                  "YYYY/MM/DD",
+                  "YYYY.MM.DD",
+                  "YYYYMMDD",
+                  "DD/MM/YYYY",
+                  "MM/DD/YYYY",
+                  "YYYY년 MM월 DD일",
+                  "YYYY-MM-DD HH:mm",
+                  "YYYY-MM-DD HH:mm:ss",
+                  "YYYY/MM/DD HH:mm:ss"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format"
+          },
+          "new_column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "New Column",
+            "type": "string"
+          },
+          "on_error": {
+            "default": "null",
+            "enum": [
+              "null",
+              "fail"
+            ],
+            "title": "On Error",
+            "type": "string"
+          }
+        },
+        "title": "ParseDateParams",
+        "type": "object"
+      },
       "ParseWarningOut": {
         "additionalProperties": false,
         "properties": {
@@ -3334,6 +3793,9 @@
             "items": {
               "discriminator": {
                 "mapping": {
+                  "cast": "#/components/schemas/CastNode",
+                  "clean_text": "#/components/schemas/CleanTextNode",
+                  "compute": "#/components/schemas/ComputeNode",
                   "drop_duplicates": "#/components/schemas/DropDuplicatesNode",
                   "drop_null": "#/components/schemas/DropNullNode",
                   "fill_null": "#/components/schemas/FillNullNode",
@@ -3341,6 +3803,7 @@
                   "group_by": "#/components/schemas/GroupByNode",
                   "join": "#/components/schemas/JoinNode",
                   "output": "#/components/schemas/OutputNode",
+                  "parse_date": "#/components/schemas/ParseDateNode",
                   "rename": "#/components/schemas/RenameNode",
                   "select": "#/components/schemas/SelectNode",
                   "sort": "#/components/schemas/SortNode",
@@ -3378,6 +3841,18 @@
                 },
                 {
                   "$ref": "#/components/schemas/DropNullNode"
+                },
+                {
+                  "$ref": "#/components/schemas/CastNode"
+                },
+                {
+                  "$ref": "#/components/schemas/CleanTextNode"
+                },
+                {
+                  "$ref": "#/components/schemas/ParseDateNode"
+                },
+                {
+                  "$ref": "#/components/schemas/ComputeNode"
                 },
                 {
                   "$ref": "#/components/schemas/OutputNode"
@@ -7088,7 +7563,7 @@
     },
     "/api/v1/datasets/import": {
       "post": {
-        "description": "Upload one CSV, XLSX, JSON, JSONL or Parquet file as a new dataset version.\n\nWithout ``dataset_id`` a new dataset is created (named ``name`` or after the\nfile). With ``dataset_id`` the file becomes the next version of that dataset.",
+        "description": "Upload one CSV, XLSX, JSON, JSONL or Parquet file as a new dataset version.\n\nWithout ``dataset_id`` a new dataset is created (named ``name`` or after the\nfile). With ``dataset_id`` the file becomes the next version of that dataset.\n``sheet`` picks the worksheet of an XLSX file (the first by default); the\nsame workbook read from another sheet is not a duplicate.",
         "operationId": "import_file_api_v1_datasets_import_post",
         "requestBody": {
           "content": {
@@ -7112,6 +7587,10 @@
                   },
                   "name": {
                     "maxLength": 200,
+                    "type": "string"
+                  },
+                  "sheet": {
+                    "maxLength": 31,
                     "type": "string"
                   }
                 },
@@ -7237,6 +7716,158 @@
           }
         },
         "summary": "Import File",
+        "tags": [
+          "datasets"
+        ]
+      }
+    },
+    "/api/v1/datasets/import/preview": {
+      "post": {
+        "description": "Read a file as an import would and show the result; nothing is stored (T32).\n\nWithout ``encoding`` a CSV file is read with the first of UTF-8 and CP949\nthat fits, and the answer says which. ``sheet`` picks the worksheet of an\nXLSX file (the first by default); the answer lists them all. The same\nupload limits, time limit and one-at-a-time rule as an import apply.",
+        "operationId": "preview_import_api_v1_datasets_import_preview_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "encoding": {
+                    "enum": [
+                      "utf-8",
+                      "cp949"
+                    ],
+                    "type": "string"
+                  },
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "sheet": {
+                    "maxLength": 31,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Preview Import",
         "tags": [
           "datasets"
         ]

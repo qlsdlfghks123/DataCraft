@@ -319,3 +319,65 @@ test("two datasets are joined and sorted, and the run history keeps the results"
   await expect(preview.getByRole("row").nth(1)).toContainText("펜");
   await expect(preview.getByRole("row").nth(1).getByRole("cell").nth(3)).toHaveText("5");
 });
+
+test("price text is cleaned and cast to numbers, and an unreadable value stops the run when asked", async ({
+  page,
+}) => {
+  const pricesName = `e2e-prices-${suffix}`;
+  const cleanName = `e2e-prices-clean-${suffix}`;
+  await importCsv(
+    page,
+    pricesName,
+    ["item,price", 'A," 1,200원 "', "B,800원", "C,N/A", `${suffix},50원`, ""].join("\n"),
+  );
+
+  await page.goto("/pipelines");
+  await nameField(page).fill(`E2E 형변환 ${suffix}`);
+  await page.getByRole("button", { name: "만들기" }).click();
+  await expect(page).toHaveURL(/\/pipelines\/[0-9a-f-]{36}$/);
+  await node(page, "데이터셋을 선택하세요").click();
+  await settings(page).getByLabel("데이터셋").selectOption({ label: pricesName });
+
+  // Clean the price text: drop the thousands separator and the currency word.
+  await palette(page).getByRole("button", { name: "문자 정리", exact: true }).click();
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("source_1");
+  await settings(page).getByRole("checkbox", { name: /^price/ }).check();
+  await settings(page).getByLabel("지울 글자").fill(",원");
+  await expect(node(page, "열 1개 정리")).toBeVisible();
+
+  // Then read it as whole numbers, stopping on a value that is not one.
+  await palette(page).getByRole("button", { name: "형변환", exact: true }).click();
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("clean_text_1");
+  await settings(page).getByLabel("열", { exact: true }).selectOption("price");
+  await settings(page).getByLabel("바꿀 자료형").selectOption({ label: "정수" });
+  await settings(page).getByLabel("바꿀 수 없는 값").selectOption("fail");
+  await expect(node(page, "price → 정수")).toBeVisible();
+
+  await node(page, "이름을 입력하세요").click();
+  await expect(settings(page).getByLabel("입력 연결")).toHaveValue("cast_1");
+  await settings(page).getByLabel("결과 데이터셋 이름").fill(cleanName);
+  await expect(page.getByText("실행 가능")).toBeVisible();
+  await expect(checks(page).getByRole("row").filter({ hasText: "결과 저장" })).toContainText(
+    "price (정수)",
+  );
+
+  // "N/A" is not a number: the run stops before storing anything and names it.
+  await page.getByRole("button", { name: "저장 후 실행" }).click();
+  const failed = page.getByRole("alert").filter({ hasText: "실행에 실패했습니다" });
+  await expect(failed).toContainText(
+    "‘price’ 열의 값 1개를 바꿀 수 없어 실행을 멈췄습니다(예: ‘N/A’)",
+  );
+
+  // Kept as an empty value instead, the run finishes.
+  await node(page, "price → 정수").click();
+  await settings(page).getByLabel("바꿀 수 없는 값").selectOption("null");
+  await page.getByRole("button", { name: "저장 후 실행" }).click();
+  await expect(page.getByText("실행을 마쳤습니다")).toBeVisible();
+  await expect(page.getByText(/결과 4행/)).toBeVisible();
+  await page.getByRole("link", { name: "결과 데이터셋 열기" }).click();
+  await expect(page.getByRole("heading", { name: cleanName })).toBeVisible();
+  const preview = page.getByRole("table", { name: "데이터 미리보기" });
+  await expect(preview.getByRole("row")).toHaveCount(5);
+  await expect(preview.getByRole("row").nth(1)).toContainText("1200");
+  await expect(preview.getByRole("row").nth(3)).toContainText("null");
+});

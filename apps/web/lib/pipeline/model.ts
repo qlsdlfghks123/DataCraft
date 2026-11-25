@@ -1,12 +1,20 @@
+import { COLUMN_TYPE_LABELS } from "@/lib/format";
 import type {
+  CastTarget,
+  ColumnType,
+  ComputeOperation,
+  DateFormat,
   GraphEdge,
   GraphNode,
   GraphNodeType,
   GraphSettings,
   JoinType,
   NullComparisonPolicy,
+  OnConversionError,
   PipelineGraph,
+  Scalar,
   SchemaColumn,
+  TextCase,
 } from "@/lib/types/api";
 
 export const INPUT_HANDLE = "input";
@@ -51,6 +59,34 @@ export const NODE_TYPES: readonly NodeTypeInfo[] = [
     type: "rename",
     label: "열 이름 바꾸기",
     description: "열의 이름을 바꿉니다.",
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
+    type: "cast",
+    label: "형변환",
+    description: "열의 자료형을 바꿉니다(예: 글자 → 숫자). 바꿀 수 없는 값은 빈 값이 되거나 실행을 멈춥니다.",
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
+    type: "clean_text",
+    label: "문자 정리",
+    description: "글자 열의 앞뒤 공백, 연속 공백, 기호, 대소문자를 정리합니다.",
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
+    type: "parse_date",
+    label: "날짜 해석",
+    description: "정해진 형식으로 쓴 글자를 날짜나 날짜·시간으로 읽습니다.",
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
+    type: "compute",
+    label: "계산 열",
+    description: "두 열(또는 열과 값)을 더하고 빼고 곱하고 나누거나 이어 붙여 새 열을 만듭니다.",
     inputs: SINGLE_INPUT,
     hasOutput: true,
   },
@@ -158,6 +194,51 @@ export const JOIN_TYPE_SHORT_LABELS: Record<JoinType, string> = {
 
 export const DEFAULT_RIGHT_SUFFIX = "_right";
 
+/** What a cast node can turn a column of each type into (same rule as the server). */
+export const CAST_TARGETS: Record<ColumnType, readonly CastTarget[]> = {
+  string: ["integer", "float", "decimal", "boolean", "date", "datetime"],
+  integer: ["float", "decimal", "string"],
+  float: ["integer", "decimal", "string"],
+  decimal: ["integer", "float", "string"],
+  boolean: ["string"],
+  date: ["datetime", "string"],
+  datetime: ["date", "string"],
+  time: ["string"],
+};
+
+export const ON_CONVERSION_ERROR_LABELS: Record<OnConversionError, string> = {
+  null: "빈 값으로 둠",
+  fail: "하나라도 있으면 실행을 멈춤",
+};
+
+export const TEXT_CASE_LABELS: Record<TextCase, string> = {
+  keep: "그대로",
+  lower: "소문자로",
+  upper: "대문자로",
+};
+
+/** The date formats a parse_date node reads, with an example of each. */
+export const DATE_FORMATS: readonly { format: DateFormat; example: string }[] = [
+  { format: "YYYY-MM-DD", example: "2026-01-31" },
+  { format: "YYYY/MM/DD", example: "2026/01/31" },
+  { format: "YYYY.MM.DD", example: "2026.01.31" },
+  { format: "YYYYMMDD", example: "20260131" },
+  { format: "DD/MM/YYYY", example: "31/01/2026" },
+  { format: "MM/DD/YYYY", example: "01/31/2026" },
+  { format: "YYYY년 MM월 DD일", example: "2026년 1월 31일" },
+  { format: "YYYY-MM-DD HH:mm", example: "2026-01-31 09:30" },
+  { format: "YYYY-MM-DD HH:mm:ss", example: "2026-01-31 09:30:05" },
+  { format: "YYYY/MM/DD HH:mm:ss", example: "2026/01/31 09:30:05" },
+];
+
+export const COMPUTE_LABELS: Record<ComputeOperation, string> = {
+  add: "더하기 (+)",
+  subtract: "빼기 (−)",
+  multiply: "곱하기 (×)",
+  divide: "나누기 (÷)",
+  concat: "이어 붙이기",
+};
+
 /** Names of the graph-level settings (`GraphSettings`), as the editor shows them. */
 export const GRAPH_SETTING_LABELS: Record<keyof GraphSettings, string> = {
   on_null_comparison: "빈 값과의 비교",
@@ -214,6 +295,40 @@ export function createNode(
       };
     case "drop_null":
       return { ...base, type, params: { subset: null } };
+    case "cast":
+      return { ...base, type, params: { column: "", to: null, scale: 2, on_error: "null" } };
+    case "clean_text":
+      return {
+        ...base,
+        type,
+        params: {
+          columns: [],
+          remove_characters: "",
+          trim: true,
+          collapse_spaces: false,
+          case: "keep",
+          blank_to_null: false,
+        },
+      };
+    case "parse_date":
+      return {
+        ...base,
+        type,
+        params: { column: "", format: null, new_column: "", on_error: "null" },
+      };
+    case "compute":
+      return {
+        ...base,
+        type,
+        params: {
+          new_column: "",
+          operation: "add",
+          left: "",
+          right_column: "",
+          right_value: null,
+          separator: "",
+        },
+      };
     case "output":
       return { ...base, type, params: { dataset_name: "" } };
   }
@@ -741,7 +856,43 @@ export function nodeSummary(
       return node.params.subset && node.params.subset.length > 0
         ? `기준 열 ${node.params.subset.length}개`
         : "모든 열 기준";
+    case "cast": {
+      const { column, to } = node.params;
+      if (!column) {
+        return "열을 선택하세요";
+      }
+      return to ? `${column} → ${COLUMN_TYPE_LABELS[to]}` : `${column} → 자료형을 선택하세요`;
+    }
+    case "clean_text": {
+      const count = node.params.columns?.length ?? 0;
+      return count > 0 ? `열 ${count}개 정리` : "열을 선택하세요";
+    }
+    case "parse_date": {
+      const { column, format, new_column: target } = node.params;
+      if (!column) {
+        return "열을 선택하세요";
+      }
+      if (!format) {
+        return `${column} · 형식을 선택하세요`;
+      }
+      return target ? `${column} (${format}) → ${target}` : `${column} (${format})`;
+    }
+    case "compute": {
+      const { new_column: target, left, operation } = node.params;
+      if (!left) {
+        return "계산할 열을 선택하세요";
+      }
+      const right = node.params.right_column || formatSummaryValue(node.params.right_value);
+      const symbol = { add: "+", subtract: "−", multiply: "×", divide: "÷", concat: "&" }[
+        operation ?? "add"
+      ];
+      return `${target || "새 열"} = ${left} ${symbol} ${right || "?"}`;
+    }
     case "output":
       return node.params.dataset_name || "이름을 입력하세요";
   }
+}
+
+function formatSummaryValue(value: Scalar | null | undefined): string {
+  return value === null || value === undefined ? "" : String(value);
 }

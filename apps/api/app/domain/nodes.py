@@ -30,6 +30,10 @@ import polars as pl
 
 from app.domain.pipeline import (
     MAX_TEXT_LITERAL_LENGTH,
+    CastNode,
+    CleanTextNode,
+    CleanTextParams,
+    ComputeNode,
     DropDuplicatesNode,
     DropNullNode,
     FillNullNode,
@@ -39,11 +43,19 @@ from app.domain.pipeline import (
     JoinNode,
     Node,
     OutputNode,
+    ParseDateNode,
     RenameNode,
     Scalar,
     SelectNode,
     SortNode,
     SourceNode,
+)
+from app.domain.text_types import (
+    BOOLEAN_PATTERN,
+    DATE_PATTERN,
+    DATETIME_PATTERN,
+    FLOAT_PATTERN,
+    INTEGER_PATTERN,
 )
 from app.services.parsing import LogicalType
 
@@ -883,6 +895,468 @@ def _build_output(
     return inputs[INPUT_PORT]
 
 
+# --- cast (T32) -------------------------------------------------------------
+
+#: The conversions a cast node makes, by the type of the column. Text is read
+#: with the importer's patterns (``app.domain.text_types``) after trimming.
+CAST_TARGETS: dict[LogicalType, frozenset[LogicalType]] = {
+    "string": frozenset({"integer", "float", "decimal", "boolean", "date", "datetime"}),
+    "integer": frozenset({"float", "decimal", "string"}),
+    "float": frozenset({"integer", "decimal", "string"}),
+    "decimal": frozenset({"integer", "float", "string"}),
+    "boolean": frozenset({"string"}),
+    "date": frozenset({"datetime", "string"}),
+    "datetime": frozenset({"date", "string"}),
+    "time": frozenset({"string"}),
+}
+_DATETIME_WITHOUT_SECONDS = r"^([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2})$"
+#: Longest example value quoted in a conversion error.
+_MAX_EXAMPLE_LENGTH = 40
+
+
+def cast_expression(column: str, source: LogicalType, target: LogicalType, scale: int) -> pl.Expr:
+    """``column`` converted from ``source`` to ``target``.
+
+    A value that does not convert becomes null. Nothing is truncated: a float
+    or decimal with a fraction does not become an integer, and text is read
+    only when it matches the importer's pattern for the type. The one rounding
+    is into the scale of a decimal result (half to even); a float goes there
+    through its shortest text, so 1.015 is read as written.
+    """
+    value = pl.col(column)
+    if source == "string":
+        text = value.str.strip_chars()
+        if target == "integer":
+            return pl.when(text.str.contains(INTEGER_PATTERN)).then(
+                text.cast(pl.Int64, strict=False)
+            )
+        if target == "float":
+            number = text.cast(pl.Float64, strict=False)
+            return pl.when(text.str.contains(FLOAT_PATTERN) & number.is_finite()).then(number)
+        if target == "decimal":
+            return pl.when(text.str.contains(FLOAT_PATTERN)).then(
+                text.cast(pl.Decimal(DECIMAL_PRECISION, scale), strict=False)
+            )
+        if target == "boolean":
+            return pl.when(text.str.contains(BOOLEAN_PATTERN)).then(
+                text.str.to_lowercase() == "true"
+            )
+        if target == "date":
+            return pl.when(text.str.contains(DATE_PATTERN)).then(
+                text.str.to_date("%Y-%m-%d", strict=False)
+            )
+        normalized = text.str.replace("T", " ", literal=True).str.replace(
+            _DATETIME_WITHOUT_SECONDS, "${1}:00"
+        )
+        return pl.when(text.str.contains(DATETIME_PATTERN)).then(
+            normalized.str.to_datetime("%Y-%m-%d %H:%M:%S%.f", strict=False, time_unit="us")
+        )
+    if target == "string":
+        if source == "datetime":
+            return value.dt.to_string("%Y-%m-%d %H:%M:%S%.f")
+        return value.cast(pl.String)
+    if source == "integer":
+        if target == "decimal":
+            return value.cast(pl.Decimal(DECIMAL_PRECISION, scale))
+        return value.cast(pl.Float64)
+    if source == "float":
+        if target == "integer":
+            return pl.when(value.is_finite() & (value == value.round(0))).then(
+                value.cast(pl.Int64, strict=False)
+            )
+        return pl.when(value.is_finite()).then(
+            value.cast(pl.String).cast(pl.Decimal(DECIMAL_PRECISION, scale), strict=False)
+        )
+    if source == "decimal":
+        if target == "integer":
+            return pl.when(value == value.round(0)).then(value.cast(pl.Int64, strict=False))
+        return value.cast(pl.Float64)
+    if source == "date":
+        return value.cast(pl.Datetime("us"))
+    return value.dt.date()
+
+
+def _infer_cast(
+    node: CastNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    schema = inputs[INPUT_PORT]
+    column_type = _require_column(schema, node.params.column, node.id, "column")
+    target = node.params.to
+    if target is None:
+        raise _not_set(node.id, "to", "바꿀 자료형을 선택해 주세요.")
+    if target == column_type:
+        raise NodeValidationError(node.id, "to", f"이미 {TYPE_LABELS[target]} 열입니다.")
+    if target not in CAST_TARGETS[column_type]:
+        raise NodeValidationError(
+            node.id,
+            "to",
+            f"{TYPE_LABELS[column_type]} 열은 {TYPE_LABELS[target]}(으)로 바꿀 수 없습니다.",
+        )
+    return TableSchema(
+        tuple(
+            ColumnSchema(column.name, target) if column.name == node.params.column else column
+            for column in schema.columns
+        )
+    )
+
+
+def _build_cast(
+    node: CastNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    source = schemas[INPUT_PORT].type_of(node.params.column)
+    target = node.params.to
+    if source is None or target is None:  # pragma: no cover - guaranteed by infer_schema
+        raise NodeExecutionError("column disappeared")
+    expression = cast_expression(node.params.column, source, target, node.params.scale)
+    return inputs[INPUT_PORT].with_columns(expression.alias(node.params.column))
+
+
+# --- clean_text (T32) -------------------------------------------------------
+
+
+def _infer_clean_text(
+    node: CleanTextNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    schema = inputs[INPUT_PORT]
+    params = node.params
+    if not params.columns:
+        raise _not_set(node.id, "columns", "정리할 문자열 열을 하나 이상 선택해 주세요.")
+    _require_unique(params.columns, node.id, "columns")
+    for name in params.columns:
+        column_type = _require_column(schema, name, node.id, "columns")
+        if column_type != "string":
+            raise NodeValidationError(
+                node.id,
+                "columns",
+                f"‘{name}’ 열은 {TYPE_LABELS[column_type]} 열입니다. 문자열 열만 정리할 수 "
+                "있습니다. 먼저 형변환 노드로 문자열로 바꿔 주세요.",
+            )
+    if not (
+        params.remove_characters
+        or params.trim
+        or params.collapse_spaces
+        or params.case != "keep"
+        or params.blank_to_null
+    ):
+        raise _not_set(node.id, "trim", "할 정리를 하나 이상 골라 주세요.")
+    return schema
+
+
+def clean_text_expression(column: str, params: CleanTextParams) -> pl.Expr:
+    """The cleaned text. The steps run in a fixed order: remove the listed
+    characters, trim, collapse whitespace, change case, empty text to null."""
+    value = pl.col(column)
+    if params.remove_characters:
+        characters = "".join(re.escape(char) for char in dict.fromkeys(params.remove_characters))
+        value = value.str.replace_all(f"[{characters}]", "")
+    if params.trim:
+        value = value.str.strip_chars()
+    if params.collapse_spaces:
+        value = value.str.replace_all(r"\s+", " ")
+    if params.case == "lower":
+        value = value.str.to_lowercase()
+    elif params.case == "upper":
+        value = value.str.to_uppercase()
+    if params.blank_to_null:
+        value = pl.when(value.str.contains(r"^\s*$")).then(None).otherwise(value)
+    return value.alias(column)
+
+
+def _build_clean_text(
+    node: CleanTextNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    return inputs[INPUT_PORT].with_columns(
+        [clean_text_expression(name, node.params) for name in node.params.columns]
+    )
+
+
+# --- parse_date (T32) -------------------------------------------------------
+
+#: The closed list of date formats: the shape a value must have, its chrono
+#: format and the result type. Month, day and hour may have one digit where
+#: the shape says so.
+DATE_FORMATS: dict[str, tuple[str, str, LogicalType]] = {
+    "YYYY-MM-DD": (r"^\d{4}-\d{1,2}-\d{1,2}$", "%Y-%m-%d", "date"),
+    "YYYY/MM/DD": (r"^\d{4}/\d{1,2}/\d{1,2}$", "%Y/%m/%d", "date"),
+    "YYYY.MM.DD": (r"^\d{4}\.\d{1,2}\.\d{1,2}$", "%Y.%m.%d", "date"),
+    "YYYYMMDD": (r"^\d{8}$", "%Y%m%d", "date"),
+    "DD/MM/YYYY": (r"^\d{1,2}/\d{1,2}/\d{4}$", "%d/%m/%Y", "date"),
+    "MM/DD/YYYY": (r"^\d{1,2}/\d{1,2}/\d{4}$", "%m/%d/%Y", "date"),
+    "YYYY년 MM월 DD일": (r"^\d{4}년 \d{1,2}월 \d{1,2}일$", "%Y년 %m월 %d일", "date"),
+    "YYYY-MM-DD HH:mm": (r"^\d{4}-\d{1,2}-\d{1,2} \d{1,2}:\d{2}$", "%Y-%m-%d %H:%M", "datetime"),
+    "YYYY-MM-DD HH:mm:ss": (
+        r"^\d{4}-\d{1,2}-\d{1,2} \d{1,2}:\d{2}:\d{2}$",
+        "%Y-%m-%d %H:%M:%S",
+        "datetime",
+    ),
+    "YYYY/MM/DD HH:mm:ss": (
+        r"^\d{4}/\d{1,2}/\d{1,2} \d{1,2}:\d{2}:\d{2}$",
+        "%Y/%m/%d %H:%M:%S",
+        "datetime",
+    ),
+}
+
+
+def parse_date_expression(column: str, date_format: str) -> pl.Expr:
+    """Dates read from ``column`` in ``date_format``; anything else (another
+    shape, a day that does not exist) becomes null."""
+    shape, chrono, result = DATE_FORMATS[date_format]
+    text = pl.col(column).str.strip_chars()
+    parsed = (
+        text.str.to_date(chrono, strict=False)
+        if result == "date"
+        else text.str.to_datetime(chrono, strict=False, time_unit="us")
+    )
+    return pl.when(text.str.contains(shape)).then(parsed)
+
+
+def _parse_date_target(node: ParseDateNode) -> str:
+    return node.params.new_column or node.params.column
+
+
+def _infer_parse_date(
+    node: ParseDateNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    schema = inputs[INPUT_PORT]
+    params = node.params
+    column_type = _require_column(schema, params.column, node.id, "column")
+    if column_type != "string":
+        raise NodeValidationError(
+            node.id,
+            "column",
+            f"‘{params.column}’ 열은 이미 {TYPE_LABELS[column_type]} 열입니다. "
+            "날짜 해석은 문자열 열에만 씁니다.",
+        )
+    if params.format is None:
+        raise _not_set(node.id, "format", "날짜 형식을 선택해 주세요.")
+    result = DATE_FORMATS[params.format][2]
+    if not params.new_column:
+        return TableSchema(
+            tuple(
+                ColumnSchema(column.name, result) if column.name == params.column else column
+                for column in schema.columns
+            )
+        )
+    validate_new_column_name(params.new_column, node.id, "new_column")
+    _require_free_name(schema, params.new_column, node.id, "new_column")
+    return TableSchema((*schema.columns, ColumnSchema(params.new_column, result)))
+
+
+def _build_parse_date(
+    node: ParseDateNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    if node.params.format is None:  # pragma: no cover - guaranteed by infer_schema
+        raise NodeExecutionError("format missing")
+    expression = parse_date_expression(node.params.column, node.params.format)
+    return inputs[INPUT_PORT].with_columns(expression.alias(_parse_date_target(node)))
+
+
+def _require_free_name(schema: TableSchema, name: str, node_id: str, field: str) -> None:
+    if name.casefold() in {existing.casefold() for existing in schema.names}:
+        raise NodeValidationError(node_id, field, f"‘{name}’ 열이 이미 있습니다.")
+
+
+# --- conversion failures (T32) ----------------------------------------------
+
+
+def conversion_expression(
+    node: CastNode | ParseDateNode, schema: TableSchema
+) -> tuple[str, pl.Expr]:
+    """The column a conversion node reads and its converted values."""
+    if isinstance(node, CastNode):
+        source = schema.type_of(node.params.column)
+        if source is None or node.params.to is None:  # pragma: no cover - checked before
+            raise NodeExecutionError("column disappeared")
+        return node.params.column, cast_expression(
+            node.params.column, source, node.params.to, node.params.scale
+        )
+    if node.params.format is None:  # pragma: no cover - checked before
+        raise NodeExecutionError("format missing")
+    return node.params.column, parse_date_expression(node.params.column, node.params.format)
+
+
+def check_conversion(
+    node: CastNode | ParseDateNode,
+    frame: pl.DataFrame,
+    schema: TableSchema,
+    checkpoint: Callable[[], None] | None = None,
+) -> None:
+    """Raise when a value of ``frame`` cannot be converted by ``node``.
+
+    Only for ``on_error="fail"``: the executor materializes the node's input
+    and calls this before the node is built. The message gives how many values
+    failed and a few of them (in the run record, never in a log).
+    """
+    column, converted = conversion_expression(node, schema)
+    failed = frame.lazy().filter(pl.col(column).is_not_null() & converted.is_null())
+    count = int(collect_stoppable(failed.select(pl.len()), checkpoint).item())
+    if count == 0:
+        return
+    examples = (
+        collect_stoppable(
+            failed.select(pl.col(column).cast(pl.String).unique(maintain_order=True).head(3)),
+            checkpoint,
+        )
+        .to_series()
+        .to_list()
+    )
+    shown = ", ".join(
+        f"‘{text if len(text) <= _MAX_EXAMPLE_LENGTH else text[:_MAX_EXAMPLE_LENGTH] + '…'}’"
+        for text in (str(value) for value in examples)
+    )
+    kind = "형변환" if isinstance(node, CastNode) else "날짜 해석"
+    raise NodeExecutionError(
+        f"{kind} 노드 ‘{node.id}’에서 ‘{column}’ 열의 값 {count:,}개를 바꿀 수 없어 실행을 "
+        f"멈췄습니다(예: {shown}). 바꿀 수 없는 값을 빈 값으로 두려면 노드 설정에서 "
+        "‘빈 값으로 둠’을 고르세요."
+    )
+
+
+# --- compute (T32) ----------------------------------------------------------
+
+
+def _right_literal_type(value: Scalar, left: LogicalType, node_id: str) -> LogicalType:
+    """The type of the value an arithmetic uses on its right."""
+    wrong = NodeValidationError(node_id, "right_value", "계산할 숫자를 입력해 주세요.")
+    if isinstance(value, bool):
+        raise wrong
+    if isinstance(value, int):
+        if not INT64_MIN <= value <= INT64_MAX:
+            raise wrong
+        return "integer"
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise wrong
+        return "float"
+    if left == "decimal":
+        _decimal_literal(value, lambda: wrong)
+        return "decimal"
+    raise wrong
+
+
+def _compute_types(
+    node: ComputeNode, schema: TableSchema
+) -> tuple[LogicalType, LogicalType, LogicalType]:
+    """``(left type, right type, result type)``, after checking the operands."""
+    params = node.params
+    left = _require_column(schema, params.left, node.id, "left")
+    if params.right_column:
+        right = _require_column(schema, params.right_column, node.id, "right_column")
+    elif params.right_value is None:
+        raise _not_set(node.id, "right_value", "오른쪽 열을 고르거나 값을 입력해 주세요.")
+    elif params.operation == "concat":
+        if not isinstance(params.right_value, str):
+            raise NodeValidationError(node.id, "right_value", "이어 붙일 글자를 입력해 주세요.")
+        right = "string"
+    else:
+        right = _right_literal_type(params.right_value, left, node.id)
+    if params.operation == "concat":
+        return left, right, "string"
+    for operand, field in ((left, "left"), (right, "right_column")):
+        if operand not in _NUMERIC:
+            raise NodeValidationError(
+                node.id,
+                field,
+                f"{TYPE_LABELS[operand]} 열로는 계산할 수 없습니다. 숫자 열을 골라 주세요.",
+            )
+    if params.operation == "divide" or "float" in (left, right):
+        return left, right, "float"
+    if "decimal" in (left, right):
+        return left, right, "decimal"
+    return left, right, "integer"
+
+
+def _infer_compute(
+    node: ComputeNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    schema = inputs[INPUT_PORT]
+    _left, _right, result = _compute_types(node, schema)
+    name = node.params.new_column
+    if not name:
+        raise _not_set(node.id, "new_column", "새 열 이름을 입력해 주세요.")
+    validate_new_column_name(name, node.id, "new_column")
+    _require_free_name(schema, name, node.id, "new_column")
+    return TableSchema((*schema.columns, ColumnSchema(name, result)))
+
+
+def _decimal_scale(dtype: pl.DataType) -> int:
+    return dtype.scale if isinstance(dtype, pl.Decimal) and dtype.scale is not None else 0
+
+
+def _build_compute(
+    node: ComputeNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    params = node.params
+    frame = inputs[INPUT_PORT]
+    left_type, right_type, result = _compute_types(node, schemas[INPUT_PORT])
+    left = pl.col(params.left)
+    right_literal: Any = None
+    if params.right_column:
+        right = pl.col(params.right_column)
+    else:
+        if params.right_value is None:  # pragma: no cover - guaranteed by infer_schema
+            raise NodeExecutionError("right value missing")
+        right_literal = coerce_literal(params.right_value, right_type, node.id, "right_value")
+        right = pl.lit(right_literal)
+
+    if params.operation == "concat":
+
+        def as_text(expression: pl.Expr, kind: LogicalType) -> pl.Expr:
+            if kind == "datetime":
+                return expression.dt.to_string("%Y-%m-%d %H:%M:%S%.f")
+            return expression.cast(pl.String)
+
+        value = pl.concat_str(
+            [as_text(left, left_type), as_text(right, right_type)], separator=params.separator
+        )
+        return frame.with_columns(value.alias(params.new_column))
+
+    operation = params.operation
+    if result == "float":
+        left, right = left.cast(pl.Float64), right.cast(pl.Float64)
+        if operation == "divide":
+            value = pl.when(right == 0).then(None).otherwise(left / right)
+        else:
+            value = {"add": left + right, "subtract": left - right, "multiply": left * right}[
+                operation
+            ]
+    elif result == "integer":
+        # 128-bit, then back to 64-bit strictly: an overflow fails the run
+        # instead of wrapping around.
+        wide_left, wide_right = left.cast(pl.Int128), right.cast(pl.Int128)
+        wide = {
+            "add": wide_left + wide_right,
+            "subtract": wide_left - wide_right,
+            "multiply": wide_left * wide_right,
+        }[operation]
+        value = wide.cast(pl.Int64, strict=True)
+    else:
+        columns = frame.collect_schema()
+        scales = [
+            _decimal_scale(columns[name]) for name in (params.left, params.right_column) if name
+        ]
+        if right_literal is not None and isinstance(right_literal, Decimal):
+            exponent = int(right_literal.as_tuple().exponent)
+            scales.append(max(0, -exponent))
+        if operation == "multiply":
+            # The exact product needs the sum of both scales.
+            scale = sum(scales) if len(scales) == 2 else scales[0]
+            if scale > DECIMAL_PRECISION:
+                raise NodeExecutionError(
+                    f"계산 노드 ‘{node.id}’: 곱한 결과의 소수 자릿수({scale})가 "
+                    f"{DECIMAL_PRECISION}자리를 넘어 정확하게 계산할 수 없습니다."
+                )
+            dtype = pl.Decimal(DECIMAL_PRECISION, scale)
+            value = left.cast(dtype) * right.cast(dtype)
+        else:
+            dtype = pl.Decimal(DECIMAL_PRECISION, max(scales))
+            if operation == "add":
+                value = left.cast(dtype) + right.cast(dtype)
+            else:
+                value = left.cast(dtype) - right.cast(dtype)
+    return frame.with_columns(value.alias(params.new_column))
+
+
 # --- registry ---------------------------------------------------------------
 
 #: Input ports of each node type. A source has none: its data comes from a
@@ -898,6 +1372,10 @@ NODE_INPUT_PORTS: dict[str, tuple[str, ...]] = {
     "sort": (INPUT_PORT,),
     "join": (LEFT_PORT, RIGHT_PORT),
     "drop_null": (INPUT_PORT,),
+    "cast": (INPUT_PORT,),
+    "clean_text": (INPUT_PORT,),
+    "parse_date": (INPUT_PORT,),
+    "compute": (INPUT_PORT,),
     "output": (INPUT_PORT,),
 }
 
@@ -929,6 +1407,14 @@ def infer_schema(
         return _infer_join(node, inputs, settings)
     if isinstance(node, DropNullNode):
         return _infer_drop_null(node, inputs, settings)
+    if isinstance(node, CastNode):
+        return _infer_cast(node, inputs, settings)
+    if isinstance(node, CleanTextNode):
+        return _infer_clean_text(node, inputs, settings)
+    if isinstance(node, ParseDateNode):
+        return _infer_parse_date(node, inputs, settings)
+    if isinstance(node, ComputeNode):
+        return _infer_compute(node, inputs, settings)
     return _infer_output(node, inputs, settings)
 
 
@@ -962,6 +1448,14 @@ def build(
         return _build_join(node, inputs, schemas)
     if isinstance(node, DropNullNode):
         return _build_drop_null(node, inputs, schemas)
+    if isinstance(node, CastNode):
+        return _build_cast(node, inputs, schemas)
+    if isinstance(node, CleanTextNode):
+        return _build_clean_text(node, inputs, schemas)
+    if isinstance(node, ParseDateNode):
+        return _build_parse_date(node, inputs, schemas)
+    if isinstance(node, ComputeNode):
+        return _build_compute(node, inputs, schemas)
     return _build_output(node, inputs, schemas)
 
 

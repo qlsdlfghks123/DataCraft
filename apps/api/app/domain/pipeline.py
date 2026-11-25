@@ -137,6 +137,70 @@ class OutputParams(ApiModel):
     dataset_name: Annotated[str, Field(max_length=200)] = ""
 
 
+# Conversion nodes (T32). Each picks from closed lists; nothing is an expression.
+
+CastTarget = Literal["integer", "float", "decimal", "string", "boolean", "date", "datetime"]
+#: What a value that cannot be converted does: becomes empty, or stops the run.
+OnConversionError = Literal["null", "fail"]
+TextCase = Literal["keep", "lower", "upper"]
+DateFormat = Literal[
+    "YYYY-MM-DD",
+    "YYYY/MM/DD",
+    "YYYY.MM.DD",
+    "YYYYMMDD",
+    "DD/MM/YYYY",
+    "MM/DD/YYYY",
+    "YYYY년 MM월 DD일",
+    "YYYY-MM-DD HH:mm",
+    "YYYY-MM-DD HH:mm:ss",
+    "YYYY/MM/DD HH:mm:ss",
+]
+ComputeOperation = Literal["add", "subtract", "multiply", "divide", "concat"]
+MAX_CAST_SCALE = 18
+
+
+class CastParams(ApiModel):
+    column: ColumnRef = ""
+    to: CastTarget | None = None
+    # Digits after the point of a decimal result; longer fractions are rounded
+    # half to even.
+    scale: Annotated[StrictInt, Field(ge=0, le=MAX_CAST_SCALE)] = 2
+    on_error: OnConversionError = "null"
+
+
+class CleanTextParams(ApiModel):
+    # Text columns cleaned in place, each the same way.
+    columns: ColumnList = Field(default_factory=list)
+    # Every one of these characters is removed. They are taken literally.
+    remove_characters: Annotated[str, Field(max_length=50)] = ""
+    # Whitespace at both ends is removed.
+    trim: StrictBool = True
+    # Runs of whitespace inside become one space.
+    collapse_spaces: StrictBool = False
+    case: TextCase = "keep"
+    # Text that is empty (or only whitespace) after cleaning becomes an empty value.
+    blank_to_null: StrictBool = False
+
+
+class ParseDateParams(ApiModel):
+    column: ColumnRef = ""
+    format: DateFormat | None = None
+    # A new column for the result; empty replaces the text column.
+    new_column: ColumnRef = ""
+    on_error: OnConversionError = "null"
+
+
+class ComputeParams(ApiModel):
+    new_column: ColumnRef = ""
+    operation: ComputeOperation = "add"
+    left: ColumnRef = ""
+    # The right operand: this column, or ``right_value`` when it is empty.
+    right_column: ColumnRef = ""
+    right_value: Scalar | None = None
+    # Put between the two texts of ``concat``.
+    separator: Annotated[str, Field(max_length=20)] = ""
+
+
 # --- nodes ------------------------------------------------------------------
 
 
@@ -207,6 +271,26 @@ class OutputNode(_NodeBase):
     params: OutputParams
 
 
+class CastNode(_NodeBase):
+    type: Literal["cast"]
+    params: CastParams
+
+
+class CleanTextNode(_NodeBase):
+    type: Literal["clean_text"]
+    params: CleanTextParams
+
+
+class ParseDateNode(_NodeBase):
+    type: Literal["parse_date"]
+    params: ParseDateParams
+
+
+class ComputeNode(_NodeBase):
+    type: Literal["compute"]
+    params: ComputeParams
+
+
 Node = Annotated[
     SourceNode
     | SelectNode
@@ -218,6 +302,10 @@ Node = Annotated[
     | SortNode
     | JoinNode
     | DropNullNode
+    | CastNode
+    | CleanTextNode
+    | ParseDateNode
+    | ComputeNode
     | OutputNode,
     Field(discriminator="type"),
 ]

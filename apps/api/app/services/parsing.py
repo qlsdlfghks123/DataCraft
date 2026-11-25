@@ -460,6 +460,20 @@ def decode_text(data: bytes, encoding: CsvEncoding) -> bytes:
         ) from exc
 
 
+def detect_encoding(data: bytes) -> CsvEncoding | None:
+    """The first of UTF-8 and CP949 that reads every byte of ``data``, else None.
+
+    Text that is plain ASCII reads as both; UTF-8 comes first.
+    """
+    for encoding in SUPPORTED_ENCODINGS:
+        try:
+            decode_text(data, encoding)
+        except AppError:
+            continue
+        return encoding
+    return None
+
+
 def detect_delimiter(utf8_data: bytes) -> str:
     """Pick the delimiter that occurs most often outside quotes in the header line.
 
@@ -621,22 +635,46 @@ def _reconcile_xlsx_columns(typed: pl.DataFrame, as_text: pl.DataFrame) -> pl.Da
     return pl.DataFrame(columns)
 
 
+def xlsx_sheet_names(path: Path) -> list[str]:
+    """The worksheet names of a workbook, in order. Only the workbook's index is read."""
+    try:
+        names = list(fastexcel.read_excel(path).sheet_names)
+    except Exception as exc:  # fastexcel raises several unrelated error types
+        raise _invalid("엑셀 파일을 읽을 수 없습니다. 파일이 손상되었는지 확인해 주세요.") from exc
+    if not names:
+        raise _empty("시트가 없는 엑셀 파일은 불러올 수 없습니다.")
+    return names
+
+
+def xlsx_sheet_index(names: list[str], sheet: str | None) -> int:
+    """The 0-based position of ``sheet`` (the first sheet when None), or a 400."""
+    if sheet is None:
+        return 0
+    if sheet not in names:
+        raise _invalid(f"‘{sheet}’ 시트가 파일에 없습니다. 시트 목록을 다시 확인해 주세요.")
+    return names.index(sheet)
+
+
 def parse_xlsx(
-    path: Path, *, limits: ParseLimits, checkpoint: Checkpoint | None = None
+    path: Path,
+    *,
+    limits: ParseLimits,
+    sheet: str | None = None,
+    checkpoint: Checkpoint | None = None,
 ) -> ParsedTable:
+    """One worksheet of a workbook: ``sheet`` by name, or the first one."""
     warnings: list[ParseWarning] = []
+    sheet_names = xlsx_sheet_names(path)
+    index = xlsx_sheet_index(sheet_names, sheet)
     try:
         workbook = fastexcel.read_excel(path)
-        sheet_names = list(workbook.sheet_names)
-        if not sheet_names:
-            raise _empty("시트가 없는 엑셀 파일은 불러올 수 없습니다.")
-        # First worksheet only. Cached cell values are read; formulas and
-        # macros are never evaluated.
-        header_sheet = workbook.load_sheet(0, header_row=None, n_rows=1, dtypes="string")
+        # One worksheet. Cached cell values are read; formulas and macros are
+        # never evaluated.
+        header_sheet = workbook.load_sheet(index, header_row=None, n_rows=1, dtypes="string")
         header_frame = header_sheet.to_polars()
         header: list[object] = list(header_frame.row(0)) if header_frame.height else []
-        typed = workbook.load_sheet(0, header_row=0, schema_sample_rows=None).to_polars()
-        as_text = workbook.load_sheet(0, header_row=0, dtypes="string").to_polars()
+        typed = workbook.load_sheet(index, header_row=0, schema_sample_rows=None).to_polars()
+        as_text = workbook.load_sheet(index, header_row=0, dtypes="string").to_polars()
     except AppError:
         raise
     except Exception as exc:  # fastexcel raises several unrelated error types
@@ -648,17 +686,17 @@ def parse_xlsx(
         # Fall back to the reader's own names if the two passes disagree.
         header = list(frame.columns)
     if len(sheet_names) > 1:
+        chosen = "첫 번째 시트만" if sheet is None else f"‘{sheet_names[index]}’ 시트를"
         warnings.append(
             ParseWarning(
                 "OTHER_SHEETS_IGNORED",
-                "첫 번째 시트만 불러왔습니다. "
-                f"나머지 시트 {len(sheet_names) - 1}개는 제외했습니다.",
+                f"{chosen} 불러왔습니다. 나머지 시트 {len(sheet_names) - 1}개는 제외했습니다.",
             )
         )
     return _finalize(
         frame,
         header,
-        source={"format": "xlsx", "sheet_index": 1},
+        source={"format": "xlsx", "sheet_index": index + 1, "sheet_name": sheet_names[index]},
         warnings=warnings,
         limits=limits,
         text_inference="none",
@@ -675,6 +713,7 @@ def parse_file(
     *,
     limits: ParseLimits,
     encoding: CsvEncoding = "utf-8",
+    sheet: str | None = None,
     checkpoint: Checkpoint | None = None,
 ) -> ParsedTable:
     """Parse a stored upload into a normalized table.
@@ -690,4 +729,4 @@ def parse_file(
         return parse_json(path, lines=True, limits=limits, checkpoint=checkpoint)
     if file_format is FileFormat.PARQUET:
         return parse_parquet(path, limits=limits, checkpoint=checkpoint)
-    return parse_xlsx(path, limits=limits, checkpoint=checkpoint)
+    return parse_xlsx(path, limits=limits, sheet=sheet, checkpoint=checkpoint)

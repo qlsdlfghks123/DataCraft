@@ -101,6 +101,31 @@ class DatasetDetailOut(ApiModel):
     versions: list[DatasetVersionOut]
 
 
+class ImportPreviewOut(ApiModel):
+    """What importing a file would give, before anything is stored (T32).
+
+    The file is read with the import's own rules: column names, types, empty
+    values, warnings and the first rows. Nothing is kept on the server.
+    """
+
+    file_name: str
+    format: FileFormatName
+    size_bytes: int
+    #: The encoding a CSV file was read with (null for other formats).
+    encoding: Literal["utf-8", "cp949"] | None
+    #: True when the server chose the encoding (none was given).
+    encoding_detected: bool
+    #: Worksheets of an XLSX file, in order, and the one that was read.
+    sheets: list[str]
+    sheet: str | None
+    row_count: int
+    column_count: int
+    columns: list[ColumnOut]
+    warnings: list[ParseWarningOut]
+    #: The first rows; cells are JSON scalars in column order.
+    rows: list[list[Any]]
+
+
 class PreviewColumnOut(ApiModel):
     name: str
     type: ColumnType

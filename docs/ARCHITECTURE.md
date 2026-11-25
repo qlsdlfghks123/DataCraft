@@ -25,6 +25,7 @@
 
 - **ADR-021 / Pipeline start guidance:** 검증 문제마다 서버가 `kind`(`incomplete` 설정 필요 / `error` 문제)를 정하고 화면은 둘을 나눠 보인다(둘 다 실행을 막음). 새 파이프라인은 원본→결과 저장 뼈대로 시작하고, 선택한 노드가 있으면 새 노드는 그 뒤에 이어 넣는다. "자동 정렬"(실행 취소 가능)과 "화면에 맞추기"를 둔다. 선택한 노드의 입력·출력 행 수는 `POST /pipelines/{id}/row-counts`가 저장하지 않은 그래프로 계산한다(실행과 같은 결합 한도, SQL 시간 한도, 한 번에 하나·새 요청 우선, 저장 없음). 상세: `docs/decisions/ADR-021-pipeline-start-guidance.md`.
 - **ADR-022 / Quality summary and rows:** 품질 진단 결과는 열·항목·영향 행 수·비율·권장 확인(정리에 쓸 파이프라인 노드)의 요약 표를 먼저 보이고, 문장과 정의는 접어 둔다. GET /quality-reports/{id}/rows는 그 리포트에 있는 진단의 행을 리포트가 센 규칙·기준 그대로 원래 순서와 행 번호로 돌려준다(미리보기 행 한도, SQL 시간 한도, 읽기 전용). ADR-013의 ‘화면에 데이터 값을 보이지 않음’을 바꾼다. 상세: docs/decisions/ADR-022-quality-summary-and-rows.md.
+- **ADR-023 / Conversion nodes and import preview:** 형변환(`CAST_TARGETS`의 조합만, 잘라 내지 않음)·문자 정리(고정 순서, 글자 그대로 지우기)·날짜 해석(닫힌 형식 10개)·계산 열(사칙연산·이어 붙이기, 넘치면 실패) 노드를 더한다. 모두 닫힌 목록에서 고르며 식을 실행하지 않는다. 바꿀 수 없는 값은 빈 값으로 두거나(기본) 실행을 멈춘다(개수와 예를 실행 기록에). `POST /datasets/import/preview`는 가져오기와 같은 한도·내용 검사·규칙으로 파일을 읽어 인코딩(UTF-8 → CP949 자동 선택)·시트·열·자료형·경고·처음 20행을 보여 주고 아무것도 저장하지 않는다. 가져오기는 XLSX 시트를 고를 수 있고(`sheet`), 같은 파일의 다른 시트는 중복이 아니다. 상세: `docs/decisions/ADR-023-conversion-nodes-and-import-preview.md`.
 
 ## 2. 시스템 구조
 
@@ -172,7 +173,8 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | Method | Endpoint | 설명 |
 |---|---|---|
 | `GET` | `/health` | 앱·스토리지 기본 상태(민감 정보 비노출) |
-| `POST` | `/datasets/import` | 멀티파트 업로드·입력 검사·적재 작업 생성 |
+| `POST` | `/datasets/import` | 멀티파트 업로드·입력 검사·적재 작업 생성(XLSX는 `sheet`로 시트 선택, ADR-023) |
+| `POST` | `/datasets/import/preview` | 가져오기와 같은 규칙으로 읽은 인코딩·시트·열·자료형·경고·처음 20행(저장 없음, ADR-023) |
 | `GET` | `/datasets` | 목록·페이지네이션 |
 | `GET` | `/datasets/{id}` | 논리 데이터셋 및 버전 |
 | `GET` | `/datasets/{id}/versions/{version_id}/preview` | 제한된 행 미리보기 |
@@ -249,6 +251,10 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 - `sort`: column + asc/desc, null 위치 정책.
 - `join`: left/right 입력 핸들, join keys, inner/left/right/full; 중복키에 의한 행 급증 경고.
 - `drop_null`: selected columns[].
+- `cast`: column, to(`CAST_TARGETS`에 있는 자료형), scale(정밀 소수 0~18), on_error(`null`/`fail`); 소수를 잘라 정수로 만들지 않음(ADR-023).
+- `clean_text`: columns[](문자열), remove_characters(글자 그대로), trim, collapse_spaces, case(`keep`/`lower`/`upper`), blank_to_null; 고정 순서.
+- `parse_date`: column(문자열), format(닫힌 형식 10개), new_column(비우면 제자리), on_error.
+- `compute`: new_column, operation(`add`,`subtract`,`multiply`,`divide`,`concat`), left, right_column 또는 right_value, separator; 정수가 넘치거나 정밀 소수가 38자리를 넘으면 실행 실패.
 - `output`: result dataset name, output destination.
 
 서버는 노드 ID 유일성, 에지 존재, 포트 수, 위상 정렬, 순환, 타입 및 필수 열 존재를 검증한다. 노드별 구현은 별도 registry를 사용하되 임의 Python 코드를 실행하는 플러그인 구조는 허용하지 않는다.

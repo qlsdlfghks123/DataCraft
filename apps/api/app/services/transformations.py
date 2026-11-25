@@ -56,11 +56,20 @@ from app.domain.nodes import (
     NodeExecutionError,
     TableSchema,
     build,
+    check_conversion,
     collect,
     collect_stoppable,
     join_row_count,
 )
-from app.domain.pipeline import GraphSettings, JoinNode, OutputNode, PipelineGraph, SourceNode
+from app.domain.pipeline import (
+    CastNode,
+    GraphSettings,
+    JoinNode,
+    OutputNode,
+    ParseDateNode,
+    PipelineGraph,
+    SourceNode,
+)
 from app.schemas.common import ErrorDetail
 from app.services.imports import clean_dataset_name, content_sha256, discard_unpublished
 from app.services.parsing import ColumnInfo, ParsedTable
@@ -661,6 +670,14 @@ def _evaluate(
                 right = materialize(item.inputs[RIGHT_PORT])
                 _check_join_size(node, left, right, tracker, settings)
                 tracker.report("computing", step_done=True)
+            elif isinstance(node, CastNode | ParseDateNode) and node.params.on_error == "fail":
+                # Every value is checked before the node is built, so the run
+                # stops with the values that cannot be converted (T32).
+                tracker.report("computing")
+                source = item.inputs[INPUT_PORT]
+                check_conversion(
+                    node, materialize(source), compiled.node(source).schema, tracker.checkpoint
+                )
             inputs = {port: frames[source] for port, source in item.inputs.items()}
             schemas = {port: compiled.node(source).schema for port, source in item.inputs.items()}
         frames[node.id] = build(node, inputs, schemas, graph_settings)

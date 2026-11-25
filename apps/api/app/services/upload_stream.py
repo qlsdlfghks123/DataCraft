@@ -27,7 +27,7 @@ FILE_FIELD = "file"
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 _MAX_BOUNDARY_LENGTH = 70
 # Optional import settings that may accompany the file.
-TEXT_FIELDS = frozenset({"name", "dataset_id", "encoding", "duplicate"})
+TEXT_FIELDS = frozenset({"name", "dataset_id", "encoding", "duplicate", "sheet"})
 MAX_TEXT_FIELD_BYTES = 1024
 
 

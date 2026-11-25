@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import Link from "next/link";
 import { CircleCheck, Copy, FileUp } from "lucide-react";
 
+import { ImportPreviewView } from "@/components/datasets/import-preview";
 import { ErrorNotice } from "@/components/error-notice";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,9 +12,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { ApiError, toApiError } from "@/lib/api/client";
-import { importDataset, type ImportHandle } from "@/lib/api/datasets";
+import {
+  importDataset,
+  previewImport,
+  type ImportHandle,
+} from "@/lib/api/datasets";
+import { useApiQuery } from "@/lib/api/use-api-query";
 import { formatBytes, formatNumber } from "@/lib/format";
-import type { CsvEncoding, ImportResult, Limits } from "@/lib/types/api";
+import type {
+  CsvEncoding,
+  ImportPreview,
+  ImportResult,
+  Limits,
+} from "@/lib/types/api";
 import { isCsvFile, validateSelectedFile } from "@/lib/upload-validation";
 import { cn } from "@/lib/utils";
 
@@ -40,26 +51,81 @@ type Phase =
   | { kind: "done"; result: ImportResult }
   | { kind: "failed"; error: ApiError };
 
+/** A preview together with the request it answers (the T27 rule). */
+type PreviewAnswer = {
+  key: string;
+  /** Which selected file the preview belongs to. */
+  fileToken: number;
+  preview: ImportPreview;
+};
+
+const SELECT_CLASS =
+  "h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50";
+
 export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps) {
   const fileInputId = useId();
   const nameInputId = useId();
   const encodingId = useId();
+  const sheetId = useId();
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const handleRef = useRef<ImportHandle | null>(null);
 
   const [file, setFile] = useState<File | null>(null);
+  // Counts file selections, so a preview of an earlier file is never shown.
+  const [fileToken, setFileToken] = useState(0);
   const [fileError, setFileError] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [encoding, setEncoding] = useState<CsvEncoding>("utf-8");
+  // Null until the user picks one: the server then chooses (CSV encoding) or
+  // reads the first worksheet (XLSX).
+  const [encodingChoice, setEncodingChoice] = useState<CsvEncoding | null>(null);
+  const [sheetChoice, setSheetChoice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
 
   const uploading = phase.kind === "uploading";
   const accept = limits.allowed_extensions.map((ext) => `.${ext}`).join(",");
+  const isCsv = file !== null && isCsvFile(file.name);
+
+  const previewKey =
+    file === null
+      ? null
+      : `import-preview:${fileToken}:${encodingChoice ?? "auto"}:${sheetChoice ?? "first"}`;
+  const previewQuery = useApiQuery<PreviewAnswer>(previewKey, async (signal) => {
+    if (file === null || previewKey === null) {
+      throw new Error("no file");
+    }
+    const preview = await previewImport(
+      file,
+      {
+        encoding: isCsv ? (encodingChoice ?? undefined) : undefined,
+        sheet: sheetChoice ?? undefined,
+      },
+      signal,
+    );
+    return { key: previewKey, fileToken, preview };
+  });
+  // Only an answer to the current request is shown or used.
+  const current =
+    previewQuery.data !== null &&
+    !previewQuery.isLoading &&
+    previewQuery.data.key === previewKey
+      ? previewQuery.data.preview
+      : null;
+  // The sheet list stays while another sheet of the same file is read.
+  const sheets =
+    previewQuery.data !== null && previewQuery.data.fileToken === fileToken
+      ? previewQuery.data.preview.sheets
+      : [];
+  const sheetValue = sheetChoice ?? current?.sheet ?? sheets[0] ?? "";
+  const encoding: CsvEncoding = encodingChoice ?? current?.encoding ?? "utf-8";
+  const previewing = previewKey !== null && previewQuery.isLoading;
 
   function selectFile(selected: File | null) {
     setPhase({ kind: "idle" });
+    setEncodingChoice(null);
+    setSheetChoice(null);
+    setFileToken((token) => token + 1);
     if (selected === null) {
       setFile(null);
       setFileError(null);
@@ -71,7 +137,8 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
   }
 
   async function submit(allowDuplicate = false) {
-    if (file === null || uploading) {
+    // The preview holds the server's import slot while it reads the file.
+    if (file === null || uploading || previewing) {
       return;
     }
     setPhase({ kind: "uploading", progress: 0 });
@@ -80,7 +147,8 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
         file,
         name: datasetId ? undefined : name,
         datasetId,
-        encoding: isCsvFile(file.name) ? encoding : undefined,
+        encoding: isCsv ? encoding : undefined,
+        sheet: sheetChoice ?? undefined,
         allowDuplicate,
       },
       (fraction) => setPhase({ kind: "uploading", progress: fraction }),
@@ -90,6 +158,8 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
       const result = await handle.promise;
       setPhase({ kind: "done", result });
       setFile(null);
+      setEncodingChoice(null);
+      setSheetChoice(null);
       setName("");
       if (inputRef.current) {
         inputRef.current.value = "";
@@ -187,7 +257,7 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
             />
           </div>
         )}
-        {file && isCsvFile(file.name) ? (
+        {isCsv ? (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={encodingId}>CSV 문자 인코딩</Label>
             <select
@@ -195,19 +265,59 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
               value={encoding}
               disabled={uploading}
               onChange={(event) =>
-                setEncoding(event.target.value as CsvEncoding)
+                setEncodingChoice(event.target.value as CsvEncoding)
               }
-              className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+              className={SELECT_CLASS}
             >
-              <option value="utf-8">UTF-8 (기본)</option>
+              <option value="utf-8">UTF-8</option>
               <option value="cp949">CP949 (한글 Windows · 엑셀)</option>
             </select>
+            {encodingChoice === null && current?.encoding_detected ? (
+              <p className="text-xs text-muted-foreground">
+                파일 내용으로 고른 인코딩입니다. 글자가 깨져 보이면 바꿔 보세요.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {file !== null && sheets.length > 1 ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={sheetId}>불러올 시트</Label>
+            <select
+              id={sheetId}
+              value={sheetValue}
+              disabled={uploading}
+              onChange={(event) => setSheetChoice(event.target.value)}
+              className={SELECT_CLASS}
+            >
+              {sheets.map((sheet) => (
+                <option key={sheet} value={sheet}>
+                  {sheet}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              시트 {formatNumber(sheets.length)}개 중 하나만 불러옵니다.
+            </p>
           </div>
         ) : null}
       </div>
 
+      {previewing ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          파일 내용을 미리 읽는 중입니다… 끝나면 불러올 수 있습니다.
+        </p>
+      ) : previewQuery.error && file !== null ? (
+        <ErrorNotice
+          title="미리보기를 만들지 못했습니다"
+          error={previewQuery.error}
+          onRetry={previewQuery.reload}
+        />
+      ) : current !== null && phase.kind !== "uploading" ? (
+        <ImportPreviewView preview={current} />
+      ) : null}
+
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={file === null || uploading}>
+        <Button type="submit" disabled={file === null || uploading || previewing}>
           {uploading ? "불러오는 중…" : "불러오기"}
         </Button>
         {/* Only sending the file can be cancelled; once it has arrived the

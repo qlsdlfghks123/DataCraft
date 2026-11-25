@@ -12,11 +12,14 @@ from app.db.analytics_store import AnalyticsStore
 from app.db.sqlite import SessionDep
 from app.schemas.common import UUID_PATTERN, ErrorResponse
 from app.schemas.datasets import (
+    ColumnOut,
     DatasetDetailOut,
     DatasetListOut,
     DatasetSummaryOut,
     DatasetVersionOut,
+    ImportPreviewOut,
     ImportResponse,
+    ParseWarningOut,
     PreviewColumnOut,
     PreviewOut,
     dataset_out,
@@ -29,8 +32,15 @@ from app.services.datasets import (
     get_ready_version,
     list_datasets,
     preview_rows,
+    to_json_cell,
 )
-from app.services.imports import ImportGate, ensure_disk_space, run_import
+from app.services.imports import (
+    PREVIEW_ROWS,
+    ImportGate,
+    ensure_disk_space,
+    preview_upload,
+    run_import,
+)
 from app.services.upload_stream import receive_upload
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -174,6 +184,7 @@ _UPLOAD_ERRORS: dict[int | str, dict[str, object]] = {
                             "name": {"type": "string", "maxLength": 200},
                             "dataset_id": {"type": "string", "format": "uuid"},
                             "encoding": {"type": "string", "enum": ["utf-8", "cp949"]},
+                            "sheet": {"type": "string", "maxLength": 31},
                         },
                     }
                 }
@@ -188,6 +199,8 @@ async def import_file(
 
     Without ``dataset_id`` a new dataset is created (named ``name`` or after the
     file). With ``dataset_id`` the file becomes the next version of that dataset.
+    ``sheet`` picks the worksheet of an XLSX file (the first by default); the
+    same workbook read from another sheet is not a duplicate.
     """
     largest_limit = max(settings.max_upload_bytes, settings.max_parquet_upload_bytes)
     gate: ImportGate = request.app.state.import_gate
@@ -211,4 +224,68 @@ async def import_file(
         version=dataset_version_out(result.version),
         file=file_asset_out(result.file),
         job_id=result.job.id,
+    )
+
+
+@router.post(
+    "/import/preview",
+    response_model=ImportPreviewOut,
+    responses=_UPLOAD_ERRORS,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {
+                            "file": {"type": "string", "format": "binary"},
+                            "encoding": {"type": "string", "enum": ["utf-8", "cp949"]},
+                            "sheet": {"type": "string", "maxLength": 31},
+                        },
+                    }
+                }
+            },
+        }
+    },
+)
+async def preview_import(request: Request, settings: SettingsDep) -> ImportPreviewOut:
+    """Read a file as an import would and show the result; nothing is stored (T32).
+
+    Without ``encoding`` a CSV file is read with the first of UTF-8 and CP949
+    that fits, and the answer says which. ``sheet`` picks the worksheet of an
+    XLSX file (the first by default); the answer lists them all. The same
+    upload limits, time limit and one-at-a-time rule as an import apply.
+    """
+    largest_limit = max(settings.max_upload_bytes, settings.max_parquet_upload_bytes)
+    gate: ImportGate = request.app.state.import_gate
+    with gate.slot():
+        ensure_disk_space(settings, largest_limit)
+        upload = await receive_upload(
+            content_type=request.headers.get("content-type"),
+            content_length=request.headers.get("content-length"),
+            body=request.stream(),
+            staging_path=settings.storage.new_staging_path(),
+            limit_for=lambda file_format: settings.upload_limit_bytes(file_format.value),
+            max_any_format_bytes=largest_limit,
+        )
+        preview = await run_in_threadpool(preview_upload, settings, upload)
+    parsed = preview.parsed
+    return ImportPreviewOut(
+        file_name=upload.display_name,
+        format=upload.file_format.value,
+        size_bytes=upload.size_bytes,
+        encoding=preview.encoding,
+        encoding_detected=preview.encoding_detected,
+        sheets=preview.sheets,
+        sheet=preview.sheet,
+        row_count=parsed.row_count,
+        column_count=len(parsed.columns),
+        columns=[ColumnOut.model_validate(column.as_dict()) for column in parsed.columns],
+        warnings=[ParseWarningOut.model_validate(item.as_dict()) for item in parsed.warnings],
+        rows=[
+            [to_json_cell(value) for value in row]
+            for row in parsed.frame.head(PREVIEW_ROWS).iter_rows()
+        ],
     )

@@ -11,6 +11,7 @@ import type {
   CsvEncoding,
   DatasetDetail,
   DatasetList,
+  ImportPreview,
   ImportResult,
   Limits,
   Preview,
@@ -76,9 +77,43 @@ export type ImportRequest = {
   /** Add the file as the next version of this dataset. */
   datasetId?: string;
   encoding?: CsvEncoding;
+  /** The worksheet of an XLSX file to read; the first one when left out. */
+  sheet?: string;
   /** Keep a copy even when the same data is already stored. */
   allowDuplicate?: boolean;
 };
+
+export type ImportPreviewOptions = {
+  /** Leave out to let the server pick the first of UTF-8 and CP949 that reads the file. */
+  encoding?: CsvEncoding;
+  /** Leave out to read the first worksheet. */
+  sheet?: string;
+};
+
+/**
+ * Reads a file the way an import would and returns its columns, types,
+ * warnings and first rows. Nothing is stored on the server (T32).
+ */
+export function previewImport(
+  file: File,
+  options: ImportPreviewOptions = {},
+  signal?: AbortSignal,
+): Promise<ImportPreview> {
+  const form = new FormData();
+  if (options.encoding) {
+    form.append("encoding", options.encoding);
+  }
+  if (options.sheet) {
+    form.append("sheet", options.sheet);
+  }
+  form.append("file", file, file.name);
+  // No Content-Type header: the browser adds it with the multipart boundary.
+  return apiFetch<ImportPreview>("/datasets/import/preview", {
+    method: "POST",
+    body: form,
+    signal,
+  });
+}
 
 export type ImportHandle = {
   promise: Promise<ImportResult>;
@@ -102,6 +137,9 @@ export function importDataset(
   }
   if (request.encoding) {
     form.append("encoding", request.encoding);
+  }
+  if (request.sheet) {
+    form.append("sheet", request.sheet);
   }
   if (request.allowDuplicate) {
     form.append("duplicate", "allow");

@@ -39,6 +39,7 @@ from app.db.models import (
     Dataset,
     DatasetVersion,
     FileAsset,
+    FileFormat,
     Job,
     JobStatus,
     VersionStatus,
@@ -51,11 +52,16 @@ from app.services.parsing import (
     CsvEncoding,
     ParsedTable,
     ParseLimits,
+    detect_encoding,
     parse_file,
+    xlsx_sheet_index,
+    xlsx_sheet_names,
 )
 from app.services.upload_stream import ReceivedUpload
 
 MAX_DATASET_NAME_LENGTH = 200
+#: Excel allows sheet names of at most 31 characters.
+MAX_SHEET_NAME_LENGTH = 31
 IMPORT_JOB_KIND = "import"
 _HASH_CHUNK_ROWS = 50_000
 _INTERNAL_FAILURE_MESSAGE = "데이터를 저장하는 중 문제가 발생했습니다. 다시 시도해 주세요."
@@ -134,6 +140,8 @@ class ImportOptions:
     # By default an upload that repeats existing data is refused, which makes
     # retrying an import safe. The user can explicitly ask to keep a copy.
     allow_duplicate: bool = False
+    # The worksheet of an XLSX file to read (by name); None reads the first.
+    sheet: str | None = None
 
 
 @dataclass(frozen=True)
@@ -195,7 +203,49 @@ def parse_import_options(fields: dict[str, str]) -> ImportOptions:
         dataset_id=dataset_id,
         encoding=encoding,
         allow_duplicate=duplicate == "allow",
+        sheet=parse_sheet_option(fields),
     )
+
+
+def parse_sheet_option(fields: dict[str, str]) -> str | None:
+    """The worksheet asked for, or None. Excel limits sheet names to 31 characters."""
+    raw = fields.get("sheet")
+    if raw is None or not raw.strip():
+        return None
+    if len(raw) > MAX_SHEET_NAME_LENGTH:
+        raise _invalid_option("sheet", "시트 이름이 너무 깁니다.")
+    return raw
+
+
+def validate_staged_content(settings: Settings, upload: ReceivedUpload) -> None:
+    """The content checks of a stored upload (archive size, macros, signatures).
+
+    A staged file is never opened by a parser before these checks pass.
+    """
+    validate_content(
+        upload.staging_path,
+        upload.file_format,
+        max_xlsx_uncompressed_bytes=settings.max_xlsx_uncompressed_bytes,
+        max_xlsx_entries=settings.max_xlsx_entries,
+    )
+
+
+def requested_sheet_index(
+    settings: Settings, upload: ReceivedUpload, sheet: str | None
+) -> int | None:
+    """The 1-based worksheet an XLSX upload is read from; None for other formats.
+
+    Only a named sheet needs the workbook's sheet list, and the workbook is
+    opened only after the content checks an import makes anyway.
+    """
+    if upload.file_format is not FileFormat.XLSX:
+        if sheet is not None:
+            raise _invalid_option("sheet", "시트는 XLSX 파일에서만 고를 수 있습니다.")
+        return None
+    if sheet is None:
+        return 1
+    validate_staged_content(settings, upload)
+    return xlsx_sheet_index(xlsx_sheet_names(upload.staging_path), sheet) + 1
 
 
 # --- duplicates -------------------------------------------------------------
@@ -225,12 +275,26 @@ def _latest_ready_version(session: Session, dataset_id: str) -> DatasetVersion |
     ).scalar_one_or_none()
 
 
-def reject_duplicate_file(session: Session, options: ImportOptions, file_sha256: str) -> None:
+def _same_sheet(version: DatasetVersion, sheet_index: int | None) -> bool:
+    """Whether ``version`` was read from the same worksheet (always true without sheets)."""
+    if sheet_index is None:
+        return True
+    source = (version.schema_json or {}).get("source") or {}
+    return int(source.get("sheet_index", 1)) == sheet_index
+
+
+def reject_duplicate_file(
+    session: Session,
+    options: ImportOptions,
+    file_sha256: str,
+    sheet_index: int | None = None,
+) -> None:
     """Refuse a file whose exact bytes are already published.
 
     New dataset: any published version of an active dataset counts.
     New version: only the dataset's latest version counts, so restoring the
-    content of an older version stays possible.
+    content of an older version stays possible. For a workbook only a version
+    read from the same worksheet (``sheet_index``, 1-based) counts.
     """
     if options.allow_duplicate:
         return
@@ -242,13 +306,14 @@ def reject_duplicate_file(session: Session, options: ImportOptions, file_sha256:
             and latest is not None
             and latest.source_file is not None
             and latest.source_file.sha256 == file_sha256
+            and _same_sheet(latest, sheet_index)
         ):
             raise _duplicate(
                 "이 파일은 최신 버전과 같습니다. 새 버전을 만들지 않았습니다.", dataset, latest
             )
         return
 
-    match = session.execute(
+    candidates = session.execute(
         select(Dataset, DatasetVersion)
         .join(DatasetVersion, DatasetVersion.dataset_id == Dataset.id)
         .join(FileAsset, FileAsset.id == DatasetVersion.source_file_id)
@@ -258,8 +323,10 @@ def reject_duplicate_file(session: Session, options: ImportOptions, file_sha256:
             Dataset.archived_at.is_(None),
         )
         .order_by(Dataset.created_at, DatasetVersion.version_number)
-        .limit(1)
-    ).first()
+    ).all()
+    match = next(
+        (candidate for candidate in candidates if _same_sheet(candidate[1], sheet_index)), None
+    )
     if match is not None:
         dataset, version = match
         raise _duplicate(
@@ -322,12 +389,7 @@ def store_upload(session: Session, settings: Settings, upload: ReceivedUpload) -
     final_path = storage.resolve(relative_path)
 
     try:
-        validate_content(
-            upload.staging_path,
-            upload.file_format,
-            max_xlsx_uncompressed_bytes=settings.max_xlsx_uncompressed_bytes,
-            max_xlsx_entries=settings.max_xlsx_entries,
-        )
+        validate_staged_content(settings, upload)
         final_path.parent.mkdir(parents=True, exist_ok=False)
         upload.staging_path.replace(final_path)
     except BaseException:
@@ -502,7 +564,8 @@ def run_import(
     """Import one received upload and publish it as a new immutable dataset version."""
     try:
         options = parse_import_options(upload.fields)
-        reject_duplicate_file(session, options, upload.sha256)
+        sheet_index = requested_sheet_index(settings, upload, options.sheet)
+        reject_duplicate_file(session, options, upload.sha256, sheet_index)
     except BaseException:
         upload.staging_path.unlink(missing_ok=True)
         raise
@@ -551,6 +614,7 @@ def _import_stored_file(
             max_rows=settings.max_import_rows, max_columns=settings.max_import_columns
         ),
         encoding=options.encoding,
+        sheet=options.sheet,
         checkpoint=clock.check,
     )
     digest = content_sha256(parsed, clock.check)
@@ -632,3 +696,88 @@ def _import_stored_file(
         extra={"version_id": version_id, "rows": row_count, "columns": len(parsed.columns)},
     )
     return ImportResult(file=asset, dataset=dataset, version=version, job=job)
+
+
+# --- preview (T32) ------------------------------------------------------------
+
+#: Rows shown in an import preview.
+PREVIEW_ROWS = 20
+
+
+@dataclass(frozen=True)
+class ImportPreview:
+    """What importing an upload would produce. Nothing of it is stored."""
+
+    upload: ReceivedUpload
+    parsed: ParsedTable
+    #: The encoding the CSV text was read with (None for other formats).
+    encoding: CsvEncoding | None
+    #: True when no encoding was given and the server chose it.
+    encoding_detected: bool
+    #: The worksheets of an XLSX file, in order, and the one that was read.
+    sheets: list[str]
+    sheet: str | None
+
+
+def preview_upload(settings: Settings, upload: ReceivedUpload) -> ImportPreview:
+    """Read an upload exactly as an import would, without keeping anything.
+
+    The staged file is removed whatever happens. Without an ``encoding``
+    field a CSV is read with the first of UTF-8 and CP949 that fits; an XLSX
+    file is read from its ``sheet`` (the first by default). The import time
+    limit applies, and the caller holds an import slot. The file passes the
+    same content checks as an import before any parser opens it.
+    """
+    try:
+        sheet = parse_sheet_option(upload.fields)
+        if sheet is not None and upload.file_format is not FileFormat.XLSX:
+            raise _invalid_option("sheet", "시트는 XLSX 파일에서만 고를 수 있습니다.")
+        clock = ImportClock(settings.import_timeout_seconds)
+        encoding: CsvEncoding | None = None
+        if upload.file_format is FileFormat.CSV:
+            raw = (upload.fields.get("encoding") or "").strip().lower()
+            if raw:
+                if raw not in SUPPORTED_ENCODINGS:
+                    raise _invalid_option(
+                        "encoding", "문자 인코딩은 utf-8 또는 cp949만 선택할 수 있습니다."
+                    )
+                encoding = raw
+        validate_staged_content(settings, upload)
+        detected = upload.file_format is FileFormat.CSV and encoding is None
+        if detected:
+            encoding = detect_encoding(upload.staging_path.read_bytes())
+            if encoding is None:
+                raise AppError(
+                    ErrorCode.INVALID_FORMAT,
+                    "UTF-8과 CP949 어느 쪽으로도 읽을 수 없는 파일입니다. 파일을 텍스트 "
+                    "편집기에서 UTF-8로 저장한 뒤 다시 시도해 주세요.",
+                    status_code=400,
+                )
+        sheets: list[str] = []
+        chosen: str | None = None
+        if upload.file_format is FileFormat.XLSX:
+            sheets = xlsx_sheet_names(upload.staging_path)
+            chosen = sheets[xlsx_sheet_index(sheets, sheet)]
+        parsed = parse_file(
+            upload.staging_path,
+            upload.file_format,
+            limits=ParseLimits(
+                max_rows=settings.max_import_rows, max_columns=settings.max_import_columns
+            ),
+            encoding=encoding or "utf-8",
+            # The sheet as asked for, so the warnings match what the import says.
+            sheet=sheet,
+            checkpoint=clock.check,
+        )
+    except ImportTimedOut as exc:
+        raise _timed_out(settings) from exc
+    finally:
+        upload.staging_path.unlink(missing_ok=True)
+    return ImportPreview(
+        upload=upload,
+        parsed=parsed,
+        encoding=encoding,
+        encoding_detected=detected,
+        sheets=sheets,
+        sheet=chosen,
+    )

@@ -106,6 +106,10 @@ def test_registry_covers_every_node_type() -> None:
         "sort",
         "join",
         "drop_null",
+        "cast",
+        "clean_text",
+        "parse_date",
+        "compute",
         "output",
     }
     assert NODE_INPUT_PORTS["join"] == ("left", "right")
