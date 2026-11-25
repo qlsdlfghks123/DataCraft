@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import ConfigDict, Field
 
 from app.db.models import DatasetVersion, QualityReport
 from app.domain.quality import FindingCode, Level, OutlierMethod, QualityRules, TextType
 from app.schemas.common import UUID_PATTERN, ApiModel
-from app.schemas.datasets import ColumnType
+from app.schemas.datasets import ColumnType, PreviewColumnOut
 
 #: A reported extreme: a number, or ISO 8601 text for dates and times.
 RangeValue = int | float | str | None
@@ -144,6 +144,25 @@ class QualityReportOut(QualityReportSummaryOut):
 
 class QualityReportListOut(ApiModel):
     items: list[QualityReportSummaryOut]
+
+
+class FindingRowsOut(ApiModel):
+    """Rows of the report's dataset version that one finding counted (T31).
+
+    Picked with the rule and thresholds the report used, in original order.
+    ``total`` counts every such row; at most ``limit`` are returned.
+    """
+
+    report_id: str
+    code: FindingCode
+    column: str | None
+    total: int
+    limit: int
+    columns: list[PreviewColumnOut]
+    #: 1-based row numbers of the returned rows, as in the dataset preview.
+    row_numbers: list[int]
+    #: Cells are JSON scalars in column order, as in the dataset preview.
+    rows: list[list[Any]]
 
 
 def summary_out(

@@ -68,6 +68,35 @@ describe("PreviewTable", () => {
     expect(screen.getByText("빈 문자열").className).toContain("italic");
   });
 
+  it("shows given row numbers and marks one column", () => {
+    render(
+      <PreviewTable
+        columns={COLUMNS}
+        rows={[
+          [4, null, true],
+          [9, null, false],
+        ]}
+        offset={0}
+        rowNumbers={[4, 9]}
+        highlightColumn="메모"
+        caption="해당 행"
+      />,
+    );
+
+    const table = screen.getByRole("table", { name: "해당 행" });
+    const numbers = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[0].textContent);
+    expect(numbers).toEqual(["4", "9"]);
+    expect(within(table).getByRole("columnheader", { name: /메모\s*\(확인할 열\)/ })).toBeTruthy();
+    expect(
+      within(table)
+        .getAllByRole("cell")
+        .filter((cell) => cell.className.includes("bg-muted")),
+    ).toHaveLength(2);
+  });
+
   it("renders an empty page without rows", () => {
     renderTable([]);
 

@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   listQualityReports: vi.fn(),
   getQualityReport: vi.fn(),
   runQualityReport: vi.fn(),
+  getFindingRows: vi.fn(),
 }));
 
 vi.mock("@/lib/api/quality", () => api);
@@ -140,11 +141,13 @@ describe("QualityReportPanel", () => {
 
     const view = await screen.findByTestId("quality-report");
     expect(api.getQualityReport).toHaveBeenCalledWith("r1", expect.anything());
-    expect(within(view).getByText("중복 행").nextSibling?.textContent).toBe("1개(8.3%)");
+    const stats = view.querySelector("dl") as HTMLElement;
+    expect(within(stats).getByText("중복 행").nextSibling?.textContent).toBe("1개(8.3%)");
     expect(within(view).getByText("주의 1건")).toBeTruthy();
     expect(within(view).getByText(/같은 행이 1개\(8.3%\) 있습니다/)).toBeTruthy();
     expect(within(view).getByText("11행과 같은 행 1개", { exact: false })).toBeTruthy();
-    const row = within(view).getByRole("rowheader", { name: "amount" }).closest("tr");
+    const columnTable = within(view).getByRole("table", { name: /열별 빈 값/ });
+    const row = within(columnTable).getByRole("rowheader", { name: "amount" }).closest("tr");
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText("3.25")).toBeTruthy();
     expect(within(row as HTMLElement).getByText("7.75")).toBeTruthy();
@@ -153,7 +156,7 @@ describe("QualityReportPanel", () => {
       within(row as HTMLElement).getByText("범위 -3.5 ~ 14.5 밖 · 아래 0개, 위 1개"),
     ).toBeTruthy();
     // Column names are text, never markup.
-    expect(within(view).getByRole("rowheader", { name: "<b>memo</b>" })).toBeTruthy();
+    expect(within(columnTable).getByRole("rowheader", { name: "<b>memo</b>" })).toBeTruthy();
     expect(within(view).getByText("사용한 정의와 기준")).toBeTruthy();
     expect(within(view).getByText("표본을 쓰지 않고 모든 행을 계산합니다.")).toBeTruthy();
   });
@@ -244,4 +247,106 @@ describe("QualityReportPanel", () => {
     expect(await screen.findByText(/기준: 이상치 IQR 3배/)).toBeTruthy();
     expect(api.getQualityReport).toHaveBeenLastCalledWith("r1", expect.anything());
   });
-});
+
+  it("summarizes the findings first and shows the rows behind one", async () => {
+    const stored = report();
+    api.listQualityReports.mockResolvedValue({ items: [summary(stored)] });
+    api.getQualityReport.mockResolvedValue(stored);
+    api.getFindingRows.mockResolvedValue({
+      report_id: "r1",
+      code: "OUTLIERS",
+      column: "amount",
+      total: 1,
+      limit: 100,
+      columns: [
+        { name: "amount", type: "integer" },
+        { name: "<b>memo</b>", type: "string" },
+      ],
+      row_numbers: [10],
+      rows: [[100, "a"]],
+    });
+
+    render(<QualityReportPanel versionId="v1" />);
+
+    const table = await screen.findByRole("table", { name: /진단 요약/ });
+    const rows = within(table)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => [...row.querySelectorAll("th, td")].map((cell) => cell.textContent));
+    expect(rows[0].slice(0, 4)).toEqual(["모든 열", "주의중복 행", "1", "8.3%"]);
+    expect(rows[1].slice(0, 4)).toEqual(["amount", "참고이상치", "1", "8.3%"]);
+    expect(rows[0][4]).toContain("‘중복 제거’");
+
+    fireEvent.click(within(table).getByRole("button", { name: "amount 이상치 행 보기" }));
+
+    const found = await screen.findByRole("region", { name: /해당 행: ‘amount’ 열 · 이상치/ });
+    expect(api.getFindingRows).toHaveBeenCalledWith("r1", "OUTLIERS", "amount", expect.anything());
+    expect(within(found).getByText("1행 모두 보여 줍니다.")).toBeTruthy();
+    const cells = within(within(found).getByRole("table")).getAllByRole("cell");
+    expect(cells.map((cell) => cell.textContent)).toEqual(["10", "100", "a"]);
+
+    fireEvent.click(within(found).getByRole("button", { name: "닫기" }));
+    expect(screen.queryByRole("region", { name: /해당 행/ })).toBeNull();
+  });
+
+  it("opens the rows of a column's empty values from the column statistics", async () => {
+    const stored = report({
+      findings: [
+        ...report().findings,
+        {
+          code: "MISSING_VALUES",
+          level: "info",
+          column: "amount",
+          message: "‘amount’ 열의 값 2개(17%)가 비어 있습니다.",
+          count: 2,
+        },
+      ],
+    });
+    api.listQualityReports.mockResolvedValue({ items: [summary(stored)] });
+    api.getQualityReport.mockResolvedValue(stored);
+    api.getFindingRows.mockResolvedValue({
+      report_id: "r1",
+      code: "MISSING_VALUES",
+      column: "amount",
+      total: 250,
+      limit: 100,
+      columns: [{ name: "amount", type: "integer" }],
+      row_numbers: [11, 12],
+      rows: [[null], [null]],
+    });
+
+    render(<QualityReportPanel versionId="v1" />);
+    const columnTable = await screen.findByRole("table", { name: /열별 빈 값/ });
+    fireEvent.click(within(columnTable).getByRole("button", { name: "amount 빈 값 2개 행 보기" }));
+
+    const found = await screen.findByRole("region", { name: /해당 행: ‘amount’ 열 · 빈 값/ });
+    expect(api.getFindingRows).toHaveBeenCalledWith(
+      "r1",
+      "MISSING_VALUES",
+      "amount",
+      expect.anything(),
+    );
+    expect(
+      within(found).getByText(/250행 중 처음 2행을 보여 줍니다/),
+    ).toBeTruthy();
+    // The heading takes the keyboard, so the panel opened further up is in view.
+    expect(document.activeElement?.textContent).toBe("해당 행: ‘amount’ 열 · 빈 값");
+    // No "행 보기" for a column whose values are all the same.
+    expect(within(columnTable).queryByRole("button", { name: /memo/ })).toBeNull();
+  });
+
+  it("keeps the definitions and the long sentences folded away", async () => {
+    const stored = report();
+    api.listQualityReports.mockResolvedValue({ items: [summary(stored)] });
+    api.getQualityReport.mockResolvedValue(stored);
+
+    render(<QualityReportPanel versionId="v1" />);
+    const view = await screen.findByTestId("quality-report");
+
+    const folded = view.querySelectorAll("details");
+    expect([...folded].map((item) => item.querySelector("summary")?.textContent)).toEqual([
+      "진단 내용 자세히",
+      "사용한 정의와 기준",
+    ]);
+    expect([...folded].every((item) => !item.open)).toBe(true);
+  });});

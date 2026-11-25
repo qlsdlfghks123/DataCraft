@@ -2132,6 +2132,83 @@
         "title": "FindingOut",
         "type": "object"
       },
+      "FindingRowsOut": {
+        "additionalProperties": false,
+        "description": "Rows of the report's dataset version that one finding counted (T31).\n\nPicked with the rule and thresholds the report used, in original order.\n``total`` counts every such row; at most ``limit`` are returned.",
+        "properties": {
+          "code": {
+            "enum": [
+              "DUPLICATE_ROWS",
+              "ALL_MISSING",
+              "MISSING_VALUES",
+              "MIXED_TYPES",
+              "NON_FINITE",
+              "BLANK_TEXT",
+              "CONSTANT_COLUMN",
+              "OUTLIERS"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewColumnOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "row_numbers": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Row Numbers",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "report_id",
+          "code",
+          "column",
+          "total",
+          "limit",
+          "columns",
+          "row_numbers",
+          "rows"
+        ],
+        "title": "FindingRowsOut",
+        "type": "object"
+      },
       "GraphChangesOut": {
         "additionalProperties": false,
         "description": "How a proposed graph differs from the graph the question was asked about.\n\nA node is the same when its id and type are the same; it changed when its\nparams differ. Positions are ignored. ``removed`` is shown as a warning.",
@@ -9453,6 +9530,136 @@
           }
         },
         "summary": "Get One",
+        "tags": [
+          "quality"
+        ]
+      }
+    },
+    "/api/v1/quality-reports/{report_id}/rows": {
+      "get": {
+        "description": "The rows behind one finding of a stored report, in original order (T31).\n\nOnly a finding the report has can be asked for (404 otherwise); a column\nwhose values are all the same has no rows to pick (422). Rows are picked\nwith the report's own rule and thresholds, so ``total`` equals the\nfinding's count. At most the preview row limit is returned, within the\nSQL time limit (408).",
+        "operationId": "finding_rows_api_v1_quality_reports__report_id__rows_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "enum": [
+                "DUPLICATE_ROWS",
+                "ALL_MISSING",
+                "MISSING_VALUES",
+                "MIXED_TYPES",
+                "NON_FINITE",
+                "BLANK_TEXT",
+                "CONSTANT_COLUMN",
+                "OUTLIERS"
+              ],
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "column",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Column"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingRowsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Finding Rows",
         "tags": [
           "quality"
         ]

@@ -29,13 +29,21 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
 from app.core.logging import get_logger
-from app.db.analytics_store import AnalyticsStore, ColumnCounts, NumericMeasure, QueryInterrupted
+from app.db.analytics_store import (
+    AnalyticsStore,
+    ColumnCounts,
+    NumericMeasure,
+    QueryInterrupted,
+    RowFilter,
+)
 from app.db.models import AuditEvent, DatasetVersion, QualityReport, VersionStatus
 from app.db.types import new_id
 from app.domain.quality import (
     MAX_EXAMPLES,
+    TEXT_TYPE_CLASSES,
     ColumnProfile,
     DuplicateSummary,
+    FindingCode,
     MixedType,
     NumericSummary,
     OutlierResult,
@@ -481,3 +489,111 @@ def stored_rules(report: QualityReport) -> tuple[QualityRules, int]:
     document = dict(report.rules_json or {})
     algorithm_version = int(document.pop("algorithm_version", 0))
     return QualityRules.model_validate(document), algorithm_version
+
+
+# --- rows a finding is about (T31) --------------------------------------------
+
+
+@dataclass(frozen=True)
+class FindingRows:
+    """Rows of the report's version that one finding counted, in original order."""
+
+    report: QualityReport
+    code: FindingCode
+    column: str | None
+    #: Every matching row, also the ones not returned.
+    total: int
+    limit: int
+    #: ``(name, logical type)`` of every column, in order.
+    columns: list[tuple[str, str]]
+    #: 1-based row numbers of the returned rows.
+    row_numbers: list[int]
+    rows: list[list[Any]]
+
+
+def _not_listable(message: str) -> AppError:
+    return AppError(ErrorCode.VALIDATION_ERROR, message, status_code=422)
+
+
+def _row_filter(code: FindingCode, column: str | None, profile: dict[str, Any] | None) -> RowFilter:
+    """How the rows of a finding are picked: the same rule its count used."""
+    if code == "DUPLICATE_ROWS":
+        return RowFilter("duplicate")
+    if column is None or profile is None:  # pragma: no cover - a column finding names its column
+        raise _not_listable("열을 알 수 없는 항목입니다.")
+    if code in ("MISSING_VALUES", "ALL_MISSING"):
+        return RowFilter("null", column)
+    if code == "BLANK_TEXT":
+        return RowFilter("blank", column)
+    if code == "NON_FINITE":
+        return RowFilter("non_finite", column)
+    if code == "OUTLIERS":
+        outliers = profile.get("outliers") or {}
+        low, high = outliers.get("lower_bound"), outliers.get("upper_bound")
+        if low is None or high is None:
+            raise _not_listable("이상치 범위가 없는 항목입니다.")
+        return RowFilter("outside", column, low=float(low), high=float(high))
+    if code == "MIXED_TYPES":
+        mixed = profile.get("mixed_type") or {}
+        dominant = mixed.get("dominant_type")
+        if dominant not in TEXT_TYPE_CLASSES:
+            raise _not_listable("기준 형식이 없는 항목입니다.")
+        return RowFilter("text_outside", column, classes=TEXT_TYPE_CLASSES[dominant])
+    raise _not_listable("값이 모두 같은 열은 고를 행이 없습니다. 열별 통계를 확인해 주세요.")
+
+
+def finding_rows(
+    session: Session,
+    store: AnalyticsStore,
+    settings: Settings,
+    report_id: str,
+    code: FindingCode,
+    column: str | None,
+    limit: int,
+) -> FindingRows:
+    """The rows behind one finding of a stored report (at most ``limit`` of them).
+
+    Only a finding the report has can be asked for, and its rows are picked
+    with the rule and thresholds the report counted with, so ``total`` is the
+    finding's count. Computed within the SQL Studio time limit.
+    """
+    report = get_report(session, report_id)
+    version = usable_version(session, report.dataset_version_id)
+    results = report.results_json or {}
+    if not any(
+        item.get("code") == code and item.get("column") == column
+        for item in results.get("findings", [])
+    ):
+        raise AppError(ErrorCode.NOT_FOUND, "이 진단 결과에 없는 항목입니다.", status_code=404)
+    profile = next(
+        (item for item in results.get("columns", []) if item.get("name") == column), None
+    )
+    row_filter = _row_filter(code, column, profile)
+    columns = [
+        (item["name"], item["type"]) for item in (version.schema_json or {}).get("columns", [])
+    ]
+    timeout = settings.sql_timeout_seconds
+    try:
+        matching = store.finding_rows(
+            version.physical_table,
+            row_filter,
+            [name for name, _type in columns],
+            limit=limit,
+            timeout_seconds=timeout,
+        )
+    except QueryInterrupted as interrupted:
+        raise AppError(
+            ErrorCode.RESOURCE_LIMIT,
+            f"해당 행을 {timeout:g}초 안에 찾지 못해 중단했습니다.",
+            status_code=408,
+        ) from interrupted
+    return FindingRows(
+        report=report,
+        code=code,
+        column=column,
+        total=matching.total,
+        limit=limit,
+        columns=columns,
+        row_numbers=[index + 1 for index, _values in matching.rows],
+        rows=[[to_json_cell(value) for value in values] for _index, values in matching.rows],
+    )

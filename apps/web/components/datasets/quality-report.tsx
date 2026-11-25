@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { PreviewTable } from "@/components/datasets/preview-table";
 import { TypeBadge } from "@/components/datasets/type-badge";
 import { ErrorNotice } from "@/components/error-notice";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/table";
 import { ApiError, toApiError } from "@/lib/api/client";
 import {
+  getFindingRows,
   getQualityReport,
   listQualityReports,
   runQualityReport,
@@ -33,12 +35,15 @@ import { useApiQuery } from "@/lib/api/use-api-query";
 import { formatDateTime, formatNumber, formatPercent } from "@/lib/format";
 import {
   DEFAULT_RULES,
+  FINDING_LABELS,
   LEVEL_LABELS,
   OUTLIER_METHOD_LABELS,
   RULE_RANGES,
   type DraftField,
   type RulesDraft,
+  canListRows,
   definitions,
+  describeFindingRows,
   describeOutliers,
   describeRules,
   draftFromRules,
@@ -46,8 +51,11 @@ import {
   formatStat,
   groupFindings,
   rulesFromDraft,
+  summaryRows,
 } from "@/lib/quality/model";
 import type {
+  Cell,
+  FindingCode,
   OutlierMethod,
   QualityFinding,
   QualityReport,
@@ -173,7 +181,7 @@ export function QualityReportPanel({ versionId, timeoutSeconds }: QualityReportP
           onRetry={detail.reload}
         />
       ) : report ? (
-        <ReportView report={report} />
+        <ReportView key={report.id} report={report} />
       ) : reports.data !== null && items.length === 0 && !running ? (
         <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
           아직 이 버전의 진단 결과가 없습니다. 기준을 확인하고 ‘진단 실행’을 눌러 주세요.
@@ -368,6 +376,7 @@ function FindingList({ title, findings }: { title: string; findings: QualityFind
 function ReportView({ report }: { report: QualityReport }) {
   const groups = groupFindings(report.findings);
   const duplicates = report.duplicates;
+  const [request, setRequest] = useState<RowsRequest | null>(null);
   return (
     <div className="flex flex-col gap-4" data-testid="quality-report">
       <p className="text-xs text-muted-foreground">
@@ -388,48 +397,210 @@ function ReportView({ report }: { report: QualityReport }) {
       </dl>
 
       <div className="flex flex-col gap-3">
-        <h3 className="text-base font-semibold">진단 결과</h3>
-        {report.findings.length === 0 ? (
-          <p className="text-sm text-muted-foreground">규칙에 해당하는 항목이 없습니다.</p>
-        ) : (
-          <>
-            <FindingList title="주의" findings={groups.warning} />
-            <FindingList title="참고" findings={groups.info} />
-          </>
-        )}
-        {duplicates.examples.length > 0 ? (
-          <p className="text-sm text-muted-foreground">
-            중복 행 예:{" "}
-            {duplicates.examples
-              .map(
-                (example) =>
-                  `${formatNumber(example.first_row)}행과 같은 행 ${formatNumber(example.count - 1)}개`,
-              )
-              .join(", ")}
-            {duplicates.duplicate_groups > duplicates.examples.length
-              ? ` 외 ${formatNumber(duplicates.duplicate_groups - duplicates.examples.length)}묶음`
-              : ""}
-          </p>
+        <h3 className="text-base font-semibold">진단 요약</h3>
+        <FindingSummary report={report} onShowRows={setRequest} />
+        {request !== null ? (
+          <FindingRowsView report={report} request={request} onClose={() => setRequest(null)} />
         ) : null}
       </div>
 
       <div className="flex flex-col gap-3">
         <h3 className="text-base font-semibold">열별 통계</h3>
-        <ColumnTable report={report} />
+        <ColumnTable report={report} onShowRows={setRequest} />
       </div>
 
-      <div className="flex flex-col gap-2">
-        <h3 className="text-base font-semibold">사용한 정의와 기준</h3>
-        <ul className="list-disc pl-5 text-sm text-muted-foreground">
+      {report.findings.length > 0 ? (
+        <details className="group rounded-lg border border-border px-3 py-2">
+          <summary className="cursor-pointer text-sm font-semibold">진단 내용 자세히</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <FindingList title="주의" findings={groups.warning} />
+            <FindingList title="참고" findings={groups.info} />
+            {duplicates.examples.length > 0 ? (
+              <p className="text-sm text-muted-foreground">
+                중복 행 예:{" "}
+                {duplicates.examples
+                  .map(
+                    (example) =>
+                      `${formatNumber(example.first_row)}행과 같은 행 ${formatNumber(example.count - 1)}개`,
+                  )
+                  .join(", ")}
+                {duplicates.duplicate_groups > duplicates.examples.length
+                  ? ` 외 ${formatNumber(duplicates.duplicate_groups - duplicates.examples.length)}묶음`
+                  : ""}
+              </p>
+            ) : null}
+          </div>
+        </details>
+      ) : null}
+
+      <details className="rounded-lg border border-border px-3 py-2">
+        <summary className="cursor-pointer text-sm font-semibold">사용한 정의와 기준</summary>
+        <ul className="mt-3 list-disc pl-5 text-sm text-muted-foreground">
           {definitions(report.rules).map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
-      </div>
+      </details>
     </div>
   );
 }
 
+/** What one "행 보기" asks for: a finding of the report on screen. */
+type RowsRequest = { code: FindingCode; column: string | null };
+
+function FindingSummary({
+  report,
+  onShowRows,
+}: {
+  report: QualityReport;
+  onShowRows: (request: RowsRequest) => void;
+}) {
+  const rows = summaryRows(report);
+  if (rows.length === 0) {
+    return <p className="text-sm text-muted-foreground">규칙에 해당하는 항목이 없습니다.</p>;
+  }
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border">
+      <Table>
+        <caption className="sr-only">
+          진단 요약. 열, 항목, 영향 행 수, 비율, 권장 확인을 보여 줍니다.
+        </caption>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">열</TableHead>
+            <TableHead scope="col">항목</TableHead>
+            <TableHead scope="col" className="text-right">
+              영향 행 수
+            </TableHead>
+            <TableHead scope="col" className="text-right">
+              비율
+            </TableHead>
+            <TableHead scope="col">권장 확인</TableHead>
+            <TableHead scope="col">
+              <span className="sr-only">해당 행</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row, index) => (
+            <TableRow key={`${row.finding.code}-${row.finding.column ?? ""}-${index}`}>
+              <TableHead scope="row" className="font-medium">
+                {row.columnLabel}
+              </TableHead>
+              <TableCell>
+                <span className="flex items-center gap-1.5">
+                  <Badge variant={row.finding.level === "warning" ? "destructive" : "secondary"}>
+                    {LEVEL_LABELS[row.finding.level]}
+                  </Badge>
+                  {row.label}
+                </span>
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {row.rows === null ? "—" : formatNumber(row.rows)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">{row.share ?? "—"}</TableCell>
+              <TableCell className="min-w-64 whitespace-normal text-sm text-muted-foreground">
+                {row.advice}
+              </TableCell>
+              <TableCell>
+                {canListRows(row.finding.code) ? (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    aria-label={`${row.columnLabel} ${row.label} 행 보기`}
+                    onClick={() =>
+                      onShowRows({ code: row.finding.code, column: row.finding.column })
+                    }
+                  >
+                    행 보기
+                  </Button>
+                ) : null}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
+/**
+ * The rows one finding is about (T31), for the report on screen. The answer
+ * is kept with the request it answers, so the rows of another finding are
+ * never shown under this one's heading (T27).
+ */
+function FindingRowsView({
+  report,
+  request,
+  onClose,
+}: {
+  report: QualityReport;
+  request: RowsRequest;
+  onClose: () => void;
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingId = useId();
+  const key = `quality-rows:${report.id}:${request.code}:${request.column ?? ""}`;
+  const rows = useApiQuery(key, async (signal) => ({
+    key,
+    result: await getFindingRows(report.id, request.code, request.column, signal),
+  }));
+  const current = rows.data !== null && rows.data.key === key ? rows.data.result : null;
+  const title = `${request.column === null ? "모든 열" : `‘${request.column}’ 열`} · ${FINDING_LABELS[request.code]}`;
+
+  useEffect(() => {
+    // Opened from further down the page: bring it into view and say where the keyboard is.
+    headingRef.current?.focus();
+  }, [key]);
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-2 rounded-lg border border-border p-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className="rounded-sm text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          해당 행: {title}
+        </h4>
+        <Button variant="outline" size="xs" onClick={onClose}>
+          닫기
+        </Button>
+      </div>
+      {rows.error ? (
+        <ErrorNotice
+          title="해당 행을 불러오지 못했습니다"
+          error={rows.error}
+          onRetry={rows.reload}
+        />
+      ) : current === null ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          해당 행을 찾는 중입니다…
+        </p>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {describeFindingRows(current)}
+          </p>
+          {current.rows.length > 0 ? (
+            <PreviewTable
+              columns={current.columns}
+              rows={current.rows as Cell[][]}
+              offset={0}
+              rowNumbers={current.row_numbers}
+              highlightColumn={current.column}
+              caption={`${title}에 해당하는 행. 원래 행 번호와 모든 열을 보여 줍니다.`}
+            />
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="rounded-lg border border-border p-3">
@@ -442,7 +613,16 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-function ColumnTable({ report }: { report: QualityReport }) {
+function ColumnTable({
+  report,
+  onShowRows,
+}: {
+  report: QualityReport;
+  onShowRows: (request: RowsRequest) => void;
+}) {
+  // A count links to its rows when the report has the finding behind it.
+  const findingOf = (code: FindingCode, column: string) =>
+    report.findings.find((item) => item.code === code && item.column === column) ?? null;
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <Table>
@@ -483,6 +663,9 @@ function ColumnTable({ report }: { report: QualityReport }) {
         <TableBody>
           {report.columns.map((column) => {
             const outliers = describeOutliers(column);
+            const missing =
+              findingOf("MISSING_VALUES", column.name) ?? findingOf("ALL_MISSING", column.name);
+            const outlierFinding = findingOf("OUTLIERS", column.name);
             return (
               <TableRow key={column.name}>
                 <TableHead scope="row" className="font-medium">
@@ -492,7 +675,18 @@ function ColumnTable({ report }: { report: QualityReport }) {
                   <TypeBadge type={column.type} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {formatNumber(column.null_count)}
+                  {missing !== null ? (
+                    <button
+                      type="button"
+                      className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                      aria-label={`${column.name} 빈 값 ${formatNumber(column.null_count)}개 행 보기`}
+                      onClick={() => onShowRows({ code: missing.code, column: column.name })}
+                    >
+                      {formatNumber(column.null_count)}
+                    </button>
+                  ) : (
+                    formatNumber(column.null_count)
+                  )}
                   <span className="ml-1 text-muted-foreground">
                     ({formatPercent(column.null_count, report.row_count)})
                   </span>
@@ -519,7 +713,18 @@ function ColumnTable({ report }: { report: QualityReport }) {
                   {formatStat(column.numeric?.std)}
                 </TableCell>
                 <TableCell>
-                  {outliers.text}
+                  {outlierFinding !== null ? (
+                    <button
+                      type="button"
+                      className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                      aria-label={`${column.name} 이상치 ${outliers.text} 행 보기`}
+                      onClick={() => onShowRows({ code: "OUTLIERS", column: column.name })}
+                    >
+                      {outliers.text}
+                    </button>
+                  ) : (
+                    outliers.text
+                  )}
                   {outliers.detail ? (
                     <span className="block text-xs text-muted-foreground">
                       {outliers.detail}

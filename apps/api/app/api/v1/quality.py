@@ -11,8 +11,11 @@ from app.api.v1.datasets import AnalyticsStoreDep
 from app.core.config import SettingsDep
 from app.db.models import QualityReport
 from app.db.sqlite import SessionDep
+from app.domain.quality import FindingCode
 from app.schemas.common import UUID_PATTERN, ErrorResponse
+from app.schemas.datasets import PreviewColumnOut
 from app.schemas.quality import (
+    FindingRowsOut,
     QualityReportListOut,
     QualityReportOut,
     QualityReportRequest,
@@ -76,3 +79,43 @@ def run(
 @router.get("/{report_id}", response_model=QualityReportOut, responses=_NOT_FOUND)
 def get_one(report_id: Uuid, session: SessionDep) -> QualityReportOut:
     return _out(session, quality.get_report(session, report_id))
+
+
+@router.get(
+    "/{report_id}/rows",
+    response_model=FindingRowsOut,
+    responses={
+        404: {"model": ErrorResponse},
+        408: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
+def finding_rows(
+    report_id: Uuid,
+    settings: SettingsDep,
+    session: SessionDep,
+    store: AnalyticsStoreDep,
+    code: Annotated[FindingCode, Query()],
+    column: Annotated[str | None, Query(min_length=1, max_length=128)] = None,
+    limit: Annotated[int | None, Query(ge=1)] = None,
+) -> FindingRowsOut:
+    """The rows behind one finding of a stored report, in original order (T31).
+
+    Only a finding the report has can be asked for (404 otherwise); a column
+    whose values are all the same has no rows to pick (422). Rows are picked
+    with the report's own rule and thresholds, so ``total`` equals the
+    finding's count. At most the preview row limit is returned, within the
+    SQL time limit (408).
+    """
+    page_size = min(limit or settings.preview_max_rows, settings.preview_max_rows)
+    found = quality.finding_rows(session, store, settings, report_id, code, column, page_size)
+    return FindingRowsOut(
+        report_id=found.report.id,
+        code=found.code,
+        column=found.column,
+        total=found.total,
+        limit=found.limit,
+        columns=[PreviewColumnOut(name=name, type=kind) for name, kind in found.columns],
+        row_numbers=found.row_numbers,
+        rows=found.rows,
+    )

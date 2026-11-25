@@ -876,6 +876,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/quality-reports/{report_id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finding Rows
+         * @description The rows behind one finding of a stored report, in original order (T31).
+         *
+         *     Only a finding the report has can be asked for (404 otherwise); a column
+         *     whose values are all the same has no rows to pick (422). Rows are picked
+         *     with the report's own rule and thresholds, so ``total`` equals the
+         *     finding's count. At most the preview row limit is returned, within the
+         *     SQL time limit (408).
+         */
+        get: operations["finding_rows_api_v1_quality_reports__report_id__rows_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/limits": {
         parameters: {
             query?: never;
@@ -1726,6 +1752,34 @@ export interface components {
             level: "warning" | "info";
             /** Message */
             message: string;
+        };
+        /**
+         * FindingRowsOut
+         * @description Rows of the report's dataset version that one finding counted (T31).
+         *
+         *     Picked with the rule and thresholds the report used, in original order.
+         *     ``total`` counts every such row; at most ``limit`` are returned.
+         */
+        FindingRowsOut: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "DUPLICATE_ROWS" | "ALL_MISSING" | "MISSING_VALUES" | "MIXED_TYPES" | "NON_FINITE" | "BLANK_TEXT" | "CONSTANT_COLUMN" | "OUTLIERS";
+            /** Column */
+            column: string | null;
+            /** Columns */
+            columns: components["schemas"]["PreviewColumnOut"][];
+            /** Limit */
+            limit: number;
+            /** Report Id */
+            report_id: string;
+            /** Row Numbers */
+            row_numbers: number[];
+            /** Rows */
+            rows: unknown[][];
+            /** Total */
+            total: number;
         };
         /**
          * GraphChangesOut
@@ -5746,6 +5800,68 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    finding_rows_api_v1_quality_reports__report_id__rows_get: {
+        parameters: {
+            query: {
+                code: "DUPLICATE_ROWS" | "ALL_MISSING" | "MISSING_VALUES" | "MIXED_TYPES" | "NON_FINITE" | "BLANK_TEXT" | "CONSTANT_COLUMN" | "OUTLIERS";
+                column?: string | null;
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingRowsOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
                 headers: {
                     [name: string]: unknown;
                 };

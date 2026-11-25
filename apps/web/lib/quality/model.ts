@@ -2,10 +2,14 @@
  * Data quality report helpers: the rules form and the wording of results.
  * The server measures and judges (ADR-013); nothing here decides a finding.
  */
+import { formatNumber, formatPercent } from "@/lib/format";
 import type {
+  FindingCode,
+  FindingRows,
   OutlierMethod,
   QualityColumn,
   QualityFinding,
+  QualityReport,
   QualityRules,
 } from "@/lib/types/api";
 
@@ -197,4 +201,74 @@ export function definitions(rules: QualityRules): string[] {
     `형식 혼합: 문자열 열에서 비어 있지 않은 값의 ${trimmedRatio(rules.mixed_type_min_ratio)} 이상이 정수·실수·참/거짓·날짜·날짜·시간 중 한 형식이지만 전부는 아니면 ‘주의’로 표시합니다. 형식은 불러오기와 같은 규칙으로 판단합니다.`,
     "이상치는 통계적으로 드문 값이라는 뜻일 뿐 오류로 판정하지 않습니다. 모든 진단은 정해진 규칙과 통계 계산으로만 합니다.",
   ];
+}
+
+/** Short names of the findings, for the summary table. */
+export const FINDING_LABELS: Record<FindingCode, string> = {
+  DUPLICATE_ROWS: "중복 행",
+  ALL_MISSING: "모두 빈 값",
+  MISSING_VALUES: "빈 값",
+  MIXED_TYPES: "형식 혼합",
+  NON_FINITE: "NaN·무한대",
+  BLANK_TEXT: "빈 문자열",
+  CONSTANT_COLUMN: "모두 같은 값",
+  OUTLIERS: "이상치",
+};
+
+/**
+ * What to look at for each kind of finding, and which pipeline node can tidy
+ * it up when it needs tidying. The app never changes data by itself.
+ */
+export const FINDING_ADVICE: Record<FindingCode, string> = {
+  DUPLICATE_ROWS:
+    "같은 기록이 두 번 들어온 것인지 확인합니다. 그렇다면 파이프라인의 ‘중복 제거’(모든 열 기준)로 지웁니다.",
+  ALL_MISSING: "쓰지 않는 열이면 ‘열 선택’에서 빼고, 필요한 열이면 원본 파일을 확인합니다.",
+  MISSING_VALUES:
+    "비어 있어도 되는 값인지 확인합니다. 정리가 필요하면 ‘빈 값 채우기’ 또는 ‘빈 값 행 제거’를 씁니다.",
+  MIXED_TYPES:
+    "형식에 맞지 않는 값을 확인해 원본을 고치거나, ‘행 필터’로 그 행을 걸러 냅니다.",
+  NON_FINITE: "계산 오류나 입력 오류에서 온 값인지 원본을 확인합니다.",
+  BLANK_TEXT: "빈 문자열이 ‘값 없음’을 뜻하는지 확인합니다.",
+  CONSTANT_COLUMN: "분석에 쓰지 않으면 ‘열 선택’에서 뺍니다.",
+  OUTLIERS:
+    "입력 오류가 아닌지 값을 확인합니다. 드물지만 맞는 값이면 그대로 둡니다(오류로 판정하지 않습니다).",
+};
+
+/** Findings whose rows the server can list (`GET /quality-reports/{id}/rows`). */
+export function canListRows(code: FindingCode): boolean {
+  return code !== "CONSTANT_COLUMN";
+}
+
+export type SummaryRow = {
+  finding: QualityFinding;
+  /** The column, or "모든 열" for a finding about whole rows. */
+  columnLabel: string;
+  label: string;
+  /** Rows the finding is about (null when the server gives no count). */
+  rows: number | null;
+  share: string | null;
+  advice: string;
+};
+
+/** One row per finding, in the server's order (주의 first, then 참고). */
+export function summaryRows(report: Pick<QualityReport, "findings" | "row_count">): SummaryRow[] {
+  return report.findings.map((finding) => ({
+    finding,
+    columnLabel: finding.column ?? "모든 열",
+    label: FINDING_LABELS[finding.code],
+    rows: finding.count,
+    share: finding.count === null ? null : formatPercent(finding.count, report.row_count),
+    advice: FINDING_ADVICE[finding.code],
+  }));
+}
+
+/** One line above the rows of a finding: how many there are and how many are shown. */
+export function describeFindingRows(rows: Pick<FindingRows, "total" | "rows">): string {
+  if (rows.total === 0) {
+    return "해당하는 행이 없습니다.";
+  }
+  if (rows.rows.length >= rows.total) {
+    return `${formatNumber(rows.total)}행 모두 보여 줍니다.`;
+  }
+  return `${formatNumber(rows.total)}행 중 처음 ${formatNumber(rows.rows.length)}행을 보여 줍니다. 나머지는 파이프라인이나 SQL로 확인하세요.`;
 }

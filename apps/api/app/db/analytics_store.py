@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import duckdb
 import polars as pl
@@ -166,6 +166,36 @@ class DuplicateRows:
     duplicate_groups: int
     #: ``(row index of the first occurrence, rows in the group)``, earliest first.
     examples: list[tuple[int, int]]
+
+
+#: How the rows behind a quality finding are picked (T31, ``finding_rows``).
+RowFilterKind = Literal["null", "blank", "non_finite", "outside", "text_outside", "duplicate"]
+
+
+@dataclass(frozen=True)
+class RowFilter:
+    """Which rows a quality finding is about, by the rule the report counted with.
+
+    ``null``: empty values of ``column``; ``blank``: text that is empty or only
+    whitespace; ``non_finite``: NaN and infinities; ``outside``: finite values
+    below ``low`` or above ``high``; ``text_outside``: non-empty text that is
+    in none of ``classes`` (``TEXT_CLASS_PATTERNS``); ``duplicate``: rows equal
+    to an earlier row in every column.
+    """
+
+    kind: RowFilterKind
+    column: str | None = None
+    low: float | None = None
+    high: float | None = None
+    classes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class MatchingRows:
+    #: Every row the filter picks, also those not returned.
+    total: int
+    #: ``(row index, values in column order)`` in original order, at most the limit.
+    rows: list[tuple[int, tuple[Any, ...]]]
 
 
 #: Text that is empty or only whitespace.
@@ -1006,6 +1036,80 @@ class AnalyticsStore:
             duplicate_rows=int(rows[0][3]),
             duplicate_groups=int(rows[0][2]),
             examples=[(int(first), int(count)) for first, count, _groups, _extra in rows],
+        )
+
+    # --- rows a quality finding is about (T31) ---------------------------------
+
+    def finding_rows(
+        self,
+        table_name: str,
+        row_filter: RowFilter,
+        columns: Sequence[str],
+        *,
+        limit: int,
+        timeout_seconds: float,
+    ) -> MatchingRows:
+        """The rows ``row_filter`` picks, in original order, and how many there are.
+
+        The filter is one of a closed set, built here with the same expressions
+        the quality report counts with, so the rows shown are exactly the rows
+        counted. ``columns`` are the columns returned for each row.
+        """
+        require_table_name(table_name)
+        if limit < 1:
+            raise AnalyticsStoreError("invalid row limit")
+        select_list = self._select_list(table_name, columns)
+        index = quote_identifier(ROW_INDEX_COLUMN)
+        parameters: list[Any] = []
+        kind = row_filter.kind
+        if kind == "duplicate":
+            every = ", ".join(self._checked_columns(table_name, self.column_names(table_name)))
+            source = (
+                f"(SELECT {index}, {select_list} FROM {table_name} "  # noqa: S608
+                f"QUALIFY row_number() OVER (PARTITION BY {every} ORDER BY {index}) > 1)"
+            )
+        else:
+            if row_filter.column is None:
+                raise AnalyticsStoreError("missing column")
+            (column,) = self._checked_columns(table_name, [row_filter.column])
+            value = f"CAST({column} AS DOUBLE)"
+            if kind == "null":
+                where = f"{column} IS NULL"
+            elif kind == "blank":
+                where = f"regexp_matches({column}, {_BLANK_TEXT})"
+            elif kind == "non_finite":
+                where = f"{column} IS NOT NULL AND NOT isfinite({value})"
+            elif kind == "outside":
+                if row_filter.low is None or row_filter.high is None:
+                    raise AnalyticsStoreError("missing bounds")
+                where = f"isfinite({value}) AND ({value} < ? OR {value} > ?)"
+                parameters.extend((float(row_filter.low), float(row_filter.high)))
+            elif kind == "text_outside":
+                if not row_filter.classes or any(
+                    name not in TEXT_CLASS_PATTERNS for name in row_filter.classes
+                ):
+                    raise AnalyticsStoreError("invalid text classes")
+                numbers = ", ".join(
+                    str(number)
+                    for number, name in enumerate(TEXT_CLASS_PATTERNS, start=1)
+                    if name in row_filter.classes
+                )
+                klass = self._text_class(column)
+                where = f"{column} IS NOT NULL AND ({klass} IS NULL OR {klass} NOT IN ({numbers}))"
+            else:
+                raise AnalyticsStoreError("unknown row filter")
+            source = f"(SELECT {index}, {select_list} FROM {table_name} WHERE {where})"  # noqa: S608
+        parameters.append(limit)
+        result = self._run_bounded(
+            f"SELECT count(*) OVER (), * FROM {source} ORDER BY {index} LIMIT ?",  # noqa: S608
+            parameters=parameters,
+            max_rows=limit,
+            timeout_seconds=timeout_seconds,
+        )
+        rows = result.rows[:limit]
+        return MatchingRows(
+            total=int(rows[0][0]) if rows else 0,
+            rows=[(int(row[1]), tuple(row[2:])) for row in rows],
         )
 
     # --- version comparison ---------------------------------------------------

@@ -24,6 +24,7 @@
 - **ADR-020 / Optional AI assistant:** ADR-002를 대체한다. 핵심 기능은 외부 서비스 없이 동작하고, 선택 기능인 AI 도우미만 OpenAI API를 부를 수 있다. 호출은 데이터·볼륨이 없는 `ai-relay` 컨테이너(Compose 프로필 `ai`)만 하며, `api`는 internal 네트워크 `ai_link`로 중계만 부르고 인터넷에 닿지 않는다. API 키는 `ai-relay` 환경에만 있다. AI 출력은 신뢰하지 않는 입력이라 사람이 만든 SQL·그래프와 같은 검사를 거치고, 제안만 하며 실행·저장은 사용자가 한다. 상세: `docs/decisions/ADR-020-optional-ai-assistant.md`.
 
 - **ADR-021 / Pipeline start guidance:** 검증 문제마다 서버가 `kind`(`incomplete` 설정 필요 / `error` 문제)를 정하고 화면은 둘을 나눠 보인다(둘 다 실행을 막음). 새 파이프라인은 원본→결과 저장 뼈대로 시작하고, 선택한 노드가 있으면 새 노드는 그 뒤에 이어 넣는다. "자동 정렬"(실행 취소 가능)과 "화면에 맞추기"를 둔다. 선택한 노드의 입력·출력 행 수는 `POST /pipelines/{id}/row-counts`가 저장하지 않은 그래프로 계산한다(실행과 같은 결합 한도, SQL 시간 한도, 한 번에 하나·새 요청 우선, 저장 없음). 상세: `docs/decisions/ADR-021-pipeline-start-guidance.md`.
+- **ADR-022 / Quality summary and rows:** 품질 진단 결과는 열·항목·영향 행 수·비율·권장 확인(정리에 쓸 파이프라인 노드)의 요약 표를 먼저 보이고, 문장과 정의는 접어 둔다. GET /quality-reports/{id}/rows는 그 리포트에 있는 진단의 행을 리포트가 센 규칙·기준 그대로 원래 순서와 행 번호로 돌려준다(미리보기 행 한도, SQL 시간 한도, 읽기 전용). ADR-013의 ‘화면에 데이터 값을 보이지 않음’을 바꾼다. 상세: docs/decisions/ADR-022-quality-summary-and-rows.md.
 
 ## 2. 시스템 구조
 
@@ -205,6 +206,7 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `POST` | `/quality-reports` | 규칙 기반 점검(같은 버전·규칙이면 저장된 결과, ADR-013) |
 | `GET` | `/quality-reports?dataset_version_id=` | 버전의 저장된 품질 결과 요약(최신순) |
 | `GET` | `/quality-reports/{id}` | 품질 결과 전체 |
+| `GET` | `/quality-reports/{id}/rows?code=&column=` | 그 리포트의 진단 하나가 센 행(원래 순서·행 번호, 미리보기 한도, ADR-022) |
 | `GET` | `/exports/{id}` | 준비된 내보내기 다운로드(첨부, ADR-014) |
 | `GET` | `/exports?dataset_version_id=` | 버전에서 만든 파일 목록(최신순) |
 | `POST` | `/datasets/{id}/versions/{version_id}/export` | CSV/Parquet 내보내기 생성(같은 버전·형식이면 기존 파일) |

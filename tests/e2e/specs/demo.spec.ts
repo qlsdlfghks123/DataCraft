@@ -84,6 +84,9 @@ test("1-2: upload sales and products, then see missing values and duplicates", a
   const quality = page.getByRole("region", { name: "품질 진단" });
   await quality.getByRole("button", { name: "진단 실행" }).click();
   const report = quality.getByTestId("quality-report");
+  // The summary first; the full sentences are folded away until opened.
+  await expect(report.getByRole("table", { name: /진단 요약/ }).getByRole("row").filter({ hasText: "중복 행" })).toContainText("4%");
+  await report.getByText("진단 내용 자세히").click();
   await expect(report.getByText("모든 열의 값이 앞의 행과 같은 행이 2개(4%) 있습니다.", { exact: false })).toBeVisible();
   await expect(report.getByText("‘amount’ 열의 값 2개(4%)가 비어 있습니다.")).toBeVisible();
   await expect(report.getByText("‘region’ 열의 값 1개(2%)가 비어 있습니다.")).toBeVisible();

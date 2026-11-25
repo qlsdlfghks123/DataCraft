@@ -1,5 +1,7 @@
 import { apiFetch } from "@/lib/api/client";
 import type {
+  FindingCode,
+  FindingRows,
   QualityReport,
   QualityReportList,
   QualityRules,
@@ -20,6 +22,26 @@ export function getQualityReport(
 ): Promise<QualityReport> {
   return apiFetch<QualityReport>(
     `/quality-reports/${encodeURIComponent(reportId)}`,
+    { signal },
+  );
+}
+
+/**
+ * The rows behind one finding of a stored report, in original order: the
+ * rows the report counted for it, at most the preview row limit (T31).
+ */
+export function getFindingRows(
+  reportId: string,
+  code: FindingCode,
+  column: string | null,
+  signal?: AbortSignal,
+): Promise<FindingRows> {
+  const search = new URLSearchParams({ code });
+  if (column !== null) {
+    search.set("column", column);
+  }
+  return apiFetch<FindingRows>(
+    `/quality-reports/${encodeURIComponent(reportId)}/rows?${search}`,
     { signal },
   );
 }

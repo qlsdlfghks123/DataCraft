@@ -37,6 +37,31 @@ test("a quality report shows exact numbers, findings and the rules it used", asy
   await expect(report).toBeVisible();
   await expect(report.getByText("기준: 이상치 IQR 1.5배 · 빈 값 주의 20% · 형식 혼합 90%", { exact: false })).toBeVisible();
 
+  // The summary comes first: column, finding, rows affected, share, what to check.
+  const summary = report.getByRole("table", { name: /진단 요약/ });
+  const summaryRow = (column: string, finding: string) =>
+    summary.getByRole("row").filter({ has: page.getByRole("rowheader", { name: column, exact: true }) }).filter({ hasText: finding });
+  await expect(summaryRow("모든 열", "중복 행")).toContainText("8.3%");
+  await expect(summaryRow("price", "빈 값")).toContainText("25%");
+  await expect(summaryRow("price", "빈 값")).toContainText("‘빈 값 채우기’");
+  await expect(summaryRow("qty", "형식 혼합")).toContainText("1");
+
+  // The rows behind a finding, with their original row numbers.
+  await summaryRow("price", "빈 값").getByRole("button", { name: /행 보기/ }).click();
+  const rows = report.getByRole("region", { name: /해당 행: ‘price’ 열 · 빈 값/ });
+  await expect(rows.getByText("3행 모두 보여 줍니다.")).toBeVisible();
+  const rowNumbers = rows.getByRole("row").locator("td:first-child");
+  await expect(rowNumbers).toHaveText(["3", "11", "12"]);
+  await summaryRow("qty", "형식 혼합").getByRole("button", { name: /행 보기/ }).click();
+  const mixed = report.getByRole("region", { name: /해당 행: ‘qty’ 열 · 형식 혼합/ });
+  await expect(mixed.getByRole("row").locator("td:first-child")).toHaveText(["4"]);
+  await expect(mixed.getByRole("cell", { name: "N/A" })).toBeVisible();
+
+  // The full sentences and the definitions are folded away until opened.
+  await expect(report.getByText("표본을 쓰지 않고 모든 행을 계산합니다.")).toBeHidden();
+  await report.getByText("진단 내용 자세히").click();
+  await report.getByText("사용한 정의와 기준").click();
+
   // One duplicate row of twelve.
   await expect(report.getByText("모든 열의 값이 앞의 행과 같은 행이 1개(8.3%) 있습니다.", { exact: false })).toBeVisible();
   await expect(report.getByText("11행과 같은 행 1개", { exact: false })).toBeVisible();
@@ -49,12 +74,16 @@ test("a quality report shows exact numbers, findings and the rules it used", asy
   await expect(report.getByText("‘price’ 열의 값 3개(25%)가 비어 있습니다. 주의 기준(20%) 이상입니다.")).toBeVisible();
 
   // amount: 1..9 and 100 -> Q1 3.25, median 5.5, Q3 7.75, fences -3.5 / 14.5.
-  const amount = report.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "amount", exact: true }) });
+  const amount = report.getByRole("table", { name: /열별 빈 값/ }).getByRole("row").filter({ has: page.getByRole("rowheader", { name: "amount", exact: true }) });
   await expect(amount).toContainText("3.25");
   await expect(amount).toContainText("5.5");
   await expect(amount).toContainText("7.75");
   await expect(amount).toContainText("14.5");
   await expect(amount).toContainText("범위 -3.5 ~ 14.5 밖 · 아래 0개, 위 1개");
+  // From the column statistics to the outlier's row.
+  await amount.getByRole("button", { name: /amount 이상치 .* 행 보기/ }).click();
+  const outlier = report.getByRole("region", { name: /해당 행: ‘amount’ 열 · 이상치/ });
+  await expect(outlier.getByRole("row").locator("td:first-child")).toHaveText(["10"]);
   await expect(report.getByText(/통계적으로 드문 값이라는 뜻이며 오류라는 뜻은 아닙니다/)).toBeVisible();
   await expect(report.getByText("표본을 쓰지 않고 모든 행을 계산합니다.")).toBeVisible();
 
