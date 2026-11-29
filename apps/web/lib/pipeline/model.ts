@@ -15,6 +15,7 @@ import type {
   Scalar,
   SchemaColumn,
   TextCase,
+  WindowFunction,
 } from "@/lib/types/api";
 
 export const INPUT_HANDLE = "input";
@@ -160,6 +161,20 @@ export const NODE_TYPES: readonly NodeTypeInfo[] = [
     hasOutput: true,
   },
   {
+    type: "pivot",
+    label: "피벗",
+    description: "고른 열의 값을 열로 펼쳐, 기준 열마다 한 행인 표로 만듭니다.",
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
+    type: "window",
+    label: "누적·순위 계산",
+    description: "누적합, 이전 행 대비 증감, 순위, 비중을 새 열로 더합니다.",
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
     type: "check",
     label: "규칙 검사",
     description: "빈 값·중복·범위 규칙을 검사하고, 맞지 않으면 멈추거나 경고합니다.",
@@ -204,6 +219,59 @@ export const AGGREGATE_LABELS: Record<string, string> = {
   max: "최댓값",
   count: "개수",
 };
+
+/** Calculations of the window node (T45), in menu order. */
+export const WINDOW_LABELS: Record<WindowFunction, string> = {
+  cumulative_sum: "누적합",
+  previous: "이전 행 값",
+  difference: "이전 행 대비 증감",
+  percent_change: "이전 행 대비 증감률(%)",
+  rank: "순위",
+  percent_of_total: "전체 대비 비중(%)",
+};
+
+const WINDOW_SUFFIXES: Record<WindowFunction, string> = {
+  cumulative_sum: "누계",
+  previous: "이전",
+  difference: "증감",
+  percent_change: "증감률",
+  rank: "순위",
+  percent_of_total: "비중",
+};
+
+/**
+ * Letters, digits and underscores of `text`, other characters as single
+ * underscores: the part of a column name proposed from a value.
+ */
+function namePart(text: string): string {
+  return text
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{N}_]+/gu, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+/**
+ * The column name proposed for a pivot value (T45): the aggregated column (or
+ * "행수") and the value, so it never starts with a digit: `amount_1월`.
+ */
+export function pivotColumnName(value: Scalar | null | undefined, valueColumn: string): string {
+  const base = valueColumn || "행수";
+  const part = value === null || value === undefined ? "" : namePart(String(value));
+  return part ? `${base}_${part}` : base;
+}
+
+/** The column name proposed for a window calculation: `amount_누계`. */
+export function windowColumnName(column: string, fn: WindowFunction): string {
+  return column ? `${column}_${WINDOW_SUFFIXES[fn]}` : "";
+}
+
+/** Calculations that read the row before, so the rows need an order. */
+export const ORDERED_WINDOW_FUNCTIONS: ReadonlySet<WindowFunction> = new Set([
+  "cumulative_sum",
+  "previous",
+  "difference",
+  "percent_change",
+]);
 
 export const JOIN_TYPE_LABELS: Record<JoinType, string> = {
   inner: "양쪽에 모두 있는 행만",
@@ -364,6 +432,14 @@ export function createNode(
       };
     case "check":
       return { ...base, type, params: { rules: [], on_fail: "stop" } };
+    case "pivot":
+      return {
+        ...base,
+        type,
+        params: { index: [], pivot_column: "", values: [], function: "sum", value_column: "" },
+      };
+    case "window":
+      return { ...base, type, params: { partition_by: [], order_by: [], calculations: [] } };
     case "output":
       return { ...base, type, params: { dataset_name: "" } };
   }
@@ -959,6 +1035,28 @@ export function nodeSummary(
         return "규칙을 추가하세요";
       }
       return `규칙 ${count}개 · ${node.params.on_fail === "warn" ? "경고만" : "맞지 않으면 멈춤"}`;
+    }
+    case "pivot": {
+      const column = node.params.pivot_column;
+      if (!column) {
+        return "펼칠 열을 선택하세요";
+      }
+      const count = node.params.values?.length ?? 0;
+      const cell = node.params.value_column
+        ? `${node.params.value_column} ${AGGREGATE_LABELS[node.params.function ?? "sum"]}`
+        : "행 수";
+      return `${column} 값 ${count}개를 열로 · ${cell}`;
+    }
+    case "window": {
+      const calculations = node.params.calculations ?? [];
+      return calculations.length > 0
+        ? calculations
+            .map(
+              (item) =>
+                `${item.column || "?"} ${WINDOW_LABELS[item.function ?? "cumulative_sum"]}`,
+            )
+            .join(", ")
+        : "계산을 추가하세요";
     }
     case "output":
       return node.params.dataset_name || "이름을 입력하세요";

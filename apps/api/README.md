@@ -57,7 +57,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access
 - Transformations are a closed set of typed nodes (`app/domain/pipeline.py`,
   `app/domain/nodes.py`): `source`, `select`, `rename`, `filter`,
   `fill_null`, `drop_null`, `drop_duplicates`, `sort`, `group_by`, `join`,
-  `cast`, `clean_text`, `parse_date`, `compute`, `union`, `check`, `output`. There is no expression language,
+  `cast`, `clean_text`, `parse_date`, `compute`, `union`, `check`, `pivot`, `window`, `output`. There is no expression language,
   `eval` or plugin mechanism. Each node first infers and checks its output
   schema, then builds a Polars LazyFrame from validated names and literals.
   - Literals are never converted between kinds (`"5"` is not `5`, `true` is

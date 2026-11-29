@@ -45,12 +45,15 @@ from app.domain.pipeline import (
     Node,
     OutputNode,
     ParseDateNode,
+    PivotNode,
     RenameNode,
     Scalar,
     SelectNode,
     SortNode,
     SourceNode,
     UnionNode,
+    WindowCalculation,
+    WindowNode,
 )
 from app.domain.text_types import (
     BOOLEAN_PATTERN,
@@ -1482,6 +1485,273 @@ def _build_check(
     return inputs[INPUT_PORT]
 
 
+# --- pivot (T45) ----------------------------------------------------------------
+
+#: Column types whose values can become columns: compared exactly, unlike
+#: floating point, and short enough to list.
+PIVOT_TYPES: frozenset[LogicalType] = frozenset({"string", "integer", "boolean", "date"})
+
+
+def _pivot_plan(node: PivotNode, schema: TableSchema) -> tuple[LogicalType, list[Any]]:
+    """Check the settings; return the pivot column's type and the coerced values."""
+    params = node.params
+    if not params.index:
+        raise _not_set(node.id, "index", "행으로 남길 기준 열을 하나 이상 선택해 주세요.")
+    _require_unique(params.index, node.id, "index")
+    for name in params.index:
+        _require_column(schema, name, node.id, "index")
+    pivot_type = _require_column(schema, params.pivot_column, node.id, "pivot_column")
+    if pivot_type not in PIVOT_TYPES:
+        raise NodeValidationError(
+            node.id,
+            "pivot_column",
+            f"{TYPE_LABELS[pivot_type]} 열의 값은 열로 펼칠 수 없습니다. "
+            "문자열·정수·참/거짓·날짜 열을 골라 주세요.",
+        )
+    if params.pivot_column in params.index:
+        raise NodeValidationError(
+            node.id, "pivot_column", "열로 펼칠 열은 행 기준 열과 달라야 합니다."
+        )
+    if params.value_column:
+        value_type = _require_column(schema, params.value_column, node.id, "value_column")
+        if params.function in {"sum", "mean"} and value_type not in _NUMERIC:
+            raise NodeValidationError(
+                node.id, "function", "합계와 평균은 숫자 열에만 쓸 수 있습니다."
+            )
+        if params.function in {"min", "max"} and value_type not in _ORDERED:
+            raise NodeValidationError(
+                node.id, "function", "최솟값과 최댓값은 참/거짓 열에 쓸 수 없습니다."
+            )
+    elif params.function != "count":
+        raise _not_set(node.id, "value_column", "칸에 넣을 값 열을 선택해 주세요.")
+    if not params.values:
+        raise _not_set(node.id, "values", "열로 펼칠 값을 하나 이상 추가해 주세요.")
+    taken = {name.casefold() for name in params.index}
+    coerced: list[Any] = []
+    for index, item in enumerate(params.values):
+        field = f"values.{index}"
+        if item.value is None:
+            raise _not_set(node.id, f"{field}.value", "열로 펼칠 값을 입력해 주세요.")
+        value = coerce_literal(item.value, pivot_type, node.id, f"{field}.value")
+        if value in coerced:
+            raise NodeValidationError(
+                node.id, f"{field}.value", f"‘{item.value}’ 값을 두 번 추가했습니다."
+            )
+        coerced.append(value)
+        if not item.name:
+            raise _not_set(node.id, f"{field}.name", "새 열 이름을 입력해 주세요.")
+        validate_new_column_name(item.name, node.id, f"{field}.name")
+        if item.name.casefold() in taken:
+            raise NodeValidationError(
+                node.id, f"{field}.name", f"결과 열 이름 ‘{item.name}’이(가) 겹칩니다."
+            )
+        taken.add(item.name.casefold())
+    return pivot_type, coerced
+
+
+def _infer_pivot(
+    node: PivotNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    schema = inputs[INPUT_PORT]
+    _pivot_plan(node, schema)
+    params = node.params
+    value_type = schema.type_of(params.value_column) if params.value_column else None
+    cell_type = _aggregate_type(params.function, value_type)
+    return TableSchema(
+        (
+            *(
+                ColumnSchema(name, _require_column(schema, name, node.id, "index"))
+                for name in params.index
+            ),
+            *(ColumnSchema(item.name, cell_type) for item in params.values),
+        )
+    )
+
+
+def _build_pivot(
+    node: PivotNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    """One row per index combination, one column per listed value.
+
+    A cell aggregates the rows with that value, like ``group_by``: a count of
+    no rows is 0, any other aggregate of no values is empty.
+    """
+    schema = schemas[INPUT_PORT]
+    params = node.params
+    pivot_type, values = _pivot_plan(node, schema)
+    key = pl.col(params.pivot_column)
+    expressions: list[pl.Expr] = []
+    for item, value in zip(params.values, values, strict=True):
+        # Compared with the column's own type; an empty value matches nothing.
+        match = key == pl.lit(value, dtype=POLARS_DTYPES[pivot_type])
+        if not params.value_column:
+            cell = match.sum().cast(pl.Int64)
+        else:
+            column = pl.col(params.value_column).filter(match)
+            has_values = column.count() > 0
+            function = params.function
+            if function == "count":
+                cell = column.count().cast(pl.Int64)
+            elif function == "sum":
+                if schema.type_of(params.value_column) == "integer":
+                    total = column.cast(pl.Int128).sum().cast(pl.Int64, strict=True)
+                else:
+                    total = column.sum()
+                cell = pl.when(has_values).then(total)
+            elif function == "mean":
+                cell = column.mean().cast(pl.Float64)
+            elif function == "min":
+                cell = column.min()
+            else:
+                cell = column.max()
+        expressions.append(cell.alias(item.name))
+    # Rows appear in order of first occurrence, which makes results repeatable.
+    return inputs[INPUT_PORT].group_by(params.index, maintain_order=True).agg(expressions)
+
+
+# --- window (T45) ---------------------------------------------------------------
+
+#: Calculations that read the row before, so the rows need an order.
+ORDERED_WINDOW_FUNCTIONS = frozenset({"cumulative_sum", "previous", "difference", "percent_change"})
+_ROW_INDEX = "__row"
+
+
+def _window_type(
+    node: WindowNode, index: int, calculation: WindowCalculation, schema: TableSchema
+) -> LogicalType:
+    field = f"calculations.{index}"
+    column_type = _require_column(schema, calculation.column, node.id, f"{field}.column")
+    function = calculation.function
+    if function == "previous":
+        return column_type
+    if function == "rank":
+        if column_type not in _ORDERED:
+            raise NodeValidationError(
+                node.id, f"{field}.column", "참/거짓 열로는 순위를 매길 수 없습니다."
+            )
+        return "integer"
+    if column_type not in _NUMERIC:
+        raise NodeValidationError(
+            node.id,
+            f"{field}.column",
+            f"{TYPE_LABELS[column_type]} 열로는 계산할 수 없습니다. 숫자 열을 골라 주세요.",
+        )
+    if function in {"percent_change", "percent_of_total"}:
+        return "float"
+    return column_type
+
+
+def _window_types(node: WindowNode, schema: TableSchema) -> list[LogicalType]:
+    params = node.params
+    if not params.calculations:
+        raise _not_set(node.id, "calculations", "계산을 하나 이상 추가해 주세요.")
+    _require_unique(params.partition_by, node.id, "partition_by")
+    for name in params.partition_by:
+        _require_column(schema, name, node.id, "partition_by")
+    seen: set[str] = set()
+    for index, key in enumerate(params.order_by):
+        field = f"order_by.{index}.column"
+        _require_column(schema, key.column, node.id, field)
+        if key.column in seen:
+            raise NodeValidationError(node.id, field, f"‘{key.column}’ 열을 두 번 지정했습니다.")
+        seen.add(key.column)
+    taken = {name.casefold() for name in schema.names}
+    types: list[LogicalType] = []
+    for index, calculation in enumerate(params.calculations):
+        types.append(_window_type(node, index, calculation, schema))
+        if calculation.function in ORDERED_WINDOW_FUNCTIONS and not params.order_by:
+            raise _not_set(
+                node.id,
+                "order_by",
+                "순서 기준 열을 하나 이상 추가해 주세요. 누적·이전 행 계산은 행 순서가 필요합니다.",
+            )
+        name = calculation.new_column
+        field = f"calculations.{index}.new_column"
+        if not name:
+            raise _not_set(node.id, field, "새 열 이름을 입력해 주세요.")
+        validate_new_column_name(name, node.id, field)
+        if name.casefold() in taken:
+            raise NodeValidationError(
+                node.id, field, f"‘{name}’ 열이 이미 있습니다. 다른 이름을 입력해 주세요."
+            )
+        taken.add(name.casefold())
+    return types
+
+
+def _infer_window(
+    node: WindowNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    schema = inputs[INPUT_PORT]
+    types = _window_types(node, schema)
+    added = (
+        ColumnSchema(calculation.new_column, kind)
+        for calculation, kind in zip(node.params.calculations, types, strict=True)
+    )
+    return TableSchema((*schema.columns, *added))
+
+
+def _window_expression(calculation: WindowCalculation, column_type: LogicalType) -> pl.Expr:
+    column = pl.col(calculation.column)
+    previous = column.shift(1)
+    function = calculation.function
+    if function == "previous":
+        return previous
+    if function == "rank":
+        # Ties share the smallest rank (1, 2, 2, 4); an empty value has no rank.
+        return column.rank(method="min", descending=calculation.descending).cast(pl.Int64)
+    if function == "percent_change":
+        before = previous.cast(pl.Float64)
+        return (
+            pl.when(before == 0)
+            .then(None)
+            .otherwise((column.cast(pl.Float64) - before) / before * 100)
+        )
+    if function == "percent_of_total":
+        total = column.cast(pl.Float64).sum()
+        return pl.when(total == 0).then(None).otherwise(column.cast(pl.Float64) / total * 100)
+    if column_type == "integer":
+        # 128-bit, then back to 64-bit strictly: an overflow fails the run
+        # instead of wrapping around.
+        wide = column.cast(pl.Int128)
+        value = wide.cum_sum() if function == "cumulative_sum" else wide - wide.shift(1)
+        return value.cast(pl.Int64, strict=True)
+    # Decimals keep their scale and stay exact; floats are floats.
+    return column.cum_sum() if function == "cumulative_sum" else column - previous
+
+
+def _build_window(
+    node: WindowNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    """The input with one new column per calculation, rows in their input order.
+
+    With an order, the rows are sorted by group and order (stable, empty values
+    last), calculated, and put back in their input order.
+    """
+    schema = schemas[INPUT_PORT]
+    params = node.params
+    frame = inputs[INPUT_PORT]
+    expressions = []
+    for calculation in params.calculations:
+        column_type = schema.type_of(calculation.column)
+        if column_type is None:  # pragma: no cover - guaranteed by infer_schema
+            raise NodeExecutionError("column missing")
+        expression = _window_expression(calculation, column_type)
+        if params.partition_by:
+            expression = expression.over(params.partition_by)
+        expressions.append(expression.alias(calculation.new_column))
+    if not params.order_by:
+        return frame.with_columns(expressions)
+    keys = [*params.partition_by, *(key.column for key in params.order_by)]
+    descending = [False] * len(params.partition_by) + [key.descending for key in params.order_by]
+    return (
+        frame.with_row_index(_ROW_INDEX)
+        .sort(keys, descending=descending, nulls_last=True, maintain_order=True)
+        .with_columns(expressions)
+        .sort(_ROW_INDEX)
+        .drop(_ROW_INDEX)
+    )
+
+
 # --- registry ---------------------------------------------------------------
 
 #: Input ports of each node type. A source has none: its data comes from a
@@ -1503,6 +1773,8 @@ NODE_INPUT_PORTS: dict[str, tuple[str, ...]] = {
     "compute": (INPUT_PORT,),
     "union": (FIRST_PORT, SECOND_PORT),
     "check": (INPUT_PORT,),
+    "pivot": (INPUT_PORT,),
+    "window": (INPUT_PORT,),
     "output": (INPUT_PORT,),
 }
 
@@ -1546,6 +1818,10 @@ def infer_schema(
         return _infer_union(node, inputs, settings)
     if isinstance(node, CheckNode):
         return _infer_check(node, inputs, settings)
+    if isinstance(node, PivotNode):
+        return _infer_pivot(node, inputs, settings)
+    if isinstance(node, WindowNode):
+        return _infer_window(node, inputs, settings)
     return _infer_output(node, inputs, settings)
 
 
@@ -1591,6 +1867,10 @@ def build(
         return _build_union(node, inputs, schemas)
     if isinstance(node, CheckNode):
         return _build_check(node, inputs, schemas)
+    if isinstance(node, PivotNode):
+        return _build_pivot(node, inputs, schemas)
+    if isinstance(node, WindowNode):
+        return _build_window(node, inputs, schemas)
     return _build_output(node, inputs, schemas)
 
 

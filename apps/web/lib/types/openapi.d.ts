@@ -2865,7 +2865,7 @@ export interface components {
             /** Edges */
             edges: components["schemas"]["Edge"][];
             /** Nodes */
-            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["RenameNode"] | components["schemas"]["SortNode"] | components["schemas"]["JoinNode"] | components["schemas"]["DropNullNode"] | components["schemas"]["CastNode"] | components["schemas"]["CleanTextNode"] | components["schemas"]["ParseDateNode"] | components["schemas"]["ComputeNode"] | components["schemas"]["UnionNode"] | components["schemas"]["CheckNode"] | components["schemas"]["OutputNode"])[];
+            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["RenameNode"] | components["schemas"]["SortNode"] | components["schemas"]["JoinNode"] | components["schemas"]["DropNullNode"] | components["schemas"]["CastNode"] | components["schemas"]["CleanTextNode"] | components["schemas"]["ParseDateNode"] | components["schemas"]["ComputeNode"] | components["schemas"]["UnionNode"] | components["schemas"]["CheckNode"] | components["schemas"]["PivotNode"] | components["schemas"]["WindowNode"] | components["schemas"]["OutputNode"])[];
             /**
              * Schema Version
              * @constant
@@ -2948,6 +2948,54 @@ export interface components {
             graph?: components["schemas"]["PipelineGraph"] | null;
             /** Name */
             name?: string | null;
+        };
+        /** PivotNode */
+        PivotNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["PivotParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "pivot";
+        };
+        /** PivotParams */
+        PivotParams: {
+            /**
+             * Function
+             * @default sum
+             * @enum {string}
+             */
+            function: "sum" | "mean" | "min" | "max" | "count";
+            /** Index */
+            index?: string[];
+            /**
+             * Pivot Column
+             * @default
+             */
+            pivot_column: string;
+            /**
+             * Value Column
+             * @default
+             */
+            value_column: string;
+            /** Values */
+            values?: components["schemas"]["PivotValue"][];
+        };
+        /**
+         * PivotValue
+         * @description One value of the pivot column, spread into its own column.
+         */
+        PivotValue: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Value */
+            value?: boolean | number | string | null;
         };
         /**
          * PointsDataOut
@@ -4013,6 +4061,51 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+        };
+        /** WindowCalculation */
+        WindowCalculation: {
+            /**
+             * Column
+             * @default
+             */
+            column: string;
+            /**
+             * Descending
+             * @default true
+             */
+            descending: boolean;
+            /**
+             * Function
+             * @default cumulative_sum
+             * @enum {string}
+             */
+            function: "cumulative_sum" | "previous" | "difference" | "percent_change" | "rank" | "percent_of_total";
+            /**
+             * New Column
+             * @default
+             */
+            new_column: string;
+        };
+        /** WindowNode */
+        WindowNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["WindowParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "window";
+        };
+        /** WindowParams */
+        WindowParams: {
+            /** Calculations */
+            calculations?: components["schemas"]["WindowCalculation"][];
+            /** Order By */
+            order_by?: components["schemas"]["SortKey"][];
+            /** Partition By */
+            partition_by?: string[];
         };
     };
     responses: never;

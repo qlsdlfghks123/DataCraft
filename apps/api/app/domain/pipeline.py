@@ -272,6 +272,72 @@ class CheckParams(ApiModel):
     on_fail: CheckOnFail = "stop"
 
 
+# Reporting nodes (T45). Closed operations, like every other node: the output
+# columns follow from the settings alone, never from the data.
+
+MAX_PIVOT_INDEX = 10
+MAX_PIVOT_VALUES = 50
+MAX_WINDOW_PARTITION = 10
+MAX_WINDOW_CALCULATIONS = 20
+
+
+class PivotValue(ApiModel):
+    """One value of the pivot column, spread into its own column."""
+
+    value: Scalar | None = None
+    # Name of the new column; the editor proposes one from the value.
+    name: ColumnRef = ""
+
+
+class PivotParams(ApiModel):
+    # Columns kept as rows: one result row per distinct combination.
+    index: Annotated[list[ColumnName], Field(max_length=MAX_PIVOT_INDEX)] = Field(
+        default_factory=list
+    )
+    # The column whose values become columns. Only the listed values are used;
+    # rows with any other value are left out.
+    pivot_column: ColumnRef = ""
+    values: Annotated[list[PivotValue], Field(max_length=MAX_PIVOT_VALUES)] = Field(
+        default_factory=list
+    )
+    function: AggregateFunction = "sum"
+    # Aggregated into each cell. Empty with ``count`` counts rows.
+    value_column: ColumnRef = ""
+
+
+#: Calculations over neighbouring rows (T45).
+WindowFunction = Literal[
+    "cumulative_sum",  # running total in order
+    "previous",  # the value of the row before
+    "difference",  # this value minus the one before
+    "percent_change",  # change from the row before, in percent
+    "rank",  # 1 for the largest (or smallest) value; ties share a rank
+    "percent_of_total",  # share of the group's total, in percent
+]
+
+
+class WindowCalculation(ApiModel):
+    function: WindowFunction = "cumulative_sum"
+    column: ColumnRef = ""
+    new_column: ColumnRef = ""
+    # ``rank`` only: true gives the largest value rank 1.
+    descending: StrictBool = True
+
+
+class WindowParams(ApiModel):
+    # Each group is calculated on its own; empty treats all rows as one group.
+    partition_by: Annotated[list[ColumnName], Field(max_length=MAX_WINDOW_PARTITION)] = Field(
+        default_factory=list
+    )
+    # Row order within a group, for running totals and the row before.
+    order_by: Annotated[list[SortKey], Field(max_length=MAX_SORT_KEYS)] = Field(
+        default_factory=list
+    )
+    calculations: Annotated[list[WindowCalculation], Field(max_length=MAX_WINDOW_CALCULATIONS)] = (
+        Field(default_factory=list)
+    )
+
+
 # --- nodes ------------------------------------------------------------------
 
 
@@ -372,6 +438,16 @@ class CheckNode(_NodeBase):
     params: CheckParams
 
 
+class PivotNode(_NodeBase):
+    type: Literal["pivot"]
+    params: PivotParams
+
+
+class WindowNode(_NodeBase):
+    type: Literal["window"]
+    params: WindowParams
+
+
 Node = Annotated[
     SourceNode
     | SelectNode
@@ -389,6 +465,8 @@ Node = Annotated[
     | ComputeNode
     | UnionNode
     | CheckNode
+    | PivotNode
+    | WindowNode
     | OutputNode,
     Field(discriminator="type"),
 ]

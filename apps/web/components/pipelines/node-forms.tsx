@@ -18,7 +18,11 @@ import {
   ON_CONVERSION_ERROR_LABELS,
   OPERATOR_LABELS,
   TEXT_CASE_LABELS,
+  ORDERED_WINDOW_FUNCTIONS,
   UNION_COLUMN_LABELS,
+  WINDOW_LABELS,
+  pivotColumnName,
+  windowColumnName,
 } from "@/lib/pipeline/model";
 import {
   formatLiteral,
@@ -38,12 +42,15 @@ import type {
   JoinType,
   NullPlacement,
   OnConversionError,
+  PivotValue,
   Rename,
   Scalar,
   SchemaColumn,
   SortKey,
   TextCase,
   SourceVersion,
+  WindowCalculation,
+  WindowFunction,
 } from "@/lib/types/api";
 import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
@@ -1560,5 +1567,450 @@ export function UnionForm({
         </div>
       ) : null}
     </div>
+  );
+}
+
+// --- pivot (T45) ------------------------------------------------------------
+
+type PivotNode = Extract<GraphNode, { type: "pivot" }>;
+
+/** Column types whose values can become columns (the server's PIVOT_TYPES). */
+const PIVOT_TYPES: readonly ColumnType[] = ["string", "integer", "boolean", "date"];
+
+export function PivotForm({ node, columns, onChange }: FormProps<PivotNode>) {
+  const pivotId = useId();
+  const functionId = useId();
+  const valueColumnId = useId();
+  const bulkId = useId();
+  const [bulk, setBulk] = useState("");
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  if (columns === null) {
+    return <NeedsInput />;
+  }
+  const params = {
+    index: node.params.index ?? [],
+    pivot_column: node.params.pivot_column ?? "",
+    values: node.params.values ?? [],
+    function: node.params.function ?? "sum",
+    value_column: node.params.value_column ?? "",
+  };
+  const update = (changes: Partial<typeof params>) => onChange({ ...params, ...changes });
+  const pivotType = columns.find((column) => column.name === params.pivot_column)?.type;
+  const pivotColumns = columns.filter((column) => PIVOT_TYPES.includes(column.type));
+  const valueColumns =
+    params.function === "sum" || params.function === "mean"
+      ? columns.filter((column) => NUMERIC_TYPES.includes(column.type))
+      : params.function === "count"
+        ? columns
+        : columns.filter((column) => column.type !== "boolean");
+
+  function renameAll(valueColumn: string): PivotValue[] {
+    // Proposed names follow the value column; names typed by hand stay.
+    return params.values.map((item) =>
+      item.name === pivotColumnName(item.value, params.value_column)
+        ? { ...item, name: pivotColumnName(item.value, valueColumn) }
+        : item,
+    );
+  }
+
+  function addBulk() {
+    if (pivotType === undefined) {
+      return;
+    }
+    const parsed = parseLiteralList(bulk, pivotType);
+    if (!parsed.ok) {
+      setBulkError(parsed.message);
+      return;
+    }
+    // Each value once, also when typed twice in the same list.
+    const known = new Set(params.values.map((item) => JSON.stringify(item.value)));
+    const added: PivotValue[] = [];
+    for (const value of parsed.values) {
+      const key = JSON.stringify(value);
+      if (!known.has(key)) {
+        known.add(key);
+        added.push({ value, name: pivotColumnName(value, params.value_column) });
+      }
+    }
+    update({ values: [...params.values, ...added] });
+    setBulk("");
+    setBulkError(null);
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <ColumnChecklist
+        legend="행으로 남길 기준 열"
+        selected={params.index}
+        columns={columns.filter((column) => column.name !== params.pivot_column)}
+        onChange={(names) => update({ index: names })}
+      />
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={pivotId}>열로 펼칠 열</Label>
+        <ColumnSelect
+          id={pivotId}
+          value={params.pivot_column}
+          columns={pivotColumns.filter((column) => !params.index.includes(column.name))}
+          onChange={(name) => update({ pivot_column: name, values: [] })}
+        />
+        <p className="text-xs text-muted-foreground">
+          문자열·정수·참/거짓·날짜 열의 값만 열로 펼칠 수 있습니다.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={functionId}>칸에 넣을 계산</Label>
+          <select
+            id={functionId}
+            value={params.function}
+            className={SELECT_CLASS}
+            onChange={(event) =>
+              update({ function: event.target.value as Aggregation["function"] })
+            }
+          >
+            {Object.entries(AGGREGATE_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={valueColumnId}>값 열</Label>
+          <ColumnSelect
+            id={valueColumnId}
+            value={params.value_column}
+            columns={valueColumns}
+            allowEmpty={params.function === "count" ? "행 수 세기" : "열 선택"}
+            onChange={(name) =>
+              update({ value_column: name, values: renameAll(name) })
+            }
+          />
+        </div>
+      </div>
+      {pivotType === undefined ? (
+        <p className="text-sm text-muted-foreground">
+          열로 펼칠 열을 고르면 펼칠 값을 추가할 수 있습니다.
+        </p>
+      ) : (
+        <>
+          {params.values.map((item, index) => (
+            <PivotValueRow
+              key={`${index}-${pivotType}`}
+              index={index}
+              item={item}
+              type={pivotType}
+              valueColumn={params.value_column}
+              onChange={(next) =>
+                update({
+                  values: params.values.map((current, position) =>
+                    position === index ? next : current,
+                  ),
+                })
+              }
+              onRemove={() =>
+                update({ values: params.values.filter((_, position) => position !== index) })
+              }
+            />
+          ))}
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={bulkId}>펼칠 값 추가</Label>
+            <div className="flex gap-2">
+              <Input
+                id={bulkId}
+                value={bulk}
+                placeholder="쉼표로 구분해 입력 (예: 1월, 2월, 3월)"
+                aria-invalid={bulkError !== null}
+                aria-describedby={`${bulkId}-hint`}
+                onChange={(event) => setBulk(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addBulk();
+                  }
+                }}
+              />
+              <Button type="button" variant="outline" size="sm" onClick={addBulk}>
+                추가
+              </Button>
+            </div>
+            <p
+              id={`${bulkId}-hint`}
+              className={bulkError ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
+            >
+              {bulkError ??
+                "값마다 새 열이 하나씩 생깁니다. 목록에 없는 값의 행은 결과에 들어가지 않습니다."}
+            </p>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function PivotValueRow({
+  index,
+  item,
+  type,
+  valueColumn,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  item: PivotValue;
+  type: ColumnType;
+  valueColumn: string;
+  onChange: (next: PivotValue) => void;
+  onRemove: () => void;
+}) {
+  const valueId = useId();
+  const nameId = useId();
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-2">
+      <legend className="px-1 text-xs text-muted-foreground">펼칠 값 {index + 1}</legend>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={valueId}>값</Label>
+          <LiteralInput
+            id={valueId}
+            type={type}
+            value={item.value}
+            onChange={(value) => {
+              const next = value as Scalar | null;
+              // A proposed name follows the value; a name typed by hand stays.
+              const proposed = item.name === pivotColumnName(item.value, valueColumn);
+              onChange({
+                value: next,
+                name: proposed || !item.name ? pivotColumnName(next, valueColumn) : item.name,
+              });
+            }}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={nameId}>새 열 이름</Label>
+          <Input
+            id={nameId}
+            value={item.name ?? ""}
+            maxLength={128}
+            onChange={(event) => onChange({ ...item, name: event.target.value })}
+          />
+        </div>
+      </div>
+      <Button type="button" variant="ghost" size="sm" className="self-end" onClick={onRemove}>
+        이 값 삭제
+      </Button>
+    </fieldset>
+  );
+}
+
+// --- window (T45) -----------------------------------------------------------
+
+type WindowNode = Extract<GraphNode, { type: "window" }>;
+
+/** Columns a window calculation can read. */
+function windowColumns(fn: WindowFunction, columns: SchemaColumn[]): SchemaColumn[] {
+  if (fn === "previous") {
+    return columns;
+  }
+  if (fn === "rank") {
+    return columns.filter((column) => column.type !== "boolean");
+  }
+  return columns.filter((column) => NUMERIC_TYPES.includes(column.type));
+}
+
+export function WindowForm({ node, columns, onChange }: FormProps<WindowNode>) {
+  if (columns === null) {
+    return <NeedsInput />;
+  }
+  const params = {
+    partition_by: node.params.partition_by ?? [],
+    order_by: node.params.order_by ?? [],
+    calculations: node.params.calculations ?? [],
+  };
+  const update = (changes: Partial<typeof params>) => onChange({ ...params, ...changes });
+  const needsOrder = params.calculations.some((item) =>
+    ORDERED_WINDOW_FUNCTIONS.has(item.function ?? "cumulative_sum"),
+  );
+  return (
+    <div className="flex flex-col gap-3">
+      <ColumnChecklist
+        legend="그룹 기준 열 (선택)"
+        selected={params.partition_by}
+        columns={columns}
+        onChange={(names) => update({ partition_by: names })}
+      />
+      <p className="-mt-1 text-xs text-muted-foreground">
+        고르면 그룹마다 따로 계산합니다(예: 지역별 누적합). 비워 두면 전체 행을 한 그룹으로
+        계산합니다.
+      </p>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium">행 순서</legend>
+        {params.order_by.map((key, index) => (
+          <SortKeyRow
+            key={index}
+            index={index}
+            sortKey={key}
+            columns={columns}
+            onChange={(next) =>
+              update({
+                order_by: params.order_by.map((current, position) =>
+                  position === index ? next : current,
+                ),
+              })
+            }
+            onRemove={() =>
+              update({ order_by: params.order_by.filter((_, position) => position !== index) })
+            }
+          />
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            update({ order_by: [...params.order_by, { column: "", descending: false }] })
+          }
+        >
+          순서 기준 추가
+        </Button>
+        <p
+          className={
+            needsOrder && params.order_by.length === 0
+              ? "text-xs text-warning"
+              : "text-xs text-muted-foreground"
+          }
+        >
+          누적합과 이전 행 계산은 이 순서로 앞의 행을 읽습니다(예: 월 오름차순). 결과의 행
+          순서는 바뀌지 않습니다.
+        </p>
+      </fieldset>
+      {params.calculations.map((item, index) => (
+        <WindowCalculationRow
+          key={index}
+          index={index}
+          item={item}
+          columns={columns}
+          onChange={(next) =>
+            update({
+              calculations: params.calculations.map((current, position) =>
+                position === index ? next : current,
+              ),
+            })
+          }
+          onRemove={() =>
+            update({
+              calculations: params.calculations.filter((_, position) => position !== index),
+            })
+          }
+        />
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          update({
+            calculations: [
+              ...params.calculations,
+              { function: "cumulative_sum", column: "", new_column: "", descending: true },
+            ],
+          })
+        }
+      >
+        계산 추가
+      </Button>
+    </div>
+  );
+}
+
+function WindowCalculationRow({
+  index,
+  item,
+  columns,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  item: WindowCalculation;
+  columns: SchemaColumn[];
+  onChange: (next: WindowCalculation) => void;
+  onRemove: () => void;
+}) {
+  const functionId = useId();
+  const columnId = useId();
+  const nameId = useId();
+  const directionId = useId();
+  const fn: WindowFunction = item.function ?? "cumulative_sum";
+  const column = item.column ?? "";
+  const name = item.new_column ?? "";
+  // A proposed name follows the column and calculation; a name typed by hand stays.
+  const proposed = name === "" || name === windowColumnName(column, fn);
+  const change = (nextFn: WindowFunction, nextColumn: string) =>
+    onChange({
+      ...item,
+      function: nextFn,
+      column: nextColumn,
+      new_column: proposed ? windowColumnName(nextColumn, nextFn) : name,
+    });
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-lg border border-border p-2">
+      <legend className="px-1 text-xs text-muted-foreground">계산 {index + 1}</legend>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={functionId}>계산</Label>
+          <select
+            id={functionId}
+            value={fn}
+            className={SELECT_CLASS}
+            onChange={(event) => change(event.target.value as WindowFunction, column)}
+          >
+            {Object.entries(WINDOW_LABELS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={columnId}>열</Label>
+          <ColumnSelect
+            id={columnId}
+            value={column}
+            columns={windowColumns(fn, columns)}
+            onChange={(next) => change(fn, next)}
+          />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={nameId}>새 열 이름</Label>
+          <Input
+            id={nameId}
+            value={name}
+            maxLength={128}
+            onChange={(event) => onChange({ ...item, new_column: event.target.value })}
+          />
+        </div>
+        {fn === "rank" ? (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={directionId}>1위</Label>
+            <select
+              id={directionId}
+              value={item.descending === false ? "asc" : "desc"}
+              className={SELECT_CLASS}
+              onChange={(event) =>
+                onChange({ ...item, descending: event.target.value === "desc" })
+              }
+            >
+              <option value="desc">가장 큰 값</option>
+              <option value="asc">가장 작은 값</option>
+            </select>
+          </div>
+        ) : null}
+      </div>
+      <Button type="button" variant="ghost" size="sm" className="self-end" onClick={onRemove}>
+        이 계산 삭제
+      </Button>
+    </fieldset>
   );
 }
