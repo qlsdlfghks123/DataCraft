@@ -70,7 +70,7 @@ export function ChartView({ config, data, canvasClassName }: ChartViewProps) {
             <TableHeader>
               <TableRow>
                 {table.headers.map((header, index) => (
-                  <TableHead key={index} scope="col">
+                  <TableHead key={index} scope="col" className={index > 0 ? "text-right" : undefined}>
                     {header}
                   </TableHead>
                 ))}

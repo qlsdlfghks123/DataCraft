@@ -23,7 +23,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
     <thead
       data-slot="table-header"
       className={cn(
-        "[&_th]:h-9 [&_th]:bg-muted/60 [&_th]:text-xs [&_th]:text-muted-foreground [&_tr]:border-b",
+        "[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:h-9 [&_th]:bg-[color-mix(in_oklch,var(--muted)_60%,var(--card))] [&_th]:text-xs [&_th]:text-muted-foreground [&_tr]:border-b",
         className
       )}
       {...props}

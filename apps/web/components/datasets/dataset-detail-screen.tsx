@@ -51,7 +51,7 @@ function SectionNav() {
   return (
     <nav
       aria-label="이 화면의 구역"
-      className="sticky top-0 z-20 -mx-8 -mt-2 border-b border-border bg-background/95 px-8 backdrop-blur-sm"
+      className="sticky top-0 z-20 -mx-8 -mt-2 border-b border-border bg-background px-8"
     >
       <ul className="flex gap-6 text-sm">
         {SECTIONS.map((section) => (
