@@ -99,6 +99,13 @@ export type DashboardWidget = Schemas["WidgetOut"];
 export type DashboardWidgetInput = Schemas["WidgetIn"];
 export type DashboardSummary = Schemas["DashboardSummaryOut"];
 export type DashboardList = Schemas["DashboardListOut"];
+export type DashboardFilter = Schemas["DashboardFilter"];
+export type DashboardFilterKind = DashboardFilter["kind"];
+export type FilterSelection = Schemas["FilterSelection"];
+export type FilterStatus = Schemas["FilterStatusOut"];
+export type WidgetData = Schemas["WidgetDataOut"];
+export type FilterValues = Schemas["FilterValuesOut"];
+export type WidgetDisplay = DashboardWidget["display"];
 export type LatestVersionsResult = Schemas["LatestVersionsOut"];
 
 export type QualityRules = Schemas["QualityRules"];

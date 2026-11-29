@@ -497,6 +497,35 @@
         "title": "CastParams",
         "type": "object"
       },
+      "ChartColumnOut": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "integer",
+              "float",
+              "decimal",
+              "boolean",
+              "string",
+              "date",
+              "datetime",
+              "time"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "title": "ChartColumnOut",
+        "type": "object"
+      },
       "ChartCreate": {
         "additionalProperties": false,
         "properties": {
@@ -702,6 +731,13 @@
         "additionalProperties": false,
         "description": "The dataset version a chart reads. A chart stays on the version it was saved with.",
         "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ChartColumnOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
           "dataset_id": {
             "title": "Dataset Id",
             "type": "string"
@@ -738,7 +774,8 @@
           "version_number",
           "row_count",
           "latest_version_id",
-          "latest_version_number"
+          "latest_version_number",
+          "columns"
         ],
         "title": "ChartSourceOut",
         "type": "object"
@@ -1448,6 +1485,14 @@
       "DashboardCreate": {
         "additionalProperties": false,
         "properties": {
+          "filters": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardFilter"
+            },
+            "maxItems": 6,
+            "title": "Filters",
+            "type": "array"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
@@ -1467,6 +1512,45 @@
           "name"
         ],
         "title": "DashboardCreate",
+        "type": "object"
+      },
+      "DashboardFilter": {
+        "additionalProperties": false,
+        "description": "A filter the dashboard offers: which column, and how it is chosen.",
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z0-9_-]{1,32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "date_range",
+              "number_range",
+              "values"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "column",
+          "kind"
+        ],
+        "title": "DashboardFilter",
         "type": "object"
       },
       "DashboardListOut": {
@@ -1510,6 +1594,13 @@
             "title": "Created At",
             "type": "string"
           },
+          "filters": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardFilter"
+            },
+            "title": "Filters",
+            "type": "array"
+          },
           "grid_columns": {
             "title": "Grid Columns",
             "type": "integer"
@@ -1540,6 +1631,7 @@
           "name",
           "grid_columns",
           "widgets",
+          "filters",
           "created_at",
           "updated_at"
         ],
@@ -1584,8 +1676,23 @@
       },
       "DashboardUpdate": {
         "additionalProperties": false,
-        "description": "Fields left out are not changed. ``widgets`` replaces the whole layout.",
+        "description": "Fields left out are not changed. ``widgets`` and ``filters`` replace the whole list.",
         "properties": {
+          "filters": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DashboardFilter"
+                },
+                "maxItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filters"
+          },
           "name": {
             "anyOf": [
               {
@@ -2593,6 +2700,147 @@
           }
         },
         "title": "FilterParams",
+        "type": "object"
+      },
+      "FilterSelection": {
+        "additionalProperties": false,
+        "description": "What a viewer chose for one filter. Nothing chosen leaves the charts as they are.",
+        "properties": {
+          "filter_id": {
+            "maxLength": 32,
+            "title": "Filter Id",
+            "type": "string"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "maxItems": 200,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "filter_id"
+        ],
+        "title": "FilterSelection",
+        "type": "object"
+      },
+      "FilterStatusOut": {
+        "additionalProperties": false,
+        "properties": {
+          "filter_id": {
+            "title": "Filter Id",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "state": {
+            "enum": [
+              "applied",
+              "not_set",
+              "no_column",
+              "wrong_type",
+              "invalid"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filter_id",
+          "state",
+          "message"
+        ],
+        "title": "FilterStatusOut",
+        "type": "object"
+      },
+      "FilterValuesOut": {
+        "additionalProperties": false,
+        "description": "Distinct values of a filter's column across the dashboard's charts, smallest first.",
+        "properties": {
+          "filter_id": {
+            "title": "Filter Id",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "values": {
+            "items": {},
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "filter_id",
+          "values",
+          "truncated"
+        ],
+        "title": "FilterValuesOut",
         "type": "object"
       },
       "FindingOut": {
@@ -7187,6 +7435,63 @@
         "title": "VersionSideOut",
         "type": "object"
       },
+      "WidgetDataOut": {
+        "additionalProperties": false,
+        "description": "A chart's data on a dashboard, narrowed by the filters that fit it.",
+        "properties": {
+          "data": {
+            "discriminator": {
+              "mapping": {
+                "bins": "#/components/schemas/BinsDataOut",
+                "points": "#/components/schemas/PointsDataOut",
+                "series": "#/components/schemas/SeriesDataOut"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesDataOut"
+              },
+              {
+                "$ref": "#/components/schemas/PointsDataOut"
+              },
+              {
+                "$ref": "#/components/schemas/BinsDataOut"
+              }
+            ],
+            "title": "Data"
+          },
+          "filters": {
+            "items": {
+              "$ref": "#/components/schemas/FilterStatusOut"
+            },
+            "title": "Filters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "data",
+          "filters"
+        ],
+        "title": "WidgetDataOut",
+        "type": "object"
+      },
+      "WidgetDataRequest": {
+        "additionalProperties": false,
+        "description": "What the viewer chose for the dashboard's filters; nothing chosen draws everything.",
+        "properties": {
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/FilterSelection"
+            },
+            "maxItems": 20,
+            "title": "Selections",
+            "type": "array"
+          }
+        },
+        "title": "WidgetDataRequest",
+        "type": "object"
+      },
       "WidgetIn": {
         "additionalProperties": false,
         "description": "One chart on the grid. ``x`` and ``w`` count columns, ``y`` and ``h`` rows.",
@@ -7196,6 +7501,15 @@
             "minLength": 36,
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
             "title": "Chart Id",
+            "type": "string"
+          },
+          "display": {
+            "default": "chart",
+            "enum": [
+              "chart",
+              "table"
+            ],
+            "title": "Display",
             "type": "string"
           },
           "h": {
@@ -7239,6 +7553,14 @@
           "chart": {
             "$ref": "#/components/schemas/ChartOut"
           },
+          "display": {
+            "enum": [
+              "chart",
+              "table"
+            ],
+            "title": "Display",
+            "type": "string"
+          },
           "h": {
             "title": "H",
             "type": "integer"
@@ -7266,7 +7588,8 @@
           "x",
           "y",
           "w",
-          "h"
+          "h",
+          "display"
         ],
         "title": "WidgetOut",
         "type": "object"
@@ -8518,6 +8841,210 @@
           }
         },
         "summary": "Update",
+        "tags": [
+          "dashboards"
+        ]
+      }
+    },
+    "/api/v1/dashboards/{dashboard_id}/charts/{chart_id}/data": {
+      "post": {
+        "description": "The data of a chart on this dashboard, narrowed by the chosen shared filters (T43).\n\nEach filter applies when the chart's data has its column with a fitting\ntype; otherwise the chart is drawn without it and ``filters`` says why.\nThe filters themselves come from the saved dashboard, never the request.",
+        "operationId": "widget_data_api_v1_dashboards__dashboard_id__charts__chart_id__data_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dashboard_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dashboard Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chart_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Chart Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WidgetDataRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetDataOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Widget Data",
+        "tags": [
+          "dashboards"
+        ]
+      }
+    },
+    "/api/v1/dashboards/{dashboard_id}/filters/{filter_id}/values": {
+      "get": {
+        "description": "Values to choose from for a ``values`` filter: distinct values of its column\nacross the dashboard's charts, smallest first (at most 200).",
+        "operationId": "filter_values_api_v1_dashboards__dashboard_id__filters__filter_id__values_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dashboard_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dashboard Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "filter_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9_-]{1,32}$",
+              "title": "Filter Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterValuesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Filter Values",
         "tags": [
           "dashboards"
         ]

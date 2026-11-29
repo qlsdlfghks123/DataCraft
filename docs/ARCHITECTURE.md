@@ -31,6 +31,7 @@
 - **ADR-026 / Newer input versions:** 원본 노드와 차트는 계속 한 버전에 고정한다. `POST /pipelines/{id}/source-versions`가 저장하지 않은 그래프의 원본마다 읽는 버전·최신 버전·열 변화를 알리고(변경 없음), 편집기의 "모든 원본을 최신 버전으로"는 저장하지 않은 변경(실행 취소 한 번)이다. `POST /dashboards/{id}/use-latest-versions`는 설정이 최신 버전의 열과 맞는 차트만 옮기고 나머지는 이유와 함께 알린다(차트 객체가 바뀌므로 다른 대시보드에도 반영). 상세: `docs/decisions/ADR-026-newer-input-versions.md`.
 - **ADR-027 / Union node:** `union`은 두 입력(`first`, `second`)의 행을 차례로 쌓는다. 열은 정확히 같은 이름끼리 맞추고(첫 번째 입력 순서, 그 뒤 두 번째에만 있는 열), `all`은 모든 열(없는 쪽은 빈 값), `common`은 공통 열만 남긴다. 자료형이 다르면 바꾸지 않고 거부하며(정밀 소수의 자릿수만 넓힘), 대소문자만 다른 이름도 거부한다. 선택한 출처 열에 입력별 값을 적는다. 상세: `docs/decisions/ADR-027-union-node.md`.
 - **ADR-028 / Saved expectations:** 규칙은 닫힌 네 가지(`not_null`, `unique`, `range`, `allowed_values`)이고 결과는 규칙마다 맞지 않는 행 수뿐이다(값은 남기지 않음). 데이터셋별 규칙은 `dataset_expectation`에 저장하며 최신 버전의 열로 검사하고, 어느 버전이든 품질 진단과 같은 자리·시간 한도로 센다(결과 저장 없음). 파이프라인의 `check` 노드는 행을 그대로 넘기며 규칙이 깨지면 실행을 멈추거나(`stop`, 게시 없음) 경고한다(`warn`). 노드는 저장 규칙을 복사해 가진다. 상세: `docs/decisions/ADR-028-saved-expectations.md`.
+- **ADR-029 / Dashboard filters and table widgets:** 대시보드는 공통 필터 정의(`date_range`·`number_range`·`values`, 최대 6개)를 저장하고, 보는 사람이 고른 값은 저장하지 않는다. 필터는 같은 이름의 열이 맞는 자료형으로 있는 차트에만 적용되고, 나머지 차트는 필터 없이 그리며 이유를 보인다. SQL은 서버가 저장된 정의로 만든다(확인한 열, 매개변수 값). 위젯은 차트 대신 같은 숫자를 표로 보일 수 있다(`display`). ADR-016의 "대시보드 필터·표 위젯 없음"을 바꾼다. 상세: `docs/decisions/ADR-029-dashboard-filters-and-table-widgets.md`.
 
 ## 2. 시스템 구조
 
@@ -151,8 +152,8 @@ datacraft-studio/
 | `saved_query` | `id`, `name`(유일), `sql`, `created_at`, `updated_at` | 이름을 붙여 저장한 SQL(실행하지 않음, 마이그레이션 0007, ADR-024) |
 | `query_history` | `id`, `query_hash`, `duration_ms`, `row_count`, `status`, `created_at` | 민감 값 제외 실행 이력 (보류, ADR-010·024) |
 | `chart` | `id`, `name`, `dataset_version_id`, `chart_type`, `config_json`, `created_at`, `updated_at` | 차트 설정 |
-| `dashboard` | `id`, `name`, `created_at`, `updated_at` | 대시보드 |
-| `dashboard_widget` | `id`, `dashboard_id`, `chart_id`, `x`, `y`, `w`, `h` | 대시보드의 차트 배치(12칸 격자, ADR-012) |
+| `dashboard` | `id`, `name`, `filters_json`, `created_at`, `updated_at` | 대시보드와 공통 필터 정의(ADR-029) |
+| `dashboard_widget` | `id`, `dashboard_id`, `chart_id`, `x`, `y`, `w`, `h`, `display` | 대시보드의 차트 배치(12칸 격자, ADR-012), 차트/표(ADR-029) |
 | `quality_report` | `id`, `dataset_version_id`, `rules_key`, `rules_json`, `results_json`, `duration_ms`, `created_at` | 품질 결과(버전·규칙별 하나, ADR-013) |
 | `dataset_expectation` | `dataset_id`(PK), `rules_json`, `updated_at` | 데이터셋별 저장 규칙(ADR-028) |
 | `export_file` | `id`, `dataset_version_id`, `format`, `policy_version`, `stored_path`, `file_name`, `size_bytes`, `sha256`, `row_count`, `guarded_cells`, `created_at` | 내보낸 파일(버전·형식별 하나, ADR-014) |
@@ -211,6 +212,8 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` / `POST` | `/dashboards` | 대시보드 목록 / 생성 |
 | `GET` / `PUT` / `DELETE` | `/dashboards/{id}` | 대시보드 조회 / 이름·배치 수정 / 삭제 |
 | `POST` | `/dashboards/{id}/use-latest-versions` | 대시보드의 차트 중 최신 버전과 맞는 것을 최신 버전으로, 나머지는 이유와 함께(ADR-026) |
+| `POST` | `/dashboards/{id}/charts/{chart_id}/data` | 고른 공통 필터를 맞는 차트에 적용한 데이터와 필터별 적용 여부(ADR-029) |
+| `GET` | `/dashboards/{id}/filters/{filter_id}/values` | 값 선택 필터의 고를 값(차트들의 서로 다른 값, 최대 200개) |
 | `POST` | `/datasets/{id}/archive` | 데이터셋 보관(참조가 있으면 409, 데이터는 지우지 않음) |
 | `POST` | `/pipelines/{id}/archive` | 파이프라인 보관(실행 중이면 409) |
 | `GET` | `/datasets/{id}/versions/{version_id}/provenance` | 버전의 출처(원본 파일 또는 파이프라인·리비전·실행·입력 버전, ADR-015) |

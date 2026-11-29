@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
@@ -36,6 +37,7 @@ from app.domain.charts import (
     ScatterConfig,
     check_config,
 )
+from app.domain.dashboard_filters import ColumnCondition
 from app.schemas.common import ErrorDetail
 from app.services.datasets import to_json_cell
 
@@ -399,6 +401,8 @@ def _series(
     version: DatasetVersion,
     config: BarConfig | LineConfig,
     timeout_seconds: float,
+    where: Sequence[ColumnCondition],
+    row_count: int,
 ) -> SeriesData:
     is_line = isinstance(config, LineConfig)
     grouped = store.aggregate_groups(
@@ -412,6 +416,7 @@ def _series(
         # A line has no place for a point without an x value.
         skip_empty_groups=is_line,
         timeout_seconds=timeout_seconds,
+        where=where,
     )
     raw = [value for _key, value in grouped.rows]
     return SeriesData(
@@ -422,12 +427,17 @@ def _series(
         total_groups=grouped.total_groups,
         truncated=grouped.total_groups > len(grouped.rows),
         excluded_rows=grouped.skipped_rows,
-        row_count=version.row_count,
+        row_count=row_count,
     )
 
 
 def _points(
-    store: AnalyticsStore, version: DatasetVersion, config: ScatterConfig, timeout_seconds: float
+    store: AnalyticsStore,
+    version: DatasetVersion,
+    config: ScatterConfig,
+    timeout_seconds: float,
+    where: Sequence[ColumnCondition],
+    row_count: int,
 ) -> PointsData:
     sample = store.sample_points(
         version.physical_table,
@@ -435,6 +445,7 @@ def _points(
         y_column=config.y,
         max_points=config.max_points,
         timeout_seconds=timeout_seconds,
+        where=where,
     )
     return PointsData(
         points=sample.points,
@@ -442,39 +453,58 @@ def _points(
         approximate=any(loses_precision(x) or loses_precision(y) for x, y in sample.exact),
         valid_rows=sample.valid_rows,
         sampled=sample.valid_rows > len(sample.points),
-        row_count=version.row_count,
+        row_count=row_count,
     )
 
 
 def _bins(
-    store: AnalyticsStore, version: DatasetVersion, config: HistogramConfig, timeout_seconds: float
+    store: AnalyticsStore,
+    version: DatasetVersion,
+    config: HistogramConfig,
+    timeout_seconds: float,
+    where: Sequence[ColumnCondition],
+    row_count: int,
 ) -> BinsData:
     histogram = store.histogram(
         version.physical_table,
         column=config.column,
         bins=config.bins,
         timeout_seconds=timeout_seconds,
+        where=where,
     )
     return BinsData(
         bins=histogram.bins,
         valid_rows=histogram.valid_rows,
-        row_count=version.row_count,
+        row_count=row_count,
         approximate=any(loses_precision(value) for value in histogram.exact_range),
     )
 
 
 def compute_chart(
-    store: AnalyticsStore, settings: Settings, version: DatasetVersion, config: ChartConfig
+    store: AnalyticsStore,
+    settings: Settings,
+    version: DatasetVersion,
+    config: ChartConfig,
+    where: Sequence[ColumnCondition] = (),
 ) -> ChartData:
-    """The data ``config`` draws from ``version``, within the query limits."""
+    """The data ``config`` draws from ``version``, within the query limits.
+
+    ``where`` keeps only the rows that meet every condition (shared dashboard
+    filters, T43); ``row_count`` then counts those rows.
+    """
     ensure_fits(config, version)
     timeout = settings.sql_timeout_seconds
     try:
+        row_count = (
+            store.count_matching(version.physical_table, where=where, timeout_seconds=timeout)
+            if where
+            else version.row_count
+        )
         if isinstance(config, BarConfig | LineConfig):
-            return _series(store, version, config, timeout)
+            return _series(store, version, config, timeout, where, row_count)
         if isinstance(config, ScatterConfig):
-            return _points(store, version, config, timeout)
-        return _bins(store, version, config, timeout)
+            return _points(store, version, config, timeout, where, row_count)
+        return _bins(store, version, config, timeout, where, row_count)
     except QueryInterrupted as interrupted:
         raise AppError(
             ErrorCode.RESOURCE_LIMIT,

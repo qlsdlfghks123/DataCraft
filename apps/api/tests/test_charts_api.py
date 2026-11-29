@@ -95,7 +95,8 @@ def test_create_get_and_list(client: TestClient, shop: dict[str, Any]) -> None:
     assert (chart["name"], chart["chart_type"]) == ("지역별 매출", "bar")
     # Defaults are filled in, so a stored chart is fully explicit.
     assert chart["config"] == {**BAR, "time_bucket": "none", "sort": "value_desc", "limit": 20}
-    assert chart["source"] == {
+    source = {key: value for key, value in chart["source"].items() if key != "columns"}
+    assert source == {
         "dataset_id": shop["dataset_id"],
         "dataset_name": "shop",
         "version_id": shop["version_id"],
@@ -104,6 +105,7 @@ def test_create_get_and_list(client: TestClient, shop: dict[str, Any]) -> None:
         "latest_version_id": shop["version_id"],
         "latest_version_number": 1,
     }
+    assert chart["source"]["columns"][0] == {"name": "order_id", "type": "integer"}
     assert client.get(f"{CHARTS}/{chart['id']}").json() == chart
     listing = client.get(CHARTS).json()
     assert (listing["total"], listing["offset"]) == (1, 0)
