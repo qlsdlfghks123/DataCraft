@@ -32,6 +32,7 @@
 - **ADR-027 / Union node:** `union`은 두 입력(`first`, `second`)의 행을 차례로 쌓는다. 열은 정확히 같은 이름끼리 맞추고(첫 번째 입력 순서, 그 뒤 두 번째에만 있는 열), `all`은 모든 열(없는 쪽은 빈 값), `common`은 공통 열만 남긴다. 자료형이 다르면 바꾸지 않고 거부하며(정밀 소수의 자릿수만 넓힘), 대소문자만 다른 이름도 거부한다. 선택한 출처 열에 입력별 값을 적는다. 상세: `docs/decisions/ADR-027-union-node.md`.
 - **ADR-028 / Saved expectations:** 규칙은 닫힌 네 가지(`not_null`, `unique`, `range`, `allowed_values`)이고 결과는 규칙마다 맞지 않는 행 수뿐이다(값은 남기지 않음). 데이터셋별 규칙은 `dataset_expectation`에 저장하며 최신 버전의 열로 검사하고, 어느 버전이든 품질 진단과 같은 자리·시간 한도로 센다(결과 저장 없음). 파이프라인의 `check` 노드는 행을 그대로 넘기며 규칙이 깨지면 실행을 멈추거나(`stop`, 게시 없음) 경고한다(`warn`). 노드는 저장 규칙을 복사해 가진다. 상세: `docs/decisions/ADR-028-saved-expectations.md`.
 - **ADR-029 / Dashboard filters and table widgets:** 대시보드는 공통 필터 정의(`date_range`·`number_range`·`values`, 최대 6개)를 저장하고, 보는 사람이 고른 값은 저장하지 않는다. 필터는 같은 이름의 열이 맞는 자료형으로 있는 차트에만 적용되고, 나머지 차트는 필터 없이 그리며 이유를 보인다. SQL은 서버가 저장된 정의로 만든다(확인한 열, 매개변수 값). 위젯은 차트 대신 같은 숫자를 표로 보일 수 있다(`display`). ADR-016의 "대시보드 필터·표 위젯 없음"을 바꾼다. 상세: `docs/decisions/ADR-029-dashboard-filters-and-table-widgets.md`.
+- **ADR-030 / Dashboard print and chart images:** 대시보드 PDF는 브라우저 인쇄("PDF로 저장")로 만든다. 인쇄 스타일은 A4 가로에 앱 메뉴·버튼·필터 막대를 숨기고 적용한 필터를 문구로 남기며, 차트 SVG에 `viewBox`를 넣어 타일에 맞춰 줄인다. 차트 이미지는 그려진 SVG를 캔버스에 2배로 그려 PNG로 내려받는다. 서버 작업과 네트워크 요청이 없다. 상세: `docs/decisions/ADR-030-dashboard-print-and-chart-images.md`.
 
 ## 2. 시스템 구조
 

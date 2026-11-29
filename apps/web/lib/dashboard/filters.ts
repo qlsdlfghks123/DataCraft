@@ -143,3 +143,39 @@ export function selectionsOf(
 export function filterName(filter: DashboardFilter): string {
   return filter.label.trim() || filter.column;
 }
+
+function shown(value: Scalar | null | undefined): string {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  if (typeof value === "boolean") {
+    return value ? "참" : "거짓";
+  }
+  return String(value);
+}
+
+/**
+ * The applied selections in words, one line per filter, for the printed page
+ * (T44): "주문일: 2024-01-01 ~ 2024-03-31", "지역: 서울, 부산".
+ */
+export function describeSelections(
+  filters: readonly DashboardFilter[],
+  selections: readonly FilterSelection[],
+): string[] {
+  return selections.flatMap((selection) => {
+    const filter = filters.find((item) => item.id === selection.filter_id);
+    if (filter === undefined) {
+      return [];
+    }
+    const name = filterName(filter);
+    if (filter.kind === "values") {
+      return [`${name}: ${(selection.values ?? []).map(shown).join(", ")}`];
+    }
+    const low = shown(selection.min);
+    const high = shown(selection.max);
+    if (low !== "" && high !== "") {
+      return [`${name}: ${low} ~ ${high}`];
+    }
+    return [low !== "" ? `${name}: ${low} 이상` : `${name}: ${high} 이하`];
+  });
+}

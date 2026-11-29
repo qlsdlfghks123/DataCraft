@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  describeSelections,
   filterColumns,
   kindsForType,
   newFilterId,
@@ -63,5 +64,24 @@ describe("dashboard filters", () => {
     expect(
       selectionsOf(FILTERS, { r: { min: "", max: "", values: [] } }),
     ).toEqual([]);
+  });
+});
+
+describe("describeSelections", () => {
+  it("puts each applied selection in words, in the order applied", () => {
+    expect(
+      describeSelections(FILTERS, [
+        { filter_id: "r", values: ["서울", "부산"] },
+        { filter_id: "p", min: "2026-01-01", max: "2026-03-31" },
+        { filter_id: "a", min: 10, max: null },
+        { filter_id: "gone", values: ["x"] },
+      ]),
+    ).toEqual(["지역: 서울, 부산", "day: 2026-01-01 ~ 2026-03-31", "amount: 10 이상"]);
+    expect(describeSelections(FILTERS, [{ filter_id: "a", min: null, max: 5 }])).toEqual([
+      "amount: 5 이하",
+    ]);
+    expect(describeSelections(FILTERS, [{ filter_id: "r", values: [true] }])).toEqual([
+      "지역: 참",
+    ]);
   });
 });

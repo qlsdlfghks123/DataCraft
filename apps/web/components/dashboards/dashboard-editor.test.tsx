@@ -615,10 +615,37 @@ describe("shared filters and table widgets (T43)", () => {
       ),
     ).toHaveLength(2);
 
+    // The printed page says which filters narrowed it (T44).
+    expect(
+      screen.getByText("적용한 필터 · 기간: 2026-01-01 이상 · region: 부산"),
+    ).toBeTruthy();
+
     press("초기화");
     await waitFor(() =>
       expect(screen.queryByText(/필터는 적용하지 않았습니다/)).toBeNull(),
     );
+    expect(
+      screen.getByText("필터를 적용하지 않은 전체 데이터입니다."),
+    ).toBeTruthy();
+  });
+
+  it("prints the dashboard and offers each chart as an image (T44)", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => {});
+    render(<DashboardEditor dashboard={TWO} />);
+
+    expect(
+      await screen.findByRole("button", { name: "지역별 매출 이미지로 저장" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "월별 매출 이미지로 저장" }),
+    ).toBeTruthy();
+    press("인쇄 · PDF");
+    expect(print).toHaveBeenCalledTimes(1);
+
+    // Nothing to print while editing.
+    press("편집");
+    expect(screen.queryByRole("button", { name: "인쇄 · PDF" })).toBeNull();
+    print.mockRestore();
   });
 
   it("saves filters and table display from the editor", async () => {
