@@ -190,8 +190,9 @@ def _describe(schema: Mapping[str, Any], defs: Mapping[str, Any]) -> str:
         return _describe(defs[str(schema["$ref"]).rsplit("/", 1)[-1]], defs)
     if "enum" in schema:
         return " | ".join(json.dumps(value, ensure_ascii=False) for value in schema["enum"])
-    if "anyOf" in schema:
-        return " | ".join(_describe(option, defs) for option in schema["anyOf"])
+    if "anyOf" in schema or "oneOf" in schema:
+        options = schema.get("anyOf", schema.get("oneOf"))
+        return " | ".join(_describe(option, defs) for option in options)
     kind = schema.get("type")
     if kind == "object":
         fields = []
