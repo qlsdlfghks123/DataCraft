@@ -2612,7 +2612,7 @@ export interface components {
             /** Edges */
             edges: components["schemas"]["Edge"][];
             /** Nodes */
-            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["RenameNode"] | components["schemas"]["SortNode"] | components["schemas"]["JoinNode"] | components["schemas"]["DropNullNode"] | components["schemas"]["CastNode"] | components["schemas"]["CleanTextNode"] | components["schemas"]["ParseDateNode"] | components["schemas"]["ComputeNode"] | components["schemas"]["OutputNode"])[];
+            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["RenameNode"] | components["schemas"]["SortNode"] | components["schemas"]["JoinNode"] | components["schemas"]["DropNullNode"] | components["schemas"]["CastNode"] | components["schemas"]["CleanTextNode"] | components["schemas"]["ParseDateNode"] | components["schemas"]["ComputeNode"] | components["schemas"]["UnionNode"] | components["schemas"]["OutputNode"])[];
             /**
              * Schema Version
              * @constant
@@ -3554,6 +3554,42 @@ export interface components {
             last_backup: components["schemas"]["LastBackupOut"] | null;
             /** Total Bytes */
             total_bytes: number;
+        };
+        /** UnionNode */
+        UnionNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["UnionParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "union";
+        };
+        /** UnionParams */
+        UnionParams: {
+            /**
+             * Columns
+             * @default all
+             * @enum {string}
+             */
+            columns: "all" | "common";
+            /**
+             * First Label
+             * @default 1
+             */
+            first_label: string;
+            /**
+             * Second Label
+             * @default 2
+             */
+            second_label: string;
+            /**
+             * Source Column
+             * @default
+             */
+            source_column: string;
         };
         /**
          * ValidateRequest

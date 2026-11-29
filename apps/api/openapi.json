@@ -3868,7 +3868,8 @@
                   "rename": "#/components/schemas/RenameNode",
                   "select": "#/components/schemas/SelectNode",
                   "sort": "#/components/schemas/SortNode",
-                  "source": "#/components/schemas/SourceNode"
+                  "source": "#/components/schemas/SourceNode",
+                  "union": "#/components/schemas/UnionNode"
                 },
                 "propertyName": "type"
               },
@@ -3914,6 +3915,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/ComputeNode"
+                },
+                {
+                  "$ref": "#/components/schemas/UnionNode"
                 },
                 {
                   "$ref": "#/components/schemas/OutputNode"
@@ -6517,6 +6521,75 @@
           "last_backup"
         ],
         "title": "StorageUsageOut",
+        "type": "object"
+      },
+      "UnionNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/UnionParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "union",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "UnionNode",
+        "type": "object"
+      },
+      "UnionParams": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "default": "all",
+            "enum": [
+              "all",
+              "common"
+            ],
+            "title": "Columns",
+            "type": "string"
+          },
+          "first_label": {
+            "default": "1",
+            "maxLength": 100,
+            "title": "First Label",
+            "type": "string"
+          },
+          "second_label": {
+            "default": "2",
+            "maxLength": 100,
+            "title": "Second Label",
+            "type": "string"
+          },
+          "source_column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Source Column",
+            "type": "string"
+          }
+        },
+        "title": "UnionParams",
         "type": "object"
       },
       "ValidateRequest": {

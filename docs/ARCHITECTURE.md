@@ -29,6 +29,7 @@
 - **ADR-024 / SQL exports, saved queries and storage:** SQL 결과 파일은 SQL 실행과 같은 게이트·쿼리 자리를 쓰고 내보내기 행 한도(`DATACRAFT_SQL_EXPORT_MAX_ROWS`, 넘으면 413, 잘라 쓰지 않음)·시간·크기 한도를 따르며, CSV 수식 방어를 그대로 쓴다. 파일은 카탈로그에 남기지 않고 `exports/.sql-results`에 한 시간만 둔다(재시작·새 내보내기 때 정리, 백업 제외). 저장 쿼리(`saved_query`, 0007)는 사용자가 이름을 붙여 저장할 때만 텍스트를 보관하고 실행하지 않는다(ADR-010 결정 6을 바꿈). `GET /settings/storage`는 항목별 용량과 `backup.ps1`이 볼륨에 남긴 `last-backup.json`의 마지막 백업 시각을 보여 준다. 상세: `docs/decisions/ADR-024-sql-exports-saved-queries-and-storage.md`.
 - **ADR-025 / Design tokens:** 색은 `globals.css` 토큰만 쓴다. 포인트 색은 짙은 청록 하나, 상태 색은 success·warning·destructive와 각 `-soft`. ECharts용 hex 사본은 `lib/design/tokens.ts`에 두고 테스트가 CSS 값·변환·대비를 확인한다. 글꼴은 시스템 글꼴 그대로(웹 폰트 없음), 다크 모드는 범위 밖. 상세: `docs/decisions/ADR-025-design-tokens.md`.
 - **ADR-026 / Newer input versions:** 원본 노드와 차트는 계속 한 버전에 고정한다. `POST /pipelines/{id}/source-versions`가 저장하지 않은 그래프의 원본마다 읽는 버전·최신 버전·열 변화를 알리고(변경 없음), 편집기의 "모든 원본을 최신 버전으로"는 저장하지 않은 변경(실행 취소 한 번)이다. `POST /dashboards/{id}/use-latest-versions`는 설정이 최신 버전의 열과 맞는 차트만 옮기고 나머지는 이유와 함께 알린다(차트 객체가 바뀌므로 다른 대시보드에도 반영). 상세: `docs/decisions/ADR-026-newer-input-versions.md`.
+- **ADR-027 / Union node:** `union`은 두 입력(`first`, `second`)의 행을 차례로 쌓는다. 열은 정확히 같은 이름끼리 맞추고(첫 번째 입력 순서, 그 뒤 두 번째에만 있는 열), `all`은 모든 열(없는 쪽은 빈 값), `common`은 공통 열만 남긴다. 자료형이 다르면 바꾸지 않고 거부하며(정밀 소수의 자릿수만 넓힘), 대소문자만 다른 이름도 거부한다. 선택한 출처 열에 입력별 값을 적는다. 상세: `docs/decisions/ADR-027-union-node.md`.
 
 ## 2. 시스템 구조
 
@@ -265,6 +266,7 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 - `clean_text`: columns[](문자열), remove_characters(글자 그대로), trim, collapse_spaces, case(`keep`/`lower`/`upper`), blank_to_null; 고정 순서.
 - `parse_date`: column(문자열), format(닫힌 형식 10개), new_column(비우면 제자리), on_error.
 - `compute`: new_column, operation(`add`,`subtract`,`multiply`,`divide`,`concat`), left, right_column 또는 right_value, separator; 정수가 넘치거나 정밀 소수가 38자리를 넘으면 실행 실패.
+- `union`: first/second 입력 핸들, columns(`all`/`common`), source_column(선택), first_label, second_label; 같은 이름의 열은 자료형이 같아야 함(ADR-027).
 - `output`: result dataset name, output destination.
 
 서버는 노드 ID 유일성, 에지 존재, 포트 수, 위상 정렬, 순환, 타입 및 필수 열 존재를 검증한다. 노드별 구현은 별도 registry를 사용하되 임의 Python 코드를 실행하는 플러그인 구조는 허용하지 않는다.

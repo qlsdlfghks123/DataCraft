@@ -173,6 +173,10 @@ _NODE_NOTES: dict[str, str] = {
     "compute": "adds new_column from left and right_column (or right_value): add, subtract, "
     "multiply, divide (a float; dividing by 0 gives empty) on numbers, or concat with "
     "separator on any columns",
+    "union": "stacks the rows of first, then second; columns match by exact name and must "
+    "have the same type (no conversion); columns all keeps every column (a missing value is "
+    "empty), common keeps only shared ones; source_column, when set, is a new text column "
+    "holding first_label or second_label",
     "output": "stores the result as a new dataset named dataset_name",
 }
 

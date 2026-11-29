@@ -18,6 +18,7 @@ import {
   ON_CONVERSION_ERROR_LABELS,
   OPERATOR_LABELS,
   TEXT_CASE_LABELS,
+  UNION_COLUMN_LABELS,
 } from "@/lib/pipeline/model";
 import {
   formatLiteral,
@@ -1425,6 +1426,139 @@ export function OutputForm({
         같은 이름의 데이터셋이 있으면 새 버전으로 추가하고, 없으면 새로 만듭니다.
         기존 버전은 바뀌지 않습니다.
       </p>
+    </div>
+  );
+}
+
+// --- union (T41) ------------------------------------------------------------
+
+type UnionNode = Extract<GraphNode, { type: "union" }>;
+
+/** Column names only one of the two inputs has, to show before running. */
+export function unionDifference(
+  first: readonly SchemaColumn[],
+  second: readonly SchemaColumn[],
+): { onlyFirst: string[]; onlySecond: string[]; typeConflicts: string[] } {
+  const firstTypes = new Map(first.map((column) => [column.name, column.type]));
+  const secondTypes = new Map(second.map((column) => [column.name, column.type]));
+  return {
+    onlyFirst: first.filter((column) => !secondTypes.has(column.name)).map((c) => c.name),
+    onlySecond: second.filter((column) => !firstTypes.has(column.name)).map((c) => c.name),
+    typeConflicts: first
+      .filter((column) => {
+        const other = secondTypes.get(column.name);
+        return other !== undefined && other !== column.type;
+      })
+      .map((column) => column.name),
+  };
+}
+
+export function UnionForm({
+  node,
+  firstColumns,
+  secondColumns,
+  onChange,
+}: {
+  node: UnionNode;
+  /** Columns of each input, or null while that input is not typed yet. */
+  firstColumns: SchemaColumn[] | null;
+  secondColumns: SchemaColumn[] | null;
+  onChange: (params: UnionNode["params"]) => void;
+}) {
+  const columnsId = useId();
+  const markerId = useId();
+  const firstLabelId = useId();
+  const secondLabelId = useId();
+  const params = {
+    columns: node.params.columns ?? "all",
+    source_column: node.params.source_column ?? "",
+    first_label: node.params.first_label ?? "1",
+    second_label: node.params.second_label ?? "2",
+  };
+  const update = (changes: Partial<UnionNode["params"]>) => onChange({ ...params, ...changes });
+  const difference =
+    firstColumns !== null && secondColumns !== null
+      ? unionDifference(firstColumns, secondColumns)
+      : null;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={columnsId}>남길 열</Label>
+        <select
+          id={columnsId}
+          value={params.columns}
+          className={SELECT_CLASS}
+          onChange={(event) => update({ columns: event.target.value as "all" | "common" })}
+        >
+          {Object.entries(UNION_COLUMN_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-muted-foreground">
+          첫 번째 입력의 행 다음에 두 번째 입력의 행이 옵니다. 열은 이름이 같은 것끼리 맞추며,
+          자료형이 다르면 형변환 노드로 먼저 맞춰야 합니다.
+        </p>
+      </div>
+      {difference === null ? (
+        <p className="text-sm text-muted-foreground">
+          두 입력을 모두 연결하면 어느 열이 한쪽에만 있는지 보여 줍니다.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <li>
+            첫 번째에만 있는 열:{" "}
+            {difference.onlyFirst.length > 0 ? difference.onlyFirst.join(", ") : "없음"}
+          </li>
+          <li>
+            두 번째에만 있는 열:{" "}
+            {difference.onlySecond.length > 0 ? difference.onlySecond.join(", ") : "없음"}
+          </li>
+          {difference.typeConflicts.length > 0 ? (
+            <li className="text-destructive">
+              자료형이 다른 열: {difference.typeConflicts.join(", ")}
+            </li>
+          ) : null}
+        </ul>
+      )}
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={markerId}>출처 열 이름 (선택)</Label>
+        <Input
+          id={markerId}
+          value={params.source_column}
+          maxLength={128}
+          placeholder="예: 월"
+          onChange={(event) => update({ source_column: event.target.value })}
+        />
+        <p className="text-xs text-muted-foreground">
+          비워 두면 만들지 않습니다. 이름을 적으면 각 행이 어느 입력에서 왔는지 적힌 문자열 열이
+          끝에 붙습니다.
+        </p>
+      </div>
+      {params.source_column ? (
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={firstLabelId}>첫 번째 입력의 값</Label>
+            <Input
+              id={firstLabelId}
+              value={params.first_label}
+              maxLength={100}
+              onChange={(event) => update({ first_label: event.target.value })}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={secondLabelId}>두 번째 입력의 값</Label>
+            <Input
+              id={secondLabelId}
+              value={params.second_label}
+              maxLength={100}
+              onChange={(event) => update({ second_label: event.target.value })}
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -49,6 +49,7 @@ from app.domain.pipeline import (
     SelectNode,
     SortNode,
     SourceNode,
+    UnionNode,
 )
 from app.domain.text_types import (
     BOOLEAN_PATTERN,
@@ -62,6 +63,8 @@ from app.services.parsing import LogicalType
 INPUT_PORT = "input"
 LEFT_PORT = "left"
 RIGHT_PORT = "right"
+FIRST_PORT = "first"
+SECOND_PORT = "second"
 MAX_OUTPUT_NAME_LENGTH = 200
 MAX_COLUMN_NAME_LENGTH = 128
 INT64_MIN, INT64_MAX = -(2**63), 2**63 - 1
@@ -1357,6 +1360,104 @@ def _build_compute(
     return frame.with_columns(value.alias(params.new_column))
 
 
+# --- union (T41) ---------------------------------------------------------------
+
+
+def _union_columns(node: UnionNode, first: TableSchema, second: TableSchema) -> list[ColumnSchema]:
+    """The stacked columns: matched by exact name, in the first input's order.
+
+    A column both inputs have must have the same type in both (nothing is
+    converted). Names that differ only in letter case are refused: the
+    analytics store does not tell them apart.
+    """
+    second_types = {column.name: column.type for column in second.columns}
+    second_folded = {column.name.casefold(): column.name for column in second.columns}
+    for column in first.columns:
+        other = second_folded.get(column.name.casefold())
+        if other is not None and other != column.name:
+            raise NodeValidationError(
+                node.id,
+                "columns",
+                f"첫 번째 입력의 ‘{column.name}’과(와) 두 번째 입력의 ‘{other}’은(는) 대소문자만 "
+                "다릅니다. 열 이름 바꾸기로 이름을 같게 맞춰 주세요.",
+            )
+        other_type = second_types.get(column.name)
+        if other_type is not None and other_type != column.type:
+            raise NodeValidationError(
+                node.id,
+                "columns",
+                f"‘{column.name}’ 열의 자료형이 다릅니다. 첫 번째 입력은 "
+                f"{TYPE_LABELS[column.type]}, 두 번째 입력은 {TYPE_LABELS[other_type]}입니다. "
+                "형변환 노드로 맞춰 주세요.",
+            )
+    first_names = set(first.names)
+    if node.params.columns == "common":
+        columns = [column for column in first.columns if column.name in second_types]
+        if not columns:
+            raise NodeValidationError(node.id, "columns", "두 입력에 같은 이름의 열이 없습니다.")
+        return columns
+    return [*first.columns, *(c for c in second.columns if c.name not in first_names)]
+
+
+def _infer_union(
+    node: UnionNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    columns = _union_columns(node, inputs[FIRST_PORT], inputs[SECOND_PORT])
+    marker = node.params.source_column
+    if marker:
+        validate_new_column_name(marker, node.id, "source_column")
+        if marker.casefold() in {column.name.casefold() for column in columns}:
+            raise NodeValidationError(
+                node.id,
+                "source_column",
+                f"‘{marker}’ 열이 이미 있습니다. 다른 이름을 입력해 주세요.",
+            )
+        for field in ("first_label", "second_label"):
+            if not getattr(node.params, field).strip():
+                raise _not_set(node.id, field, "출처 열에 넣을 값을 입력해 주세요.")
+        columns.append(ColumnSchema(marker, "string"))
+    return TableSchema(tuple(columns))
+
+
+def _build_union(
+    node: UnionNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    """The first input's rows, then the second's, with the inferred columns.
+
+    A column one input lacks is empty there. Decimal columns of different
+    scales are widened to the larger scale, which keeps every digit.
+    """
+    frames = {port: inputs[port] for port in (FIRST_PORT, SECOND_PORT)}
+    dtypes = {port: frame.collect_schema() for port, frame in frames.items()}
+    columns = _union_columns(node, schemas[FIRST_PORT], schemas[SECOND_PORT])
+    targets: dict[str, pl.DataType] = {}
+    for column in columns:
+        present = [dtypes[port][column.name] for port in frames if column.name in dtypes[port]]
+        if column.type == "decimal":
+            scale = max((dtype.scale or 0) for dtype in present if isinstance(dtype, pl.Decimal))
+            targets[column.name] = pl.Decimal(DECIMAL_PRECISION, scale)
+        else:
+            targets[column.name] = POLARS_DTYPES[column.type]
+    labels = {
+        FIRST_PORT: node.params.first_label.strip(),
+        SECOND_PORT: node.params.second_label.strip(),
+    }
+    parts = []
+    for port, frame in frames.items():
+        expressions = [
+            pl.col(column.name).cast(targets[column.name])
+            if column.name in dtypes[port]
+            else pl.lit(None, dtype=targets[column.name]).alias(column.name)
+            for column in columns
+        ]
+        if node.params.source_column:
+            expressions.append(
+                pl.lit(labels[port], dtype=pl.String).alias(node.params.source_column)
+            )
+        parts.append(frame.select(expressions))
+    return pl.concat(parts, how="vertical")
+
+
 # --- registry ---------------------------------------------------------------
 
 #: Input ports of each node type. A source has none: its data comes from a
@@ -1376,6 +1477,7 @@ NODE_INPUT_PORTS: dict[str, tuple[str, ...]] = {
     "clean_text": (INPUT_PORT,),
     "parse_date": (INPUT_PORT,),
     "compute": (INPUT_PORT,),
+    "union": (FIRST_PORT, SECOND_PORT),
     "output": (INPUT_PORT,),
 }
 
@@ -1415,6 +1517,8 @@ def infer_schema(
         return _infer_parse_date(node, inputs, settings)
     if isinstance(node, ComputeNode):
         return _infer_compute(node, inputs, settings)
+    if isinstance(node, UnionNode):
+        return _infer_union(node, inputs, settings)
     return _infer_output(node, inputs, settings)
 
 
@@ -1456,6 +1560,8 @@ def build(
         return _build_parse_date(node, inputs, schemas)
     if isinstance(node, ComputeNode):
         return _build_compute(node, inputs, schemas)
+    if isinstance(node, UnionNode):
+        return _build_union(node, inputs, schemas)
     return _build_output(node, inputs, schemas)
 
 

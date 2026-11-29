@@ -201,6 +201,20 @@ class ComputeParams(ApiModel):
     separator: Annotated[str, Field(max_length=20)] = ""
 
 
+#: Which columns stacked rows keep (T41): every column of either input
+#: (a missing value becomes empty) or only the columns both inputs have.
+UnionColumns = Literal["all", "common"]
+UnionLabel = Annotated[str, Field(max_length=100)]
+
+
+class UnionParams(ApiModel):
+    columns: UnionColumns = "all"
+    # A new text column saying which input each row came from; empty for none.
+    source_column: ColumnRef = ""
+    first_label: UnionLabel = "1"
+    second_label: UnionLabel = "2"
+
+
 # --- nodes ------------------------------------------------------------------
 
 
@@ -291,6 +305,11 @@ class ComputeNode(_NodeBase):
     params: ComputeParams
 
 
+class UnionNode(_NodeBase):
+    type: Literal["union"]
+    params: UnionParams
+
+
 Node = Annotated[
     SourceNode
     | SelectNode
@@ -306,6 +325,7 @@ Node = Annotated[
     | CleanTextNode
     | ParseDateNode
     | ComputeNode
+    | UnionNode
     | OutputNode,
     Field(discriminator="type"),
 ]

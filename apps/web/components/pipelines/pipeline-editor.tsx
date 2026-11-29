@@ -80,6 +80,7 @@ import {
   SelectForm,
   SortForm,
   SourceForm,
+  UnionForm,
 } from "@/components/pipelines/node-forms";
 import { RunPanel } from "@/components/pipelines/run-panel";
 import {
@@ -115,11 +116,13 @@ import { draftKey } from "@/lib/drafts";
 import { useDraft } from "@/lib/use-draft";
 import {
   GRAPH_SETTING_LABELS,
+  FIRST_HANDLE,
   INPUT_HANDLE,
   LEFT_HANDLE,
   NODE_TYPES,
   NULL_COMPARISON_LABELS,
   RIGHT_HANDLE,
+  SECOND_HANDLE,
   addNode as addGraphNode,
   applyProposal,
   autoLayout,
@@ -985,7 +988,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
               노드를 선택한 채로 추가하면 그 노드 바로 뒤에 연결해 넣습니다. 노드의
               오른쪽 점을 다음 노드의 왼쪽 점으로 끌어 연결할 수도 있고, 키보드로는
               노드를 선택한 뒤 ‘노드 설정’의 ‘입력 연결’에서 고를 수 있습니다. 결합
-              노드는 왼쪽 점이 두 개입니다(위: 왼쪽 입력, 아래: 오른쪽 입력). 실행 취소는 Ctrl+Z입니다.
+              노드는 왼쪽 점이 두 개입니다(위: 왼쪽 입력, 아래: 오른쪽 입력). 행 이어 붙이기도 위가 첫 번째, 아래가 두 번째 입력입니다. 실행 취소는 Ctrl+Z입니다.
             </p>
           </div>
 
@@ -1240,6 +1243,15 @@ function NodeForm({
       return <ParseDateForm node={node} columns={columns} onChange={onChange} />;
     case "compute":
       return <ComputeForm node={node} columns={columns} onChange={onChange} />;
+    case "union":
+      return (
+        <UnionForm
+          node={node}
+          firstColumns={columnsOf(FIRST_HANDLE)}
+          secondColumns={columnsOf(SECOND_HANDLE)}
+          onChange={onChange}
+        />
+      );
     case "output":
       return <OutputForm node={node} columns={columns} onChange={onChange} />;
   }
