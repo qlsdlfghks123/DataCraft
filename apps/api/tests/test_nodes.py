@@ -110,9 +110,11 @@ def test_registry_covers_every_node_type() -> None:
         "clean_text",
         "parse_date",
         "compute",
+        "union",
         "output",
     }
     assert NODE_INPUT_PORTS["join"] == ("left", "right")
+    assert NODE_INPUT_PORTS["union"] == ("first", "second")
 
 
 def test_architecture_example_graph_parses() -> None:

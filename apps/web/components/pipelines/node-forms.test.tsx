@@ -10,6 +10,8 @@ import {
   ParseDateForm,
   RenameForm,
   SortForm,
+  UnionForm,
+  unionDifference,
 } from "@/components/pipelines/node-forms";
 import type { GraphNode, SchemaColumn } from "@/lib/types/api";
 
@@ -369,5 +371,67 @@ describe("ComputeForm", () => {
       operation: "concat",
       separator: "-",
     });
+  });
+});
+describe("UnionForm (T41)", () => {
+  const node: NodeOf<"union"> = {
+    id: "union_1",
+    type: "union",
+    params: { columns: "all", source_column: "", first_label: "1", second_label: "2" },
+  };
+  const TEXT_QTY: SchemaColumn[] = [
+    { name: "order_id", type: "integer" },
+    { name: "qty", type: "string" },
+    { name: "channel", type: "string" },
+  ];
+
+  it("says which columns only one input has and which types differ", () => {
+    expect(unionDifference(ORDERS, TEXT_QTY)).toEqual({
+      onlyFirst: ["product_id"],
+      onlySecond: ["channel"],
+      typeConflicts: ["qty"],
+    });
+    render(
+      <UnionForm node={node} firstColumns={ORDERS} secondColumns={TEXT_QTY} onChange={() => {}} />,
+    );
+    expect(screen.getByText("첫 번째에만 있는 열: product_id")).toBeTruthy();
+    expect(screen.getByText("두 번째에만 있는 열: channel")).toBeTruthy();
+    expect(screen.getByText("자료형이 다른 열: qty")).toBeTruthy();
+  });
+
+  it("asks for both inputs before comparing columns", () => {
+    render(<UnionForm node={node} firstColumns={ORDERS} secondColumns={null} onChange={() => {}} />);
+    expect(screen.getByText(/두 입력을 모두 연결하면/)).toBeTruthy();
+  });
+
+  it("asks for the labels only once a source column is named", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <UnionForm node={node} firstColumns={null} secondColumns={null} onChange={onChange} />,
+    );
+    expect(screen.queryByLabelText("첫 번째 입력의 값")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("출처 열 이름 (선택)"), { target: { value: "월" } });
+    expect(onChange).toHaveBeenLastCalledWith({
+      columns: "all",
+      source_column: "월",
+      first_label: "1",
+      second_label: "2",
+    });
+
+    rerender(
+      <UnionForm
+        node={{ ...node, params: { ...node.params, source_column: "월" } }}
+        firstColumns={null}
+        secondColumns={null}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("두 번째 입력의 값"), { target: { value: "2월" } });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ source_column: "월", second_label: "2월" }),
+    );
+    fireEvent.change(select("남길 열"), { target: { value: "common" } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ columns: "common" }));
   });
 });

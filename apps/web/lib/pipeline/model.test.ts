@@ -48,8 +48,9 @@ describe("createNode", () => {
 
     expect(inputs.source).toEqual([]);
     expect(inputs.join).toEqual(["left", "right"]);
+    expect(inputs.union).toEqual(["first", "second"]);
     const single = NODE_TYPES.filter(
-      (info) => info.type !== "source" && info.type !== "join",
+      (info) => info.type !== "source" && info.type !== "join" && info.type !== "union",
     );
     expect(single).toHaveLength(13);
     for (const info of single) {

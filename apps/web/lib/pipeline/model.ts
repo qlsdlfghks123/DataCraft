@@ -21,6 +21,8 @@ export const INPUT_HANDLE = "input";
 
 export const LEFT_HANDLE = "left";
 export const RIGHT_HANDLE = "right";
+export const FIRST_HANDLE = "first";
+export const SECOND_HANDLE = "second";
 
 /** One input of a node. Each input takes exactly one connection. */
 export type InputPort = { handle: string; label: string };
@@ -38,6 +40,17 @@ const JOIN_INPUTS: readonly InputPort[] = [
   { handle: LEFT_HANDLE, label: "왼쪽 입력" },
   { handle: RIGHT_HANDLE, label: "오른쪽 입력" },
 ];
+
+const UNION_INPUTS: readonly InputPort[] = [
+  { handle: FIRST_HANDLE, label: "첫 번째 입력" },
+  { handle: SECOND_HANDLE, label: "두 번째 입력" },
+];
+
+/** Which columns the union node keeps (T41). */
+export const UNION_COLUMN_LABELS: Record<"all" | "common", string> = {
+  all: "모든 열(없는 쪽은 빈 값)",
+  common: "양쪽에 있는 열만",
+};
 
 /** The closed set of node types, in palette order. */
 export const NODE_TYPES: readonly NodeTypeInfo[] = [
@@ -137,6 +150,13 @@ export const NODE_TYPES: readonly NodeTypeInfo[] = [
     label: "결합",
     description: "두 입력을 키 열이 같은 행끼리 옆으로 붙입니다.",
     inputs: JOIN_INPUTS,
+    hasOutput: true,
+  },
+  {
+    type: "union",
+    label: "행 이어 붙이기",
+    description: "두 입력의 행을 위아래로 쌓습니다. 열은 이름으로 맞춥니다.",
+    inputs: UNION_INPUTS,
     hasOutput: true,
   },
   {
@@ -328,6 +348,12 @@ export function createNode(
           right_value: null,
           separator: "",
         },
+      };
+    case "union":
+      return {
+        ...base,
+        type,
+        params: { columns: "all", source_column: "", first_label: "1", second_label: "2" },
       };
     case "output":
       return { ...base, type, params: { dataset_name: "" } };
@@ -887,6 +913,12 @@ export function nodeSummary(
         operation ?? "add"
       ];
       return `${target || "새 열"} = ${left} ${symbol} ${right || "?"}`;
+    }
+    case "union": {
+      const columns = node.params.columns === "common" ? "공통 열만" : "모든 열";
+      return node.params.source_column
+        ? `${columns} · 출처 열 ${node.params.source_column}`
+        : columns;
     }
     case "output":
       return node.params.dataset_name || "이름을 입력하세요";
