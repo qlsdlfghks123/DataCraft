@@ -358,7 +358,10 @@ function Open-AppWindow {
         if (-not (Test-Path -LiteralPath $edgeProfile)) { $null = New-Item -ItemType Directory -Path $edgeProfile -Force }
         Start-Process -FilePath $edge -ArgumentList @(
             "--app=$appUrl", '--window-size=1440,900', "--user-data-dir=`"$edgeProfile`"",
-            '--no-first-run', '--no-default-browser-check'
+            '--no-first-run', '--no-default-browser-check',
+            # A new profile is otherwise signed in to the Windows account on its
+            # own and opens a sync consent dialog over the app.
+            '--disable-features=msImplicitSignin', '--disable-sync'
         )
         if ($CloseMode -ne 'none') { Watch-AppWindow }
     }
