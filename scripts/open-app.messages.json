@@ -8,5 +8,9 @@
   "dockerTimeout": "Docker Desktop이 {0}초 안에 켜지지 않았습니다. Docker Desktop 창에 오류가 있는지 확인한 뒤 다시 여세요. (README 7절 '흔한 문제')",
   "notInstalled": "앱 이미지가 없습니다. 프로젝트 폴더의 PowerShell에서 'docker compose up --build -d'로 먼저 설치하세요. (README 2절)",
   "startFailed": "앱 컨테이너를 시작하지 못했습니다. 프로젝트 폴더에서 'docker compose logs --tail=100 api'로 원인을 확인하세요. (README 7절)",
-  "appTimeout": "앱이 {0}초 안에 응답하지 않았습니다. 프로젝트 폴더에서 'docker compose ps'와 'docker compose logs --tail=100 api'로 확인하세요. (README 7절)"
+  "appTimeout": "앱이 {0}초 안에 응답하지 않았습니다. 프로젝트 폴더에서 'docker compose ps'와 'docker compose logs --tail=100 api'로 확인하세요. (README 7절)",
+  "closing": "앞서 닫은 DataCraft Studio를 정리하는 중입니다. 끝나면 다시 엽니다…",
+  "closingTimeout": "앞서 닫은 DataCraft Studio의 정리가 끝나지 않았습니다. 잠시 뒤 다시 여세요. 기록: %LOCALAPPDATA%\\DataCraftStudio\\launcher.log",
+  "askDocker": "DataCraft Studio를 껐습니다.\n\nDocker에서 다른 컨테이너 {0}개가 아직 실행 중입니다: {1}\n\nDocker Desktop까지 끄면 메모리(VmmemWSL)가 풀리지만 이 컨테이너들도 멈춥니다. 컨테이너의 데이터는 그대로 남습니다.\n\nDocker Desktop까지 끌까요?",
+  "askDockerMore": "{0} 외 {1}개"
 }

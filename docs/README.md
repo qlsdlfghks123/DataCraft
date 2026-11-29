@@ -131,6 +131,24 @@ powershell -ExecutionPolicy Bypass -File scripts/create-shortcut.ps1
 눌러 업데이트되지는 않습니다(업데이트는 아래 절차). 실패하면 원인과 이 문서의 해당 절을 알려 주는 창이
 뜹니다. 프로젝트 폴더를 옮겼으면 같은 명령을 다시 실행하고, 아이콘을 지우려면 `-Remove`를 붙입니다.
 
+**앱 창을 닫으면 앱도 꺼집니다(ADR-033).** 아이콘으로 연 창은 앱 전용 Edge 프로필(`%LOCALAPPDATA%\DataCraftStudio`)을
+쓰고, 실행기는 그 창이 모두 닫힐 때까지 뒤에서 기다립니다. 마지막 창을 닫으면 앱 컨테이너를 멈추고(지우지
+않으므로 데이터는 그대로), Docker Desktop을 끈 뒤 다른 WSL 배포판(Ubuntu 등)이 돌고 있지 않으면 `wsl --shutdown`
+으로 WSL 가상 머신(작업 관리자의 VmmemWSL)까지 내려 메모리를 돌려줍니다. Docker에서 다른 컨테이너가 돌고
+있으면 Docker Desktop까지 끌지 먼저 묻습니다. 그래서 다음에 열 때는 Docker Desktop부터 켜느라 1~2분 걸립니다.
+실행 중이던 파이프라인·가져오기는 창을 닫을 때 중단되므로 끝난 뒤 닫습니다. 동작은 `.env`의
+`DATACRAFT_CLOSE_MODE`로 바꿉니다.
+
+| 값 | 창을 닫으면 |
+| --- | --- |
+| `ask` (기본) | 앱을 멈추고 Docker Desktop·WSL까지 끕니다. 다른 컨테이너가 돌고 있으면 Docker Desktop을 끌지 묻습니다. |
+| `docker` | 묻지 않고 앱, Docker Desktop, WSL을 끕니다(다른 컨테이너도 멈춤). |
+| `app` | 앱을 멈추고, 다른 컨테이너가 없을 때만 Docker Desktop·WSL을 끕니다. |
+| `none` | 아무것도 끄지 않습니다(예전 동작). |
+
+무엇을 했는지는 `%LOCALAPPDATA%\DataCraftStudio\launcher.log`에 남습니다. 주소창에 `localhost:3000`을
+직접 쳐서 연 브라우저 탭은 지켜보지 않으므로 닫아도 아무것도 꺼지지 않습니다.
+
 ### 업데이트
 
 먼저 백업하고, 새 코드를 받아 다시 빌드합니다.
