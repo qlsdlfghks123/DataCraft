@@ -243,9 +243,9 @@ export function RecentDashboards() {
     );
   }
   return (
-    <ul className="flex flex-col gap-1.5 text-sm">
+    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-sm">
       {dashboards.data.items.map((item) => (
-        <li key={item.id} className="flex items-baseline justify-between gap-3">
+        <li key={item.id} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
           <Link
             href={`/dashboards/${item.id}`}
             className="truncate rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
