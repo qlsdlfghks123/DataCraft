@@ -12,6 +12,10 @@
 # are created from the installed images; without images nothing is built and
 # the user is told how to install.
 #
+# Once the app was installed from its own window (its "install" button, ADR-034),
+# the shortcut opens the installed app instead, whose window can hide the
+# operating system's title bar behind the app's own.
+#
 # The window uses an Edge profile of its own (under %LOCALAPPDATA%), so its
 # windows can be told apart from the user's other Edge windows. This script
 # then stays in the background until the last DataCraft window is closed and
@@ -347,6 +351,19 @@ function Watch-AppWindow {
     }
 }
 
+# The installed app, if any: the app's own profile holds only DataCraft, so
+# the one folder under "Manifest Resources" is named after its app id. (Edge
+# does not derive that id the way Chromium documents it, so it is read, not
+# computed.)
+function Get-InstalledWebAppId {
+    $resources = Join-Path $edgeProfile 'Default\Web Applications\Manifest Resources'
+    if (-not (Test-Path -LiteralPath $resources)) { return $null }
+    $found = @(Get-ChildItem -LiteralPath $resources -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^[a-p]{32}$' } | Sort-Object LastWriteTime -Descending)
+    if ($found.Count -eq 0) { return $null }
+    return $found[0].Name
+}
+
 function Open-AppWindow {
     Close-Status
     if ($NoWindow) { Write-Output "READY $appUrl"; exit 0 }
@@ -356,13 +373,19 @@ function Open-AppWindow {
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if ($edge) {
         if (-not (Test-Path -LiteralPath $edgeProfile)) { $null = New-Item -ItemType Directory -Path $edgeProfile -Force }
-        Start-Process -FilePath $edge -ArgumentList @(
-            "--app=$appUrl", '--window-size=1440,900', "--user-data-dir=`"$edgeProfile`"",
-            '--no-first-run', '--no-default-browser-check',
-            # A new profile is otherwise signed in to the Windows account on its
-            # own and opens a sync consent dialog over the app.
-            '--disable-features=msImplicitSignin', '--disable-sync'
-        )
+        # Installed (its own "install" button), the window opens as the
+        # installed app, which can hide the operating system's title bar
+        # (ADR-034); before that it is a plain app window.
+        $appId = Get-InstalledWebAppId
+        $target = if ($appId) { @("--app-id=$appId", '--profile-directory=Default') } else { @("--app=$appUrl", '--window-size=1440,900') }
+        Write-Log "opening the app window ($($target[0]))"
+        Start-Process -FilePath $edge -ArgumentList ($target + @(
+                "--user-data-dir=`"$edgeProfile`"",
+                '--no-first-run', '--no-default-browser-check',
+                # A new profile is otherwise signed in to the Windows account on its
+                # own and opens a sync consent dialog over the app.
+                '--disable-features=msImplicitSignin', '--disable-sync'
+            ))
         if ($CloseMode -ne 'none') { Watch-AppWindow }
     }
     else {

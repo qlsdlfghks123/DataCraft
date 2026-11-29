@@ -146,6 +146,12 @@ powershell -ExecutionPolicy Bypass -File scripts/create-shortcut.ps1
 | `app` | 앱을 멈추고, 다른 컨테이너가 없을 때만 Docker Desktop·WSL을 끕니다. |
 | `none` | 아무것도 끄지 않습니다(예전 동작). |
 
+**Windows 제목 표시줄 숨기기(ADR-034).** 아이콘으로 연 창 오른쪽 위의 "앱으로 설치"를 한 번 누르면 DataCraft가
+설치형 앱이 되고, 이후 아이콘은 설치된 앱 창을 엽니다. 그 창 위쪽 Edge 제목 표시줄의 ˄(제목 표시줄 숨기기) 단추를
+한 번 누르면 Windows 제목 표시줄이 사라지고 앱의 제목 표시줄(사이드바 숨기기, 뒤로, 앞으로)만 남습니다. 최소화·최대화·닫기
+단추는 그대로 오른쪽 위에 있고, 제목 표시줄의 빈 곳을 끌어 창을 옮깁니다. 설치 창에서 Edge가 바탕화면 바로 가기를
+따로 만들겠냐고 물으면 만들지 않는 것을 권합니다(그 아이콘은 Docker와 앱을 켜지 않습니다).
+
 무엇을 했는지는 `%LOCALAPPDATA%\DataCraftStudio\launcher.log`에 남습니다. 주소창에 `localhost:3000`을
 직접 쳐서 연 브라우저 탭은 지켜보지 않으므로 닫아도 아무것도 꺼지지 않습니다.
 
