@@ -15,6 +15,9 @@
     "Cascadia Mono", "D2Coding", Consolas, ui-monospace, "Courier New",
     monospace;
   --font-heading: var(--font-sans);
+  /* Figma text style Table/Cell and Code/Mono: 13px between text-xs and text-sm. */
+  --text-13: 0.8125rem;
+  --text-13--line-height: 1.25rem;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -32,6 +35,11 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -44,48 +52,63 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  /* Figma Foundations: sm 4px, md 6px, lg 8px (controls), xl 12px (cards). */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-2xl: calc(var(--radius) * 2);
+  --radius-3xl: calc(var(--radius) * 2.5);
+  --radius-4xl: calc(var(--radius) * 3);
 }
 
+/*
+ * Design tokens (docs/DESIGN_BRIEF.md section 5, ADR-025). One accent (deep
+ * teal, hue 200) and neutrals tinted with the same hue. Status colors come in
+ * a strong tone for text and icons and a "-soft" tone for badge and alert
+ * backgrounds. ECharts cannot read CSS variables or oklch(), so the hex copies
+ * of these values live in lib/design/tokens.ts; tokens.test.ts keeps the two
+ * in step.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.99 0.003 195);
+  --foreground: oklch(0.2 0.02 220);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.2 0.02 220);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --popover-foreground: oklch(0.2 0.02 220);
+  --primary: oklch(0.46 0.085 200);
+  --primary-foreground: oklch(0.99 0.003 195);
+  --secondary: oklch(0.96 0.006 195);
+  --secondary-foreground: oklch(0.2 0.02 220);
+  --muted: oklch(0.96 0.006 195);
+  --muted-foreground: oklch(0.48 0.02 215);
+  --accent: oklch(0.95 0.015 195);
+  --accent-foreground: oklch(0.2 0.02 220);
+  --destructive: oklch(0.52 0.19 27);
+  --destructive-soft: oklch(0.96 0.03 27);
+  --success: oklch(0.5 0.11 150);
+  --success-soft: oklch(0.96 0.04 150);
+  --warning: oklch(0.5 0.1 70);
+  --warning-soft: oklch(0.96 0.05 75);
+  --border: oklch(0.91 0.008 200);
+  --input: oklch(0.91 0.008 200);
+  --ring: oklch(0.46 0.085 200);
+  /* Single-series charts use only chart-1; 2-5 are reserved steps of the accent. */
+  --chart-1: oklch(0.46 0.085 200);
+  --chart-2: oklch(0.62 0.08 200);
+  --chart-3: oklch(0.75 0.06 200);
+  --chart-4: oklch(0.36 0.06 205);
+  --chart-5: oklch(0.85 0.04 195);
+  --radius: 0.5rem;
+  --sidebar: oklch(0.975 0.005 195);
+  --sidebar-foreground: oklch(0.2 0.02 220);
+  --sidebar-primary: oklch(0.46 0.085 200);
+  --sidebar-primary-foreground: oklch(0.99 0.003 195);
+  --sidebar-accent: oklch(0.95 0.015 195);
+  --sidebar-accent-foreground: oklch(0.2 0.02 220);
+  --sidebar-border: oklch(0.91 0.008 200);
+  --sidebar-ring: oklch(0.46 0.085 200);
 }
 
 .dark {
