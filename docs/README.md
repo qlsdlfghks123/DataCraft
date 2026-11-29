@@ -117,6 +117,20 @@ docker compose logs --tail=100 api    # API 로그(데이터 값·쿼리 문장�
 컨테이너는 `restart: unless-stopped`라서 `docker compose down`으로 멈추지 않는 한 Docker Desktop이
 켜질 때 함께 시작됩니다.
 
+### 데스크톱 앱(Electron)으로 열기 (ADR-035)
+
+`DataCraft-Studio-Setup-<버전>.exe`를 실행하면 관리자 권한 없이 현재 사용자에게 설치되고, 바탕화면과 시작
+메뉴의 "DataCraft Studio" 아이콘이 데스크톱 앱으로 바뀝니다. 처음 실행할 때 Windows가 'Windows의 PC 보호'
+창을 띄우면 '추가 정보 → 실행'을 누릅니다(서명하지 않은 설치 파일). 처음 켤 때 한 번 프로젝트 폴더(`compose.yaml`이
+있는 이 폴더)를 고르면 다음부터는 바로 엽니다.
+
+앱은 아래 아이콘 실행기와 똑같이 Docker Desktop과 앱 컨테이너를 켜고, 창을 닫으면 같은 규칙(`DATACRAFT_CLOSE_MODE`)
+으로 끕니다. 다른 점은 창입니다. Windows 제목 표시줄이 없고, 최소화·최대화·닫기 단추까지 앱의 제목 표시줄이
+그립니다. Edge에서 앱을 설치하거나 ˄ 단추를 누를 필요가 없습니다. 실행 중인 가져오기·파이프라인이 있거나 저장하지
+않은 편집이 있으면 닫기 전에 묻습니다. 창 단추는 웹 이미지에 들어 있으므로, 업데이트 뒤
+`docker compose up --build -d`로 다시 만들어야 보입니다. 설치 파일은 `apps/desktop`에서 `npm run dist`로 만듭니다
+(`apps/desktop/README.md`). 제거는 Windows 설정의 '앱'에서 하며, 데이터와 이 폴더는 지우지 않습니다.
+
 ### 바탕화면 아이콘으로 열기
 
 한 번만 실행하면 바탕화면과 시작 메뉴에 "DataCraft Studio" 아이콘이 생깁니다.
@@ -435,6 +449,11 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+
+# 데스크톱 앱 (apps/desktop) — Electron
+npm test                     # 켜기·끄기 순서 단위 테스트
+node scripts/smoke.mjs       # 앱이 3000번에서 응답할 때, 실제 창으로 점검
+npm run dist                 # Windows 설치 파일(release/), makensis 필요
 
 # E2E 스펙 타입 검사 (tests/e2e)
 npx --no-install tsc --noEmit

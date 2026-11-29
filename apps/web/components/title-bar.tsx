@@ -2,10 +2,11 @@
 
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, ArrowRight, Download, PanelLeft, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Download, Minus, PanelLeft, Square, X } from "lucide-react";
 
 import { AppLogo } from "@/components/app-logo";
 import { Button } from "@/components/ui/button";
+import { desktopBridge, isDesktopWindow, subscribeDesktop, type DesktopBridge } from "@/lib/desktop";
 import { NAV_ITEMS, isActivePath } from "@/lib/navigation";
 import { isSidebarCollapsed, setSidebarCollapsed, subscribeSidebar } from "@/lib/sidebar";
 
@@ -14,8 +15,10 @@ import { isSidebarCollapsed, setSidebarCollapsed, subscribeSidebar } from "@/lib
  * operating system's title bar hidden (window controls overlay) it takes that
  * bar's place: it fills the area Edge reports through the titlebar-area-*
  * environment variables, the empty parts drag the window, and Edge draws the
- * minimize, maximize and close buttons to its right. Everywhere else (a
- * browser tab, the window before installing) it is the app's top toolbar.
+ * minimize, maximize and close buttons to its right. In the desktop window
+ * (Electron, ADR-035) the window has no frame at all and the bar draws those
+ * three buttons itself. Everywhere else (a browser tab, the window before
+ * installing) it is the app's top toolbar.
  */
 export function TitleBar() {
   return (
@@ -41,6 +44,7 @@ export function TitleBar() {
         </div>
         <div className="flex-1" />
         <InstallControl />
+        <WindowControls />
       </div>
     </header>
   );
@@ -155,6 +159,7 @@ const HINT_DISMISSED_KEY = "datacraft.titlebar-hint";
  * which a page cannot press itself.
  */
 export function InstallControl() {
+  const desktop = useSyncExternalStore(subscribeDesktop, isDesktopWindow, () => false);
   const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
   const [hint, setHint] = useState(false);
 
@@ -192,6 +197,10 @@ export function InstallControl() {
     };
   }, []);
 
+  // The desktop window is the installed app already.
+  if (desktop) {
+    return null;
+  }
   if (prompt) {
     return (
       <Button
@@ -234,4 +243,71 @@ export function InstallControl() {
     );
   }
   return null;
+}
+
+// Windows' own caption buttons are 46px wide and as tall as the bar.
+const windowButton =
+  "flex h-full w-[46px] items-center justify-center text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4";
+
+/**
+ * Minimize, maximize/restore and close for the desktop window (ADR-035),
+ * which has no frame of its own. Nothing is drawn anywhere else.
+ */
+export function WindowControls() {
+  const desktop = useSyncExternalStore(subscribeDesktop, isDesktopWindow, () => false);
+  if (!desktop) {
+    return null;
+  }
+  const bridge = desktopBridge();
+  return bridge ? <DesktopWindowButtons bridge={bridge} /> : null;
+}
+
+function DesktopWindowButtons({ bridge }: { bridge: DesktopBridge }) {
+  const [maximized, setMaximized] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    bridge
+      .isMaximized()
+      .then((value) => {
+        if (active) setMaximized(value);
+      })
+      .catch(() => {});
+    const stop = bridge.onMaximizedChange((value) => setMaximized(value));
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [bridge]);
+
+  const maximizeLabel = maximized ? "이전 크기로" : "최대화";
+  return (
+    <div data-window-controls className="-mr-1.5 ml-1 flex h-full self-stretch">
+      <button type="button" className={windowButton} aria-label="최소화" title="최소화" onClick={() => bridge.minimize()}>
+        <Minus strokeWidth={1.25} />
+      </button>
+      <button
+        type="button"
+        className={windowButton}
+        aria-label={maximizeLabel}
+        title={maximizeLabel}
+        onClick={() => bridge.toggleMaximize()}
+      >
+        {maximized ? (
+          <Copy strokeWidth={1.25} className="-scale-x-100" />
+        ) : (
+          <Square strokeWidth={1.25} className="size-3.5!" />
+        )}
+      </button>
+      <button
+        type="button"
+        className={`${windowButton} hover:bg-destructive hover:text-background focus-visible:bg-destructive focus-visible:text-background`}
+        aria-label="닫기"
+        title="닫기"
+        onClick={() => bridge.close()}
+      >
+        <X strokeWidth={1.25} />
+      </button>
+    </div>
+  );
 }
