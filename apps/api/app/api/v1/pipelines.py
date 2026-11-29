@@ -24,11 +24,14 @@ from app.schemas.pipelines import (
     RunListOut,
     RunOut,
     RunRequest,
+    SourceVersionsOut,
+    SourceVersionsRequest,
     ValidateRequest,
     ValidationOut,
     pipeline_out,
     row_counts_out,
     run_out,
+    source_versions_out,
     validation_out,
 )
 from app.services import transformations
@@ -180,6 +183,24 @@ def row_counts(
         session, store, settings, gate, body.graph, body.node_id
     )
     return row_counts_out(counts)
+
+
+@router.post(
+    "/pipelines/{pipeline_id}/source-versions",
+    response_model=SourceVersionsOut,
+    responses=_NOT_FOUND,
+)
+def source_versions(
+    pipeline_id: UuidPath, body: SourceVersionsRequest, session: SessionDep
+) -> SourceVersionsOut:
+    """The dataset version every source node of the given graph reads.
+
+    Says whether a newer published version exists and how its columns differ.
+    Nothing is changed: moving a source to the latest version is an edit of
+    the graph, validated and saved like any other.
+    """
+    transformations.get_pipeline(session, pipeline_id)
+    return source_versions_out(transformations.source_versions(session, body.graph))
 
 
 @router.post(

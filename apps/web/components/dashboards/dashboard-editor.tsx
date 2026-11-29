@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ArrowUp,
   ChevronLeft,
+  RefreshCw,
   CircleCheck,
   CircleDot,
   GripVertical,
@@ -29,7 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getChartData, listCharts } from "@/lib/api/charts";
 import { ApiError, toApiError } from "@/lib/api/client";
-import { getDashboard, updateDashboard } from "@/lib/api/dashboards";
+import { getDashboard, moveChartsToLatest, updateDashboard } from "@/lib/api/dashboards";
 import { useApiQuery } from "@/lib/api/use-api-query";
 import { draftKey } from "@/lib/drafts";
 import { useDraft } from "@/lib/use-draft";
@@ -45,7 +46,7 @@ import {
   settle,
   type Tile,
 } from "@/lib/dashboard/layout";
-import type { Chart, Dashboard } from "@/lib/types/api";
+import type { Chart, Dashboard, LatestVersionsResult } from "@/lib/types/api";
 import { cn } from "@/lib/utils";
 import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
@@ -386,6 +387,16 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
       {saveError ? (
         <ErrorNotice title="대시보드를 저장하지 못했습니다" error={saveError} />
       ) : null}
+      {!editing && !isDirty ? (
+        <NewerVersions
+          dashboard={saved}
+          onUpdated={(updated) => {
+            setSaved(updated);
+            setName(updated.name);
+            setTiles(tilesOf(updated));
+          }}
+        />
+      ) : null}
 
       {editing ? (
         <section
@@ -540,6 +551,113 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
         </div>
       )}
     </>
+  );
+}
+
+/** Charts of a dashboard that read an older version of their dataset, each once. */
+export function outdatedCharts(dashboard: Dashboard): Chart[] {
+  const seen = new Set<string>();
+  return dashboard.widgets.flatMap(({ chart }) => {
+    if (seen.has(chart.id) || chart.source.version_id === chart.source.latest_version_id) {
+      return [];
+    }
+    seen.add(chart.id);
+    return [chart];
+  });
+}
+
+/**
+ * "새 버전이 있는 차트" (T40): the charts on this dashboard whose dataset has
+ * a newer version, and one button that moves those that fit. A chart that
+ * does not fit the new columns stays and says why. Shown while the layout
+ * has no unsaved changes, since the answer replaces what is on screen.
+ */
+function NewerVersions({
+  dashboard,
+  onUpdated,
+}: {
+  dashboard: Dashboard;
+  onUpdated: (dashboard: Dashboard) => void;
+}) {
+  const headingId = useId();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [result, setResult] = useState<LatestVersionsResult | null>(null);
+  const outdated = outdatedCharts(dashboard);
+
+  async function move() {
+    setBusy(true);
+    setError(null);
+    try {
+      const answer = await moveChartsToLatest(dashboard.id);
+      setResult(answer);
+      onUpdated(answer.dashboard);
+    } catch (caught) {
+      setError(toApiError(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (outdated.length === 0 && result === null) {
+    return null;
+  }
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3"
+    >
+      {outdated.length > 0 ? (
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+          <div className="flex min-w-64 flex-1 flex-col gap-1">
+            <h2 id={headingId} className="text-sm font-medium">
+              새 버전이 있는 차트 {outdated.length}개
+            </h2>
+            <ul className="text-sm text-muted-foreground">
+              {outdated.map((chart) => (
+                <li key={chart.id}>
+                  <span className="text-foreground">{chart.name}</span> ·{" "}
+                  {chart.source.dataset_name} 버전 {chart.source.version_number} → 버전{" "}
+                  {chart.source.latest_version_number}
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">
+              차트 자체가 바뀌므로 같은 차트를 쓰는 다른 대시보드에도 반영됩니다. 새 열과 맞지
+              않는 차트는 그대로 둡니다.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void move()}>
+            <RefreshCw aria-hidden="true" />
+            {busy ? "바꾸는 중…" : "모두 최신 버전으로"}
+          </Button>
+        </div>
+      ) : (
+        <h2 id={headingId} className="sr-only">
+          최신 버전으로 바꾼 결과
+        </h2>
+      )}
+      {result !== null ? (
+        <div role="status" className="flex flex-col gap-1 text-sm">
+          <p>
+            {result.updated_chart_ids.length > 0
+              ? `차트 ${result.updated_chart_ids.length}개를 최신 버전으로 바꿨습니다.`
+              : "바꾼 차트가 없습니다."}
+          </p>
+          {result.skipped.map((item) => (
+            <p key={item.chart_id} className="text-warning">
+              ‘{item.chart_name}’은(는) 그대로 두었습니다: {item.message}
+              {item.details.length > 0
+                ? ` (${item.details.map((detail) => detail.message).join(" ")})`
+                : ""}
+            </p>
+          ))}
+        </div>
+      ) : null}
+      {error !== null ? (
+        <ErrorNotice title="차트를 최신 버전으로 바꾸지 못했습니다" error={error} />
+      ) : null}
+    </section>
   );
 }
 

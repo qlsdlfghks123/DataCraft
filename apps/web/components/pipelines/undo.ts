@@ -35,6 +35,8 @@ export type UndoEntry =
       settings: GraphSettings;
       /** `semanticKey` of the graph the proposal put on the canvas. */
       appliedKey: string;
+      /** What replaced the graph: an AI proposal (default) or newer source versions (T40). */
+      reason?: "proposal" | "sources";
     };
 
 /** The canvas after an undo; `settings` only when the graph settings go back too. */
@@ -154,6 +156,11 @@ export function describeUndo(entry: UndoEntry, currentKey: string): string {
   }
   if (entry.kind === "layout") {
     return "노드를 자동으로 정렬했습니다.";
+  }
+  if (entry.reason === "sources") {
+    return undoDiscardsEdits(entry, currentKey)
+      ? "원본 버전을 바꾸기 전으로 되돌리면 그 뒤의 변경도 사라집니다."
+      : "원본을 최신 버전으로 바꿨습니다.";
   }
   return undoDiscardsEdits(entry, currentKey)
     ? "AI 제안 적용 전으로 되돌리면 적용한 뒤의 변경도 사라집니다."

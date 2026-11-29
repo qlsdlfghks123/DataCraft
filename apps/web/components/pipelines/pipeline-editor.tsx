@@ -61,6 +61,7 @@ import {
   NodeCard,
   NodeIssuesContext,
   NodeRowsContext,
+  OutdatedSourcesContext,
   SourceNamesContext,
 } from "@/components/pipelines/node-card";
 import {
@@ -101,6 +102,7 @@ import {
   cancelRun,
   countNodeRows,
   getPipeline,
+  getSourceVersions,
   listRuns,
   retryRun,
   runPipeline,
@@ -132,6 +134,14 @@ import {
   wouldCreateCycle,
 } from "@/lib/pipeline/model";
 import { rowCountChange, rowCountLine } from "@/lib/pipeline/row-counts";
+import {
+  changesBreakColumns,
+  describeColumnChanges,
+  outdatedSources,
+  sourceNamesOf,
+  sourceVersionKey,
+  withLatestSources,
+} from "@/lib/pipeline/sources";
 import { RUN_POLL_INTERVAL_MS, activeRun } from "@/lib/pipeline/runs";
 import { isIncomplete } from "@/lib/pipeline/validation";
 import type {
@@ -146,6 +156,7 @@ import type {
   PipelineGraph,
   PipelineProposal,
   SchemaColumn,
+  SourceVersion,
 } from "@/lib/types/api";
 import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
@@ -318,19 +329,48 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
     return () => clearTimeout(timer);
   }, [runs.data, unfinishedRun, reloadRuns]);
 
-  // Names for source nodes, so two sources can be told apart. Only the latest
-  // version of each dataset is listed; an older version keeps a generic label.
+  // The version each source reads and whether a newer one exists (T40). Asked
+  // again whenever a source points at another version.
+  const sourcesKey = sourceVersionKey(graph);
+  const sourceVersions = useApiQuery(
+    `source-versions:${initial.id}:${sourcesKey}`,
+    async (signal) => ({
+      key: sourcesKey,
+      items: (await getSourceVersions(initial.id, graph, signal)).items,
+    }),
+  );
+  // Only an answer for the sources as they are now; never a stale one.
+  const sourceItems: SourceVersion[] = useMemo(
+    () =>
+      sourceVersions.data !== null && sourceVersions.data.key === sourcesKey
+        ? sourceVersions.data.items
+        : [],
+    [sourceVersions.data, sourcesKey],
+  );
+  const outdated = useMemo(() => outdatedSources(sourceItems), [sourceItems]);
+  const outdatedByNode = useMemo(
+    () =>
+      new Map(
+        outdated.map((item) => [item.node_id, item.latest_version_number ?? 0] as const),
+      ),
+    [outdated],
+  );
+
+  // Names for source nodes, so two sources can be told apart: the latest
+  // version of every dataset, and the version each source reads (also an
+  // older one).
   const datasets = useApiQuery("pipeline-dataset-names", (signal) =>
     listDatasets({ limit: 1000 }, signal),
   );
   const sourceNames = useMemo(
     () =>
-      new Map(
-        (datasets.data?.items ?? []).flatMap((item) =>
+      new Map([
+        ...(datasets.data?.items ?? []).flatMap((item) =>
           item.latest_version ? [[item.latest_version.id, item.name] as const] : [],
         ),
-      ),
-    [datasets.data],
+        ...sourceNamesOf(sourceVersions.data?.items ?? []),
+      ]),
+    [datasets.data, sourceVersions.data],
   );
 
   const selected = nodes.find((node) => node.selected)?.data.node ?? null;
@@ -441,6 +481,36 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
     // Show the whole proposal, also the nodes placed beside the old ones
     // (React Flow fits once the new nodes are measured).
     void fitView(FIT_VIEW_OPTIONS);
+  }
+
+  /**
+   * "모든 원본을 최신 버전으로" (T40): every outdated source reads the latest
+   * version of its dataset. An unsaved change like any edit: the graph is
+   * validated again, and one undo step puts the old versions back.
+   */
+  function moveSourcesToLatest() {
+    const next = withLatestSources(graph, sourceItems);
+    const movedKey = semanticKey(next);
+    if (movedKey === graphKey) {
+      return;
+    }
+    remember({
+      kind: "replace",
+      nodes,
+      edges,
+      settings: { on_null_comparison: policy },
+      appliedKey: movedKey,
+      reason: "sources",
+    });
+    const params = new Map(next.nodes.map((node) => [node.id, node] as const));
+    setNodes((current) =>
+      current.map((item) => {
+        const moved = params.get(item.id);
+        return moved !== undefined && moved !== item.data.node
+          ? { ...item, data: { node: moved } }
+          : item;
+      }),
+    );
   }
 
   /** The body of a question (and of its preview): the canvas as it is now, saved or not. */
@@ -670,6 +740,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   return (
     <NodeIssuesContext.Provider value={issuesByNode}>
       <NodeRowsContext.Provider value={rowsForCard}>
+      <OutdatedSourcesContext.Provider value={outdatedByNode}>
       <SourceNamesContext.Provider value={sourceNames}>
       {/* Wider than the page column: the canvas needs the room (see layout.tsx). */}
       <div
@@ -782,6 +853,10 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
 
         {saveError ? (
           <ErrorNotice title="파이프라인을 저장하지 못했습니다" error={saveError} />
+        ) : null}
+
+        {outdated.length > 0 ? (
+          <SourceUpdates items={outdated} onMove={moveSourcesToLatest} />
         ) : null}
 
         <div
@@ -978,6 +1053,9 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
                   node={selected}
                   graph={graph}
                   nodeSchemas={nodeSchemas}
+                  sourceVersion={
+                    sourceItems.find((item) => item.node_id === selected.id) ?? null
+                  }
                   onChange={(params) => updateParams(selected.id, params)}
                 />
                 {(issuesByNode.get(selected.id) ?? []).map((issue, index) =>
@@ -1044,6 +1122,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
       />
       </div>
       </SourceNamesContext.Provider>
+      </OutdatedSourcesContext.Provider>
       </NodeRowsContext.Provider>
     </NodeIssuesContext.Provider>
   );
@@ -1105,11 +1184,14 @@ function NodeForm({
   node,
   graph,
   nodeSchemas,
+  sourceVersion,
   onChange,
 }: {
   node: GraphNode;
   graph: PipelineGraph;
   nodeSchemas: Record<string, SchemaColumn[]>;
+  /** For a source node: the version it reads and the latest one (T40). */
+  sourceVersion: SourceVersion | null;
   onChange: (params: GraphNode["params"]) => void;
 }) {
   const columnsOf = (handle: string) =>
@@ -1117,7 +1199,14 @@ function NodeForm({
   const columns = columnsOf(INPUT_HANDLE);
   switch (node.type) {
     case "source":
-      return <SourceForm node={node} columns={columns} onChange={onChange} />;
+      return (
+        <SourceForm
+          node={node}
+          columns={columns}
+          sourceVersion={sourceVersion}
+          onChange={onChange}
+        />
+      );
     case "select":
       return <SelectForm node={node} columns={columns} onChange={onChange} />;
     case "rename":
@@ -1154,4 +1243,50 @@ function NodeForm({
     case "output":
       return <OutputForm node={node} columns={columns} onChange={onChange} />;
   }
+}
+
+/**
+ * The notice above the canvas when sources read older versions (T40): which
+ * ones, how their columns change, and one button that moves them all.
+ */
+function SourceUpdates({
+  items,
+  onMove,
+}: {
+  items: readonly SourceVersion[];
+  onMove: () => void;
+}) {
+  const headingId = useId();
+  const risky = items.some((item) => changesBreakColumns(item.column_changes));
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="flex flex-wrap items-start gap-x-6 gap-y-3 rounded-xl border border-warning/40 bg-warning-soft px-4 py-3"
+    >
+      <div className="flex min-w-64 flex-1 flex-col gap-1.5">
+        <h2 id={headingId} className="flex items-center gap-1.5 text-sm font-medium">
+          <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />
+          원본 {items.length}개에 새 버전이 있습니다
+        </h2>
+        <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
+          {items.map((item) => (
+            <li key={item.node_id}>
+              <span className="font-medium text-foreground">{item.dataset_name}</span>: 버전{" "}
+              {item.version_number} → 버전 {item.latest_version_number} ·{" "}
+              {describeColumnChanges(item.column_changes)}
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted-foreground">
+          {risky
+            ? "없어지거나 자료형이 바뀐 열이 있습니다. 바꾼 뒤 검증 결과를 확인하세요. "
+            : ""}
+          바꾸면 저장하지 않은 변경이 되고, 실행 취소로 되돌릴 수 있습니다.
+        </p>
+      </div>
+      <Button variant="outline" size="sm" onClick={onMove}>
+        모든 원본을 최신 버전으로
+      </Button>
+    </section>
+  );
 }

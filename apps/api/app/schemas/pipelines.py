@@ -14,7 +14,12 @@ from app.domain.nodes import ColumnSchema
 from app.domain.pipeline import NodeId, PipelineGraph, UuidText
 from app.schemas.common import ApiModel
 from app.schemas.datasets import ColumnType
-from app.services.transformations import NodeRowCounts, ValidationResult
+from app.services.transformations import (
+    ColumnChange,
+    NodeRowCounts,
+    SourceVersion,
+    ValidationResult,
+)
 from app.workers.jobs import JobRunner
 
 PipelineName = Annotated[str, Field(min_length=1, max_length=200)]
@@ -173,6 +178,44 @@ class RowCountsOut(ApiModel):
     output_rows: int | None
 
 
+class SourceVersionsRequest(ApiModel):
+    """Report the source versions of this (possibly unsaved) graph."""
+
+    graph: PipelineGraph
+
+
+class SourceColumnChangeOut(ApiModel):
+    name: str
+    change: Literal["added", "removed", "type_changed"]
+    # Type in the version the source reads; null for an added column.
+    before_type: ColumnType | None
+    # Type in the latest version; null for a removed column.
+    after_type: ColumnType | None
+
+
+class SourceVersionOut(ApiModel):
+    """The version a source node reads and the latest published version of its dataset."""
+
+    node_id: str
+    version_id: str | None
+    # ``unset``: no version chosen. ``current``: the latest version.
+    # ``outdated``: a newer version exists. ``unavailable``: the version is
+    # unknown or its dataset is archived (the graph does not validate).
+    state: Literal["unset", "current", "outdated", "unavailable"]
+    dataset_id: str | None
+    dataset_name: str | None
+    version_number: int | None
+    latest_version_id: str | None
+    latest_version_number: int | None
+    # From the version read to the latest one; empty unless ``outdated``.
+    column_changes: list[SourceColumnChangeOut]
+
+
+class SourceVersionsOut(ApiModel):
+    # One item per source node, in the order of the graph's nodes.
+    items: list[SourceVersionOut]
+
+
 class RunRequest(ApiModel):
     """Run this revision instead of the current one."""
 
@@ -296,4 +339,34 @@ def validation_out(result: ValidationResult) -> ValidationOut:
             for node_id, columns in result.node_schemas.items()
         },
         execution_order=result.execution_order,
+    )
+
+
+def _column_change_out(change: ColumnChange) -> SourceColumnChangeOut:
+    return SourceColumnChangeOut.model_validate(
+        {
+            "name": change.name,
+            "change": change.change,
+            "before_type": change.before_type,
+            "after_type": change.after_type,
+        }
+    )
+
+
+def source_versions_out(items: list[SourceVersion]) -> SourceVersionsOut:
+    return SourceVersionsOut(
+        items=[
+            SourceVersionOut(
+                node_id=item.node_id,
+                version_id=item.version_id,
+                state=item.state,
+                dataset_id=item.dataset_id,
+                dataset_name=item.dataset_name,
+                version_number=item.version_number,
+                latest_version_id=item.latest_version_id,
+                latest_version_number=item.latest_version_number,
+                column_changes=[_column_change_out(change) for change in item.column_changes],
+            )
+            for item in items
+        ]
     )

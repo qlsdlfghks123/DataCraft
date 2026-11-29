@@ -7,6 +7,7 @@ import type {
   PipelineList,
   PipelineRun,
   RecentRunList,
+  SourceVersionList,
 } from "@/lib/types/api";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -81,6 +82,23 @@ export function countNodeRows(
     method: "POST",
     headers: JSON_HEADERS,
     body: JSON.stringify({ graph, node_id: nodeId }),
+    signal,
+  });
+}
+
+/**
+ * The version every source node of the given (possibly unsaved) graph reads,
+ * and the latest published version of its dataset. Nothing is changed.
+ */
+export function getSourceVersions(
+  pipelineId: string,
+  graph: PipelineGraph,
+  signal?: AbortSignal,
+): Promise<SourceVersionList> {
+  return apiFetch<SourceVersionList>(`${pipelinePath(pipelineId)}/source-versions`, {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ graph }),
     signal,
   });
 }

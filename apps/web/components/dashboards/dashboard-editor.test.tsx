@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   listDashboards: vi.fn(),
   createDashboard: vi.fn(),
   deleteDashboard: vi.fn(),
+  moveChartsToLatest: vi.fn(),
   push: vi.fn(),
 }));
 
@@ -27,6 +28,7 @@ vi.mock("@/lib/api/dashboards", () => ({
   listDashboards: api.listDashboards,
   createDashboard: api.createDashboard,
   deleteDashboard: api.deleteDashboard,
+  moveChartsToLatest: api.moveChartsToLatest,
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: api.push, replace: vi.fn() }),
@@ -365,5 +367,73 @@ describe("DashboardsScreen", () => {
 
     await waitFor(() => expect(api.deleteDashboard).toHaveBeenCalledWith("dash-1"));
     await waitFor(() => expect(api.listDashboards).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("DashboardEditor newer versions (T40)", () => {
+  const OLD_SALES: Chart = {
+    ...SALES,
+    source: { ...SALES.source, latest_version_id: "v2", latest_version_number: 2 },
+  };
+  const OLD_TREND: Chart = {
+    ...TREND,
+    source: { ...TREND.source, latest_version_id: "v2", latest_version_number: 2 },
+  };
+  const OUTDATED = dashboard([
+    { id: "w1", chart: OLD_SALES, x: 0, y: 0, w: 6, h: 4 },
+    { id: "w2", chart: OLD_TREND, x: 6, y: 0, w: 6, h: 4 },
+    { id: "w3", chart: OLD_SALES, x: 0, y: 4, w: 6, h: 4 },
+  ]);
+
+  it("lists each chart on an older version once and moves those that fit", async () => {
+    const moved: Chart = {
+      ...OLD_SALES,
+      updated_at: "2026-11-15T00:00:00Z",
+      source: { ...OLD_SALES.source, version_id: "v2", version_number: 2 },
+    };
+    api.moveChartsToLatest.mockResolvedValue({
+      updated_chart_ids: ["c1"],
+      skipped: [
+        {
+          chart_id: "c2",
+          chart_name: "월별 매출",
+          message: "최신 버전의 열이 차트 설정과 맞지 않습니다.",
+          details: [{ field: "x", message: "‘sold_on’ 열이 없습니다." }],
+        },
+      ],
+      dashboard: dashboard([
+        { id: "w1", chart: moved, x: 0, y: 0, w: 6, h: 4 },
+        { id: "w2", chart: OLD_TREND, x: 6, y: 0, w: 6, h: 4 },
+        { id: "w3", chart: moved, x: 0, y: 4, w: 6, h: 4 },
+      ]),
+    });
+    render(<DashboardEditor dashboard={OUTDATED} />);
+
+    const notice = screen.getByRole("region", { name: "새 버전이 있는 차트 2개" });
+    expect(within(notice).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "지역별 매출 · shop 버전 1 → 버전 2",
+      "월별 매출 · shop 버전 1 → 버전 2",
+    ]);
+
+    fireEvent.click(within(notice).getByRole("button", { name: "모두 최신 버전으로" }));
+
+    expect(await screen.findByText("차트 1개를 최신 버전으로 바꿨습니다.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "‘월별 매출’은(는) 그대로 두었습니다: 최신 버전의 열이 차트 설정과 맞지 않습니다. (‘sold_on’ 열이 없습니다.)",
+      ),
+    ).toBeTruthy();
+    expect(api.moveChartsToLatest).toHaveBeenCalledWith("dash-1");
+    expect(screen.getByRole("region", { name: "새 버전이 있는 차트 1개" })).toBeTruthy();
+  });
+
+  it("offers nothing while every chart reads its latest version, or while editing", async () => {
+    const { unmount } = render(<DashboardEditor dashboard={TWO} />);
+    expect(screen.queryByRole("region", { name: /새 버전이 있는 차트/ })).toBeNull();
+    unmount();
+
+    render(<DashboardEditor dashboard={OUTDATED} />);
+    press("편집");
+    expect(screen.queryByRole("region", { name: /새 버전이 있는 차트/ })).toBeNull();
   });
 });

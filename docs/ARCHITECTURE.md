@@ -28,6 +28,7 @@
 - **ADR-023 / Conversion nodes and import preview:** 형변환(`CAST_TARGETS`의 조합만, 잘라 내지 않음)·문자 정리(고정 순서, 글자 그대로 지우기)·날짜 해석(닫힌 형식 10개)·계산 열(사칙연산·이어 붙이기, 넘치면 실패) 노드를 더한다. 모두 닫힌 목록에서 고르며 식을 실행하지 않는다. 바꿀 수 없는 값은 빈 값으로 두거나(기본) 실행을 멈춘다(개수와 예를 실행 기록에). `POST /datasets/import/preview`는 가져오기와 같은 한도·내용 검사·규칙으로 파일을 읽어 인코딩(UTF-8 → CP949 자동 선택)·시트·열·자료형·경고·처음 20행을 보여 주고 아무것도 저장하지 않는다. 가져오기는 XLSX 시트를 고를 수 있고(`sheet`), 같은 파일의 다른 시트는 중복이 아니다. 상세: `docs/decisions/ADR-023-conversion-nodes-and-import-preview.md`.
 - **ADR-024 / SQL exports, saved queries and storage:** SQL 결과 파일은 SQL 실행과 같은 게이트·쿼리 자리를 쓰고 내보내기 행 한도(`DATACRAFT_SQL_EXPORT_MAX_ROWS`, 넘으면 413, 잘라 쓰지 않음)·시간·크기 한도를 따르며, CSV 수식 방어를 그대로 쓴다. 파일은 카탈로그에 남기지 않고 `exports/.sql-results`에 한 시간만 둔다(재시작·새 내보내기 때 정리, 백업 제외). 저장 쿼리(`saved_query`, 0007)는 사용자가 이름을 붙여 저장할 때만 텍스트를 보관하고 실행하지 않는다(ADR-010 결정 6을 바꿈). `GET /settings/storage`는 항목별 용량과 `backup.ps1`이 볼륨에 남긴 `last-backup.json`의 마지막 백업 시각을 보여 준다. 상세: `docs/decisions/ADR-024-sql-exports-saved-queries-and-storage.md`.
 - **ADR-025 / Design tokens:** 색은 `globals.css` 토큰만 쓴다. 포인트 색은 짙은 청록 하나, 상태 색은 success·warning·destructive와 각 `-soft`. ECharts용 hex 사본은 `lib/design/tokens.ts`에 두고 테스트가 CSS 값·변환·대비를 확인한다. 글꼴은 시스템 글꼴 그대로(웹 폰트 없음), 다크 모드는 범위 밖. 상세: `docs/decisions/ADR-025-design-tokens.md`.
+- **ADR-026 / Newer input versions:** 원본 노드와 차트는 계속 한 버전에 고정한다. `POST /pipelines/{id}/source-versions`가 저장하지 않은 그래프의 원본마다 읽는 버전·최신 버전·열 변화를 알리고(변경 없음), 편집기의 "모든 원본을 최신 버전으로"는 저장하지 않은 변경(실행 취소 한 번)이다. `POST /dashboards/{id}/use-latest-versions`는 설정이 최신 버전의 열과 맞는 차트만 옮기고 나머지는 이유와 함께 알린다(차트 객체가 바뀌므로 다른 대시보드에도 반영). 상세: `docs/decisions/ADR-026-newer-input-versions.md`.
 
 ## 2. 시스템 구조
 
@@ -185,6 +186,7 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `PUT` | `/pipelines/{id}` | 리비전 생성 및 갱신 |
 | `POST` | `/pipelines/{id}/validate` | 정적 그래프·타입 검증(문제마다 `kind`: 설정 필요 `incomplete` / 문제 `error`) |
 | `POST` | `/pipelines/{id}/row-counts` | 저장하지 않은 그래프에서 한 노드의 입력별·출력 행 수(저장 없음, ADR-021) |
+| `POST` | `/pipelines/{id}/source-versions` | 저장하지 않은 그래프의 원본마다 읽는 버전·최신 버전·열 변화(변경 없음, ADR-026) |
 | `POST` | `/pipelines/{id}/run` | 특정 리비전 실행을 큐에 넣음(202) |
 | `GET` | `/pipelines/{id}/runs` | 실행 이력(최신순) |
 | `GET` | `/pipeline-runs?limit=` | 보관하지 않은 모든 파이프라인의 최근 실행과 파이프라인 이름(홈 화면, 최신순) |
@@ -205,6 +207,7 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` | `/charts/{id}/data` | 저장한 차트의 데이터(집계·표본·구간, 개수 제한) |
 | `GET` / `POST` | `/dashboards` | 대시보드 목록 / 생성 |
 | `GET` / `PUT` / `DELETE` | `/dashboards/{id}` | 대시보드 조회 / 이름·배치 수정 / 삭제 |
+| `POST` | `/dashboards/{id}/use-latest-versions` | 대시보드의 차트 중 최신 버전과 맞는 것을 최신 버전으로, 나머지는 이유와 함께(ADR-026) |
 | `POST` | `/datasets/{id}/archive` | 데이터셋 보관(참조가 있으면 409, 데이터는 지우지 않음) |
 | `POST` | `/pipelines/{id}/archive` | 파이프라인 보관(실행 중이면 409) |
 | `GET` | `/datasets/{id}/versions/{version_id}/provenance` | 버전의 출처(원본 파일 또는 파이프라인·리비전·실행·입력 버전, ADR-015) |

@@ -17,6 +17,8 @@ from app.schemas.dashboards import (
     DashboardListOut,
     DashboardOut,
     DashboardUpdate,
+    LatestVersionsOut,
+    SkippedChartOut,
     dashboard_out,
     summary_out,
     widget_out,
@@ -87,6 +89,40 @@ def update(dashboard_id: UuidPath, body: DashboardUpdate, session: SessionDep) -
         widgets=widget_specs(body.widgets) if body.widgets is not None else None,
     )
     return _out(session, dashboard)
+
+
+@router.post(
+    "/{dashboard_id}/use-latest-versions",
+    response_model=LatestVersionsOut,
+    responses=_NOT_FOUND,
+)
+def use_latest_versions(dashboard_id: UuidPath, session: SessionDep) -> LatestVersionsOut:
+    """Move the charts of this dashboard to the latest version of their dataset.
+
+    A chart moves only when its settings fit the latest version; the others
+    are listed in ``skipped`` with the reason. A chart is one saved object, so
+    other dashboards that show it change too. The layout is not touched.
+    """
+    dashboard = dashboards.get_dashboard(session, dashboard_id)
+    shown: list[Chart] = []
+    for widget in dashboards.widgets_of(session, dashboard):
+        chart = session.get(Chart, widget.chart_id)
+        if chart is not None:
+            shown.append(chart)
+    outcome = charts.use_latest_versions(session, shown)
+    return LatestVersionsOut(
+        updated_chart_ids=[chart.id for chart in outcome.updated],
+        skipped=[
+            SkippedChartOut(
+                chart_id=item.chart.id,
+                chart_name=item.chart.name,
+                message=item.message,
+                details=list(item.details),
+            )
+            for item in outcome.skipped
+        ],
+        dashboard=_out(session, dashboard),
+    )
 
 
 @router.delete("/{dashboard_id}", status_code=204, responses=_NOT_FOUND)

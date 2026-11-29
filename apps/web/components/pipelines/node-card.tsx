@@ -19,6 +19,9 @@ export const NodeIssuesContext = createContext<ReadonlyMap<string, GraphIssue[]>
 /** Dataset names for source nodes, shared with the cards on the canvas. */
 export const SourceNamesContext = createContext<SourceNames>(new Map());
 
+/** Latest version number per source node that reads an older version (T40). */
+export const OutdatedSourcesContext = createContext<ReadonlyMap<string, number>>(new Map());
+
 /** Rows in and out of the selected node, when they are known (`row-counts.ts`). */
 export const NodeRowsContext = createContext<{ nodeId: string; text: string } | null>(null);
 
@@ -28,6 +31,7 @@ export function NodeCard({ data, selected }: NodeProps<FlowNode>) {
   const issues = useContext(NodeIssuesContext).get(node.id) ?? [];
   const sourceNames = useContext(SourceNamesContext);
   const rows = useContext(NodeRowsContext);
+  const newerVersion = useContext(OutdatedSourcesContext).get(node.id);
   const errors = issues.filter((issue) => !isIncomplete(issue)).length;
   const incomplete = issues.length - errors;
 
@@ -80,6 +84,9 @@ export function NodeCard({ data, selected }: NodeProps<FlowNode>) {
       <p className="mt-1 truncate text-xs text-muted-foreground">
         {nodeSummary(node, sourceNames)}
       </p>
+      {newerVersion !== undefined ? (
+        <p className="mt-0.5 truncate text-xs text-warning">새 버전 {newerVersion} 있음</p>
+      ) : null}
       {rows !== null && rows.nodeId === node.id ? (
         <p className="mt-0.5 truncate text-xs text-foreground tabular-nums">
           {rows.text}

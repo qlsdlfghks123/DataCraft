@@ -9,7 +9,7 @@ from pydantic import Field
 
 from app.db.models import Dashboard, DashboardWidget
 from app.schemas.charts import ChartOut
-from app.schemas.common import UUID_PATTERN, ApiModel
+from app.schemas.common import UUID_PATTERN, ApiModel, ErrorDetail
 from app.services.dashboards import (
     GRID_COLUMNS,
     MAX_HEIGHT,
@@ -68,6 +68,23 @@ class DashboardOut(ApiModel):
     widgets: list[WidgetOut]
     created_at: datetime
     updated_at: datetime
+
+
+class SkippedChartOut(ApiModel):
+    """A chart that stayed on its version, with the reason."""
+
+    chart_id: str
+    chart_name: str
+    message: str
+    details: list[ErrorDetail]
+
+
+class LatestVersionsOut(ApiModel):
+    """Charts moved to the latest version of their dataset, and those that could not be."""
+
+    updated_chart_ids: list[str]
+    skipped: list[SkippedChartOut]
+    dashboard: DashboardOut
 
 
 class DashboardSummaryOut(ApiModel):
