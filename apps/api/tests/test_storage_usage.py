@@ -44,6 +44,8 @@ def by_key(body: dict[str, Any]) -> dict[str, tuple[int, int]]:
         (("exports", ".sql-results", "r.csv"), "temporary"),
         (("duckdb-tmp", "spill.tmp"), "temporary"),
         (("backups", "metadata-pre-0007.sqlite"), "catalog_backups"),
+        (("backups", "before-reset", "datacraft-before-reset-1.tar.gz"), "reset_backups"),
+        (("backups", "before-reset"), "catalog_backups"),
         (("last-backup.json",), "other"),
         (("notes", "x.txt"), "other"),
     ],
@@ -68,6 +70,7 @@ def test_the_items_add_up_to_what_is_stored(client: TestClient, settings: Settin
         "uploads",
         "exports",
         "catalog_backups",
+        "reset_backups",
         "temporary",
         "other",
     ]

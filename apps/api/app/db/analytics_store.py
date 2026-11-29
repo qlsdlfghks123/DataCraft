@@ -306,33 +306,37 @@ class AnalyticsStore:
         max_temp_mb: int = 2048,
     ) -> None:
         temp_dir.mkdir(parents=True, exist_ok=True)
+        self._db_path = db_path
+        self._config: dict[str, str | bool | int | float | list[str]] = {
+            "enable_external_access": False,
+            "autoinstall_known_extensions": False,
+            "autoload_known_extensions": False,
+            "allow_community_extensions": False,
+            "python_enable_replacements": False,
+            "memory_limit": f"{memory_limit_mb}MB",
+            "temp_directory": str(temp_dir),
+            # A query that spills to disk cannot fill the volume.
+            "max_temp_directory_size": f"{max_temp_mb}MiB",
+        }
         self._write_lock = threading.RLock()
         self._closed = False
-        self._conn = duckdb.connect(
-            str(db_path),
-            config={
-                "enable_external_access": False,
-                "autoinstall_known_extensions": False,
-                "autoload_known_extensions": False,
-                "allow_community_extensions": False,
-                "python_enable_replacements": False,
-                "memory_limit": f"{memory_limit_mb}MB",
-                "temp_directory": str(temp_dir),
-                # A query that spills to disk cannot fill the volume.
-                "max_temp_directory_size": f"{max_temp_mb}MiB",
-            },
-        )
-        try:
-            self._conn.execute("SET lock_configuration = true")
-            self._verify_settings()
-        except BaseException:
-            self._conn.close()
-            raise
+        self._conn = self._connect()
 
-    def _verify_settings(self) -> None:
+    def _connect(self) -> duckdb.DuckDBPyConnection:
+        conn = duckdb.connect(str(self._db_path), config=self._config)
+        try:
+            conn.execute("SET lock_configuration = true")
+            self._verify_settings(conn)
+        except BaseException:
+            conn.close()
+            raise
+        return conn
+
+    @staticmethod
+    def _verify_settings(conn: duckdb.DuckDBPyConnection) -> None:
         """Fail closed if the security configuration did not take effect."""
         names = ", ".join(f"'{name}'" for name in _REQUIRED_SETTINGS)
-        rows = self._conn.execute(
+        rows = conn.execute(
             f"SELECT name, lower(value) FROM duckdb_settings() WHERE name IN ({names})"  # noqa: S608
         ).fetchall()
         actual = dict(rows)
@@ -359,6 +363,35 @@ class AnalyticsStore:
             if not self._closed:
                 self._closed = True
                 self._conn.close()
+
+    @contextmanager
+    def frozen_file(self) -> Iterator[Path]:
+        """Hold off every write, flush the write-ahead log and yield the database file.
+
+        While the context is open the file is complete and does not change, so
+        it can be copied as it is (the backup before a storage reset, ADR-032).
+        """
+        with self._write_lock, self._cursor() as cursor:
+            cursor.execute("CHECKPOINT")
+            yield self._db_path
+
+    def recreate(self) -> None:
+        """Replace the database with a new, empty one (storage reset, ADR-032).
+
+        Dropping tables does not shrink a DuckDB file, so the file itself is
+        removed and created again with the same locked-down configuration.
+        Cursors opened before this point stop working.
+        """
+        with self._write_lock:
+            if self._closed:
+                raise AnalyticsStoreError("store is closed")
+            self._closed = True
+            self._conn.close()
+            self._db_path.unlink(missing_ok=True)
+            self._db_path.with_name(f"{self._db_path.name}.wal").unlink(missing_ok=True)
+            self._conn = self._connect()
+            self._closed = False
+        logger.info("analytics database recreated")
 
     def ping(self) -> bool:
         try:

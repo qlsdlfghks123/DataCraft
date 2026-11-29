@@ -45,12 +45,12 @@ describe("StorageOverview (T33)", () => {
     await screen.findByRole("table", { name: "항목별 사용 용량" });
     const text = cells();
     expect(text).toEqual(
-      expect.arrayContaining(["200 KiB", "3 MiB", "1.5 KiB", "2", "100 B", "0 B"]),
+      expect.arrayContaining(["200 KB", "3 MB", "1.5 KB", "2", "100 B", "0 B"]),
     );
     expect(text.some((cell) => cell?.startsWith("분석 데이터"))).toBe(true);
     expect(text.some((cell) => cell?.startsWith("업데이트 전 카탈로그 백업"))).toBe(true);
     expect(text).toContain("합계");
-    expect(screen.getByText("50 GiB")).toBeTruthy();
+    expect(screen.getByText("50 GB")).toBeTruthy();
     expect(screen.getByText(/백업 기록이 없습니다/)).toBeTruthy();
   });
 
@@ -68,7 +68,7 @@ describe("StorageOverview (T33)", () => {
     render(<StorageOverview />);
 
     expect(await screen.findByText("datacraft-datacraft-studio-20261125-210500.tar.gz")).toBeTruthy();
-    expect(screen.getByText(/12 MiB/)).toBeTruthy();
+    expect(screen.getByText(/12 MB/)).toBeTruthy();
     expect(screen.queryByText(/백업 기록이 없습니다/)).toBeNull();
   });
 

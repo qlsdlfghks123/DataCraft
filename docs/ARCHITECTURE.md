@@ -34,6 +34,7 @@
 - **ADR-029 / Dashboard filters and table widgets:** 대시보드는 공통 필터 정의(`date_range`·`number_range`·`values`, 최대 6개)를 저장하고, 보는 사람이 고른 값은 저장하지 않는다. 필터는 같은 이름의 열이 맞는 자료형으로 있는 차트에만 적용되고, 나머지 차트는 필터 없이 그리며 이유를 보인다. SQL은 서버가 저장된 정의로 만든다(확인한 열, 매개변수 값). 위젯은 차트 대신 같은 숫자를 표로 보일 수 있다(`display`). ADR-016의 "대시보드 필터·표 위젯 없음"을 바꾼다. 상세: `docs/decisions/ADR-029-dashboard-filters-and-table-widgets.md`.
 - **ADR-030 / Dashboard print and chart images:** 대시보드 PDF는 브라우저 인쇄("PDF로 저장")로 만든다. 인쇄 스타일은 A4 가로에 앱 메뉴·버튼·필터 막대를 숨기고 적용한 필터를 문구로 남기며, 차트 SVG에 `viewBox`를 넣어 타일에 맞춰 줄인다. 차트 이미지는 그려진 SVG를 캔버스에 2배로 그려 PNG로 내려받는다. 서버 작업과 네트워크 요청이 없다. 상세: `docs/decisions/ADR-030-dashboard-print-and-chart-images.md`.
 - **ADR-031 / Pivot and window nodes:** `pivot`은 사용자가 적은 값(최대 50개, 값마다 새 열 이름)만 열로 펼치므로 결과 열이 데이터와 무관하게 설정으로 정해진다(목록에 없는 값의 행은 제외). 칸 계산은 `group_by`와 같다. `window`는 닫힌 여섯 계산(누적합, 이전 행 값, 증감, 증감률, 순위, 비중)을 그룹(`partition_by`)과 순서(`order_by`)에 따라 새 열로 더하고, 행은 입력 순서로 되돌린다. 상세: `docs/decisions/ADR-031-pivot-and-window-nodes.md`.
+- **ADR-032 / Storage reset:** 설정 화면에서 저장 데이터를 처음 설치한 상태로 되돌린다. 카탈로그의 모든 기록(스키마는 유지), 분석 데이터베이스(파일을 새로 만듦), `uploads`·`exports` 파일을 지우고 `backups` 폴더와 `.env`는 남긴다. 기본으로 먼저 `backups/before-reset`에 `backup.ps1`과 같은 구성의 `.tar.gz`·`.sha256`을 쓰며(`restore.ps1 -Replace`로 복원), 백업이 안 되면 아무것도 지우지 않는다. 확인 문구는 서버도 검사하고, 파이프라인·SQL 실행 중이면 거부한다. 상세: `docs/decisions/ADR-032-storage-reset.md`.
 
 ## 2. 시스템 구조
 

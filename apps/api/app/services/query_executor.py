@@ -118,6 +118,11 @@ class QueryRegistry:
                 self._running.pop(query_id, None)
                 self._cancelled.discard(query_id)
 
+    def running_count(self) -> int:
+        """How many queries (and SQL result exports) are running now."""
+        with self._lock:
+            return len(self._running)
+
     def cancel(self, query_id: str) -> bool:
         """Stop a running query. False when no query with this id is running."""
         with self._lock:

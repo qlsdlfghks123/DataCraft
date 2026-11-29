@@ -29,7 +29,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           tabIndex={-1}
           // A size container: a screen that needs more than the page column
           // (the pipeline editor) sizes itself from this element's width.
-          className="@container flex-1 overflow-y-auto outline-none print:overflow-visible"
+          // `relative` makes this scroll container the containing block of
+          // absolutely positioned content (sr-only captions, popovers). Without
+          // it such an element is placed against <body>, sticks out below the
+          // window at its in-flow position and gives the whole page a second
+          // scrollbar next to this one (the settings page's table caption did).
+          className="@container relative flex-1 overflow-y-auto outline-none print:overflow-visible"
         >
           <div className="mx-auto flex max-w-6xl flex-col gap-6 px-8 py-8 print:max-w-none print:gap-4 print:p-0">
             {children}

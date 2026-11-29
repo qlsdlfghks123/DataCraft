@@ -1,15 +1,25 @@
-"""Read-only view of the limits the server enforces, for display in the UI."""
+"""The limits the server enforces, what storage holds, and resetting the stored data."""
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
+from pydantic import Field
 
 from app.core.config import SettingsDep
-from app.schemas.common import ApiModel
+from app.db.sqlite import SessionDep
+from app.schemas.common import ApiModel, ErrorResponse
 from app.services.file_validation import EXTENSION_FORMATS
 from app.services.parsing import SUPPORTED_ENCODINGS
+from app.services.recovery import ReconcileReport
+from app.services.storage_reset import (
+    RESET_CONFIRMATION,
+    ResetCounts,
+    check_confirmation,
+    count_contents,
+    reset_storage,
+)
 from app.services.storage_usage import StorageKey, storage_usage
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -109,6 +119,104 @@ def get_storage(settings: SettingsDep) -> StorageUsageOut:
             if last is None
             else LastBackupOut(
                 finished_at=last.finished_at, file_name=last.file_name, size_bytes=last.size_bytes
+            )
+        ),
+    )
+
+
+class ResetCountsOut(ApiModel):
+    """What a reset removes, as the catalog lists it (archived items included)."""
+
+    datasets: int
+    dataset_versions: int
+    uploaded_files: int
+    pipelines: int
+    charts: int
+    dashboards: int
+    saved_queries: int
+    exports: int
+
+
+def _counts_out(counts: ResetCounts) -> ResetCountsOut:
+    return ResetCountsOut(**counts.__dict__)
+
+
+class StorageResetPreviewOut(ApiModel):
+    counts: ResetCountsOut
+    #: The text the person types to confirm (also checked by the server).
+    confirmation: str
+
+
+class StorageResetRequest(ApiModel):
+    confirmation: str = Field(max_length=100)
+    #: Write an archive to backups/before-reset first (strongly recommended).
+    backup: bool = True
+
+
+class ResetBackupOut(ApiModel):
+    #: The archive's name in the volume's backups/before-reset folder (no path).
+    file_name: str
+    size_bytes: int
+    sha256: str
+
+
+class StorageResetOut(ApiModel):
+    removed: ResetCountsOut
+    #: None when the reset ran without a backup.
+    backup: ResetBackupOut | None
+
+
+@router.get("/storage/reset", response_model=StorageResetPreviewOut)
+def preview_reset(session: SessionDep) -> StorageResetPreviewOut:
+    """What a reset of the stored data would remove (ADR-032). Changes nothing."""
+    return StorageResetPreviewOut(
+        counts=_counts_out(count_contents(session)), confirmation=RESET_CONFIRMATION
+    )
+
+
+@router.post(
+    "/storage/reset",
+    response_model=StorageResetOut,
+    responses={
+        400: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
+        507: {"model": ErrorResponse},
+    },
+)
+def reset(
+    body: StorageResetRequest, request: Request, settings: SettingsDep, session: SessionDep
+) -> StorageResetOut:
+    """Remove every original file, all analytics data and everything built on them (ADR-032).
+
+    Refused unless ``confirmation`` is the exact text from the preview, and while
+    a pipeline, SQL query, import or quality report is running. Unless ``backup``
+    is false, an archive restore.ps1 can restore is written first; nothing is
+    removed when it cannot be written. The backups folder is never touched.
+    """
+    check_confirmation(body.confirmation)
+    state = request.app.state
+    result = reset_storage(
+        session=session,
+        engine=state.engine,
+        settings=settings,
+        store=state.analytics_store,
+        runner=state.job_runner,
+        import_gate=state.import_gate,
+        quality_gate=state.quality_gate,
+        query_registry=state.query_registry,
+        backup=body.backup,
+    )
+    # The catalog and the analytics store agree again: both are empty.
+    state.reconcile_report = ReconcileReport()
+    backup = result.backup
+    return StorageResetOut(
+        removed=_counts_out(result.removed),
+        backup=(
+            None
+            if backup is None
+            else ResetBackupOut(
+                file_name=backup.file_name, size_bytes=backup.size_bytes, sha256=backup.sha256
             )
         ),
     )

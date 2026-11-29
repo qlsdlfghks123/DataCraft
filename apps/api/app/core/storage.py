@@ -20,6 +20,8 @@ ANALYTICS_TEMP_DIRNAME = "duckdb-tmp"
 SQL_RESULTS_DIRNAME = ".sql-results"
 #: Written by scripts/backup.ps1 after a verified backup (ADR-024).
 LAST_BACKUP_FILENAME = "last-backup.json"
+#: Under the catalog's ``backups`` folder: archives written before a storage reset (ADR-032).
+RESET_BACKUP_DIRNAME = "before-reset"
 
 
 class StoragePathError(ValueError):

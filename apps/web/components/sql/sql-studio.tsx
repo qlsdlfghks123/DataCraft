@@ -516,7 +516,7 @@ export function SqlStudio() {
               한도: 결과 최대 {formatNumber(limits.data.sql_max_rows)}행 · 실행 시간{" "}
               {formatNumber(limits.data.sql_timeout_seconds)}초 · 동시 실행{" "}
               {formatNumber(limits.data.sql_max_concurrent)}개 · 메모리{" "}
-              {formatNumber(limits.data.sql_memory_limit_mb)} MiB
+              {formatNumber(limits.data.sql_memory_limit_mb)} MB
             </p>
           ) : null}
         </section>

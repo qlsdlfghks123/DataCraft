@@ -23,6 +23,7 @@ from app.core.storage import (
     ANALYTICS_TEMP_DIRNAME,
     EXPORTS_DIRNAME,
     LAST_BACKUP_FILENAME,
+    RESET_BACKUP_DIRNAME,
     SQL_RESULTS_DIRNAME,
     STAGING_DIRNAME,
     UPLOADS_DIRNAME,
@@ -30,7 +31,14 @@ from app.core.storage import (
 from app.db.sqlite import BACKUP_DIRNAME, METADATA_FILENAME
 
 StorageKey = Literal[
-    "catalog", "analytics", "uploads", "exports", "catalog_backups", "temporary", "other"
+    "catalog",
+    "analytics",
+    "uploads",
+    "exports",
+    "catalog_backups",
+    "reset_backups",
+    "temporary",
+    "other",
 ]
 #: The order the items are listed in.
 STORAGE_KEYS: tuple[StorageKey, ...] = (
@@ -39,6 +47,7 @@ STORAGE_KEYS: tuple[StorageKey, ...] = (
     "uploads",
     "exports",
     "catalog_backups",
+    "reset_backups",
     "temporary",
     "other",
 )
@@ -86,6 +95,9 @@ def classify(parts: tuple[str, ...]) -> StorageKey:
     if top == ANALYTICS_TEMP_DIRNAME:
         return "temporary"
     if top == BACKUP_DIRNAME:
+        # Archives written before a storage reset (ADR-032) sit in their own folder.
+        if second == RESET_BACKUP_DIRNAME and len(parts) > 2:
+            return "reset_backups"
         return "catalog_backups"
     return "other"
 

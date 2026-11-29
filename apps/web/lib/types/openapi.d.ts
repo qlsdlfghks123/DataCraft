@@ -1105,6 +1105,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/storage/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Reset
+         * @description What a reset of the stored data would remove (ADR-032). Changes nothing.
+         */
+        get: operations["preview_reset_api_v1_settings_storage_reset_get"];
+        put?: never;
+        /**
+         * Reset
+         * @description Remove every original file, all analytics data and everything built on them (ADR-032).
+         *
+         *     Refused unless ``confirmation`` is the exact text from the preview, and while
+         *     a pipeline, SQL query, import or quality report is running. Unless ``backup``
+         *     is false, an archive restore.ps1 can restore is written first; nothing is
+         *     removed when it cannot be written. The backups folder is never touched.
+         */
+        post: operations["reset_api_v1_settings_storage_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sql/exports": {
         parameters: {
             query?: never;
@@ -3295,6 +3324,37 @@ export interface components {
             /** Renames */
             renames?: components["schemas"]["Rename"][];
         };
+        /** ResetBackupOut */
+        ResetBackupOut: {
+            /** File Name */
+            file_name: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /**
+         * ResetCountsOut
+         * @description What a reset removes, as the catalog lists it (archived items included).
+         */
+        ResetCountsOut: {
+            /** Charts */
+            charts: number;
+            /** Dashboards */
+            dashboards: number;
+            /** Dataset Versions */
+            dataset_versions: number;
+            /** Datasets */
+            datasets: number;
+            /** Exports */
+            exports: number;
+            /** Pipelines */
+            pipelines: number;
+            /** Saved Queries */
+            saved_queries: number;
+            /** Uploaded Files */
+            uploaded_files: number;
+        };
         /** RevisionOut */
         RevisionOut: {
             /**
@@ -3874,7 +3934,28 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "catalog" | "analytics" | "uploads" | "exports" | "catalog_backups" | "temporary" | "other";
+            key: "catalog" | "analytics" | "uploads" | "exports" | "catalog_backups" | "reset_backups" | "temporary" | "other";
+        };
+        /** StorageResetOut */
+        StorageResetOut: {
+            backup: components["schemas"]["ResetBackupOut"] | null;
+            removed: components["schemas"]["ResetCountsOut"];
+        };
+        /** StorageResetPreviewOut */
+        StorageResetPreviewOut: {
+            /** Confirmation */
+            confirmation: string;
+            counts: components["schemas"]["ResetCountsOut"];
+        };
+        /** StorageResetRequest */
+        StorageResetRequest: {
+            /**
+             * Backup
+             * @default true
+             */
+            backup: boolean;
+            /** Confirmation */
+            confirmation: string;
         };
         /**
          * StorageUsageOut
@@ -7527,6 +7608,122 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_reset_api_v1_settings_storage_reset_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageResetPreviewOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reset_api_v1_settings_storage_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageResetOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Insufficient Storage */
+            507: {
                 headers: {
                     [name: string]: unknown;
                 };

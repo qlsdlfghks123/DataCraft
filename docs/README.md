@@ -161,6 +161,7 @@ API가 시작할 때 카탈로그(SQLite)가 최신 스키마로 자동 마이�
 | `exports/<uuid>.<csv\|parquet>` | 내보낸 파일 |
 | `exports/.sql-results/` | SQL 결과 파일(한 시간 뒤·앱 재시작 때 지워짐, 백업에서 뺌) |
 | `backups/` | 마이그레이션 전 카탈로그 사본 |
+| `backups/before-reset/` | 설정 화면에서 저장 데이터를 초기화하기 전에 만든 백업(`.tar.gz`와 `.sha256`) |
 | `last-backup.json` | `backup.ps1`이 남긴 마지막 백업 기록(시각·파일 이름·크기) |
 
 설정 화면의 "데이터 저장 위치"에서 항목별 사용 용량, 디스크 남은 공간, 마지막 백업 시각을 볼 수 있습니다.
@@ -191,6 +192,26 @@ powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\da
 다른 PC로 옮길 때: 새 PC에 2절대로 설치하고 `docker compose up --build -d`를 한 번 실행한 뒤(이미지
 준비), 백업 파일과 `.sha256` 파일을 `backups\`에 복사해 `-Replace`로 복원합니다.
 
+### 저장 데이터 초기화 (설정 화면)
+
+설정 → 데이터 저장 위치 → "저장 데이터 초기화…"는 원본 파일, 분석 데이터, 그리고 이것으로 만든 데이터셋·
+파이프라인·차트·대시보드·저장한 쿼리·품질 진단·내보낸 파일을 모두 지워 처음 설치한 상태로 되돌립니다.
+`backups` 폴더와 `.env` 설정은 남습니다. 확인 대화상자에서 지울 항목의 개수를 보여 주고, `데이터 초기화`를
+그대로 입력해야 실행됩니다. 파이프라인이나 SQL 쿼리가 실행 중이면 초기화하지 않습니다.
+
+기본으로 먼저 지울 데이터 전체를 볼륨의 `backups/before-reset/`에 백업합니다(위 `backup.ps1`의 백업과 같은
+구성이라 `restore.ps1`로 복원됩니다). 디스크 공간이 모자라 백업할 수 없으면 아무것도 지우지 않습니다. 되돌리려면
+프로젝트 폴더의 PowerShell에서 백업을 PC의 `backups\`로 꺼낸 뒤 복원합니다.
+
+```powershell
+New-Item -ItemType Directory -Force backups | Out-Null; docker compose cp api:/app/storage/backups/before-reset/. backups
+powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\datacraft-before-reset-<시각>.tar.gz -Replace
+```
+
+복원은 볼륨 전체를 백업 내용으로 바꾸므로 볼륨 안의 `backups/before-reset/` 백업도 사라집니다. 먼저 위 첫 줄로
+PC에 꺼내 두세요. 필요 없어진 초기화 전 백업은 `docker compose exec api rm /app/storage/backups/before-reset/<파일>`
+으로 지웁니다.
+
 ### 완전히 지우기
 
 먼저 백업한 뒤에만 합니다. 아래 두 번째 명령은 모든 데이터를 되돌릴 수 없게 지웁니다.
@@ -204,6 +225,8 @@ docker volume rm datacraft-studio_datacraft_storage
 
 `.env.example`을 `.env`로 복사해 값을 바꾸고 `docker compose up -d`로 다시 시작합니다. `.env`는 Git에서
 제외됩니다. API 키나 계정은 필요 없습니다(선택 기능인 AI 도우미만 OpenAI 키가 필요하며 6절). 설정 화면의 "사용 제한"에 서버가 실제로 적용 중인 값이 나옵니다.
+화면은 크기를 Windows 탐색기처럼 KB·MB·GB(1 KB = 1,024바이트)로 표시합니다. 아래 표의 MiB와 같은 크기이므로
+`.env` 값의 뜻은 그대로입니다(예: 52428800바이트는 화면에 50 MB).
 
 | 값 | 기본 | 뜻 |
 |---|---|---|

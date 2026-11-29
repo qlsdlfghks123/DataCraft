@@ -970,7 +970,7 @@ describe("SqlStudio result files (T33)", () => {
     expect(request.format).toBe("csv");
     expect(request.queryId).not.toBe(api.runSql.mock.calls[0][0].queryId);
     expect(link.getAttribute("href")).toBe(`/backend/sql/exports/${EXPORTED.id}`);
-    expect(within(results()).getByText(/5,000행 · 2열 · 2 KiB/)).toBeTruthy();
+    expect(within(results()).getByText(/5,000행 · 2열 · 2 KB/)).toBeTruthy();
     expect(within(results()).getByText(/글자 3칸 앞에 작은따옴표/)).toBeTruthy();
     expect(within(results()).getByText(/까지 받을 수 있습니다/)).toBeTruthy();
   });

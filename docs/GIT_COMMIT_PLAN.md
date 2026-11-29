@@ -60,6 +60,8 @@
 | T43 | 반복 보고 | `feat(dashboards): add shared filters and table widgets` | chart data pytest, migration test, web unit tests |
 | T44 | 반복 보고 | `feat(dashboards): print dashboards and save chart images` | web unit tests |
 | T45 | 반복 보고 | `feat(pipeline): add pivot and window calculation nodes` | node golden tests, web unit tests |
+| T46 | 설정 수정 | `fix(web): show sizes as KB/MB/GB instead of KiB/MiB/GiB`, `fix(web): keep absolutely positioned content inside the page column` | web unit tests, e2e layout |
+| T47 | 설정 수정 | `feat(settings): reset stored data with a backup first` | storage reset tests, web unit tests |
 
 실제 파일 분포에 따라 `feat`, `fix`, `test`, `chore`, `docs` 등의 접두어를 조정할 수 있지만, 목적과 순서는 유지한다.
 
