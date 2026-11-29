@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Shipped with the desktop window (ADR-035): no network, no inline script. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <title>DataCraft Studio</title>
+    <link rel="stylesheet" href="start.css" />
+    <script src="start.js" defer></script>
+  </head>
+  <body>
+    <header class="title-bar">
+      <span class="brand">
+        <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="#00666b" />
+          <g fill="#fafcfc">
+            <rect x="15" y="14" width="7" height="36" />
+            <path d="M26 14H31A18 18 0 0 1 46.59 23H26Z" />
+            <path d="M26 27.5H48.43A18 18 0 0 1 48.43 36.5H26Z" />
+            <path d="M26 41H46.59A18 18 0 0 1 31 50H26Z" />
+          </g>
+        </svg>
+        DataCraft Studio
+      </span>
+      <div class="window-controls" id="window-controls">
+        <button type="button" id="minimize" aria-label="최소화" title="최소화">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" /></svg>
+        </button>
+        <button type="button" id="maximize" aria-label="최대화" title="최대화">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1" /></svg>
+        </button>
+        <button type="button" id="close" class="close" aria-label="닫기" title="닫기">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <p id="status" role="status" aria-live="polite">앱 상태를 확인하는 중입니다…</p>
+      <div id="progress" class="progress" aria-hidden="true"><span></span></div>
+      <p id="detail" class="detail" hidden></p>
+      <div id="actions" class="actions" hidden>
+        <button type="button" id="retry" class="primary" hidden>다시 시도</button>
+        <button type="button" id="choose" hidden>프로젝트 폴더 고르기</button>
+      </div>
+    </main>
+  </body>
+</html>

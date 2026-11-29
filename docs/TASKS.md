@@ -297,6 +297,11 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
   - 수용 기준: 사이드바 숨기기 단추로 사이드바가 접히고 다시 펴지며 새로 고침 뒤에도 유지된다. 뒤로/앞으로는 갈 곳이 없으면 비활성화된다. 설치 후 ˄ 단추를 한 번 누르면 이후 아이콘으로 열 때 Windows 제목 표시줄 없이 열리고, 빈 곳을 끌어 창을 옮길 수 있다.
   - 테스트: `components/title-bar.test.tsx`, Chromium 설치 가능 검사(설치 오류 없음), 사용자 PC Edge에서 설치·실행.
 
+- [x] **T50 — Electron 데스크톱 창 (1단계, 백엔드는 Docker)**
+  - Edge 설치형 앱 창과 PowerShell 실행기를 `apps/desktop`의 Electron 창으로 바꾼다. 프레임 없는 창에서 앱의 제목 표시줄이 최소화·최대화·닫기까지 그리고(`window.datacraftDesktop`), 켜기·끄기는 ADR-033 순서를 그대로 옮긴다. 설치 파일은 현재 사용자에게 설치되는 NSIS(ADR-035). Docker 없이 실행(2단계)은 PC 메모리 측정 뒤 사용자가 결정한다.
+  - 수용 기준: 설치 파일로 설치한 아이콘을 누르면 Windows 제목 표시줄 없는 창이 열리고 창 단추 세 개가 동작한다. 빈 곳을 끌어 옮기고 두 번 눌러 최대화한다. 창을 닫으면 ADR-033과 같은 순서로 정리되고 `launcher.log`에 `[desktop]`으로 남는다. 아이콘을 다시 누르면 열린 창이 앞으로 온다. 다른 주소로 이동하거나 새 창을 열 수 없다.
+  - 테스트: `apps/desktop` `npm test`(22개), `scripts/smoke.mjs`(xvfb의 실제 Electron 창), `apps/web` `npm test`(title-bar 9개 포함 644개), lint·typecheck, 사용자 PC 설치·실행.
+
 ## 작업별 기록 템플릿
 
 ```text

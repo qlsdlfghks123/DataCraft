@@ -36,6 +36,7 @@
 - **ADR-031 / Pivot and window nodes:** `pivot`은 사용자가 적은 값(최대 50개, 값마다 새 열 이름)만 열로 펼치므로 결과 열이 데이터와 무관하게 설정으로 정해진다(목록에 없는 값의 행은 제외). 칸 계산은 `group_by`와 같다. `window`는 닫힌 여섯 계산(누적합, 이전 행 값, 증감, 증감률, 순위, 비중)을 그룹(`partition_by`)과 순서(`order_by`)에 따라 새 열로 더하고, 행은 입력 순서로 되돌린다. 상세: `docs/decisions/ADR-031-pivot-and-window-nodes.md`.
 - **ADR-032 / Storage reset:** 설정 화면에서 저장 데이터를 처음 설치한 상태로 되돌린다. 카탈로그의 모든 기록(스키마는 유지), 분석 데이터베이스(파일을 새로 만듦), `uploads`·`exports` 파일을 지우고 `backups` 폴더와 `.env`는 남긴다. 기본으로 먼저 `backups/before-reset`에 `backup.ps1`과 같은 구성의 `.tar.gz`·`.sha256`을 쓰며(`restore.ps1 -Replace`로 복원), 백업이 안 되면 아무것도 지우지 않는다. 확인 문구는 서버도 검사하고, 파이프라인·SQL 실행 중이면 거부한다. 상세: `docs/decisions/ADR-032-storage-reset.md`.
 - **ADR-033 / Close stops Docker:** 바탕화면 아이콘으로 연 Edge 앱 창은 앱 전용 프로필을 쓰고, 실행기(`scripts/open-app.ps1`)가 그 창을 지켜보다 마지막 창이 닫히면 앱 컨테이너를 `stop`하고(볼륨 그대로) `docker desktop stop`, 실행 중인 WSL 배포판이 없으면 `wsl --shutdown`으로 VmmemWSL까지 내린다. 다른 컨테이너가 돌고 있으면 Docker Desktop을 끌지 묻는다(`DATACRAFT_CLOSE_MODE=ask|docker|app|none`). 상세: `docs/decisions/ADR-033-close-stops-docker.md`.
+- **ADR-035 / Electron desktop window:** `apps/desktop`의 Electron 창이 Edge 앱 창과 PowerShell 실행기를 대신한다(백엔드는 Docker 그대로). 프레임 없는 창이고 제목 표시줄이 preload의 `window.datacraftDesktop`으로 최소화·최대화·닫기를 그린다. 켜기·끄기는 ADR-033 순서를 `src/stack.ts`로 옮겼고, 실행 중 작업·저장 안 한 편집이 있으면 닫기 전에 묻는다. 앱 주소 밖 이동과 새 창은 막는다. 설치 파일은 electron-builder `dir` + `makensis`(현재 사용자 설치, 자동 업데이트 없음). 상세: `docs/decisions/ADR-035-electron-desktop-window.md`.
 
 ## 2. 시스템 구조
 

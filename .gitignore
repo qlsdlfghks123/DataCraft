@@ -49,6 +49,9 @@ htmlcov/
 build/
 dist/
 
+# --- Desktop app build output (apps/desktop) ---
+/apps/desktop/release/
+
 # --- Test artifacts ---
 test-results/
 playwright-report/

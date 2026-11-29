@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 afterEach(() => {
+  delete (window as unknown as { datacraftDesktop?: unknown }).datacraftDesktop;
   delete document.documentElement.dataset.sidebar;
   delete (window as unknown as { navigation?: unknown }).navigation;
   vi.restoreAllMocks();
@@ -74,5 +75,67 @@ describe("TitleBar", () => {
   it("names the current section", () => {
     render(<TitleBar />);
     expect(screen.getByText("데이터셋")).toBeTruthy();
+  });
+
+  it("draws no window buttons outside the desktop window", () => {
+    render(<TitleBar />);
+    expect(screen.queryByRole("button", { name: "최소화" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "닫기" })).toBeNull();
+  });
+});
+
+describe("TitleBar in the desktop window", () => {
+  function installBridge(maximized = false) {
+    let notify: (value: boolean) => void = () => {};
+    const bridge = {
+      minimize: vi.fn(),
+      toggleMaximize: vi.fn(),
+      close: vi.fn(),
+      isMaximized: vi.fn(() => Promise.resolve(maximized)),
+      onMaximizedChange: vi.fn((listener: (value: boolean) => void) => {
+        notify = listener;
+        return () => {
+          notify = () => {};
+        };
+      }),
+    };
+    (window as unknown as { datacraftDesktop?: unknown }).datacraftDesktop = bridge;
+    return { bridge, notify: (value: boolean) => notify(value) };
+  }
+
+  it("minimizes, maximizes and closes the window through the bridge", async () => {
+    const user = userEvent.setup();
+    const { bridge } = installBridge();
+    render(<TitleBar />);
+
+    await user.click(await screen.findByRole("button", { name: "최소화" }));
+    await user.click(screen.getByRole("button", { name: "최대화" }));
+    await user.click(screen.getByRole("button", { name: "닫기" }));
+    expect(bridge.minimize).toHaveBeenCalledOnce();
+    expect(bridge.toggleMaximize).toHaveBeenCalledOnce();
+    expect(bridge.close).toHaveBeenCalledOnce();
+  });
+
+  it("follows the window's maximized state", async () => {
+    const { notify } = installBridge(true);
+    render(<TitleBar />);
+
+    expect(await screen.findByRole("button", { name: "이전 크기로" })).toBeTruthy();
+    act(() => notify(false));
+    expect(screen.getByRole("button", { name: "최대화" })).toBeTruthy();
+  });
+
+  it("does not offer installing the app", async () => {
+    installBridge();
+    render(<TitleBar />);
+    await screen.findByRole("button", { name: "최소화" });
+    act(() => {
+      const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+        prompt: () => Promise.resolve(),
+        userChoice: Promise.resolve(),
+      });
+      window.dispatchEvent(event);
+    });
+    expect(screen.queryByRole("button", { name: "앱으로 설치" })).toBeNull();
   });
 });
