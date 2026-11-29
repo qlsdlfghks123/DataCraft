@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, CircleCheck, CircleDot, Save } from "lucide-react";
 
 import { ChartView } from "@/components/charts/chart-view";
 import { ErrorNotice } from "@/components/error-notice";
@@ -18,6 +18,7 @@ import { getDataset, listDatasets } from "@/lib/api/datasets";
 import { useApiQuery } from "@/lib/api/use-api-query";
 import { draftKey } from "@/lib/drafts";
 import { useDraft } from "@/lib/use-draft";
+import { ChartTypeIcon } from "@/lib/charts/icons";
 import {
   AGGREGATE_LABELS,
   BAR_SORT_LABELS,
@@ -62,6 +63,7 @@ type ChartEdits = {
   draft: ChartDraft;
 };
 
+/** Back to the list when the chart itself could not be shown. */
 function BackLink() {
   return (
     <Link
@@ -448,20 +450,31 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
         onSave={save}
         onDiscard={discardEdits}
       />
-      <BackLink />
       <PageHeader
+        breadcrumb={[{ label: "차트 목록", href: "/charts" }]}
         title={saved ? saved.name : "새 차트"}
         description="데이터셋의 열과 집계 방법을 고르면 서버가 값을 계산해 차트로 그립니다."
         actions={
           <>
-            <p role="status" className="self-center text-sm text-muted-foreground">
-              {saved === null
-                ? "저장 전"
-                : isDirty
-                  ? "저장하지 않은 변경 사항이 있습니다"
-                  : "저장됨"}
+            <p
+              role="status"
+              className="flex items-center gap-1.5 self-center text-sm text-muted-foreground"
+            >
+              {saved === null ? null : isDirty ? (
+                <CircleDot aria-hidden="true" className="size-4 text-warning" />
+              ) : (
+                <CircleCheck aria-hidden="true" className="size-4 text-success" />
+              )}
+              <span>
+                {saved === null
+                  ? "저장 전"
+                  : isDirty
+                    ? "저장하지 않은 변경 사항이 있습니다"
+                    : "저장됨"}
+              </span>
             </p>
             <Button disabled={!canSave} onClick={() => void save()}>
+              <Save aria-hidden="true" />
               {saving ? "저장 중…" : "저장"}
             </Button>
           </>
@@ -482,7 +495,7 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
       <div className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-6">
         <form
           aria-label="차트 설정"
-          className="flex flex-col gap-4"
+          className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
@@ -567,45 +580,53 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
             )}
           </div>
 
-          <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 text-sm font-medium">차트 종류</legend>
-            <div className="grid grid-cols-2 gap-1.5">
-              {CHART_TYPES.map((type) => (
-                <label
-                  key={type}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-sm",
-                    "has-[:checked]:border-primary has-[:checked]:bg-muted has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="chart-type"
-                    value={type}
-                    checked={draft.chartType === type}
-                    className="accent-primary outline-none"
-                    onChange={() => change({ chartType: type })}
-                  />
-                  {CHART_TYPE_LABELS[type]}
-                </label>
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {CHART_TYPE_HINTS[draft.chartType]}
-            </p>
-          </fieldset>
+          <div className="border-t border-border pt-4">
+            <fieldset className="flex flex-col gap-1.5">
+              <legend className="mb-1.5 text-sm font-medium">차트 종류</legend>
+              <div className="grid grid-cols-2 gap-1.5">
+                {CHART_TYPES.map((type) => (
+                  <label
+                    key={type}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-sm hover:bg-muted",
+                      "has-[:checked]:border-primary has-[:checked]:bg-accent has-[:checked]:text-accent-foreground has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="chart-type"
+                      value={type}
+                      checked={draft.chartType === type}
+                      className="accent-primary outline-none"
+                      onChange={() => change({ chartType: type })}
+                    />
+                    <ChartTypeIcon type={type} className="size-4 text-muted-foreground" />
+                    {CHART_TYPE_LABELS[type]}
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {CHART_TYPE_HINTS[draft.chartType]}
+              </p>
+            </fieldset>
+          </div>
 
           {version ? (
-            <TypeFields draft={draft} columns={columns} onChange={change} />
+            <div className="flex flex-col gap-4 border-t border-border pt-4">
+              <TypeFields draft={draft} columns={columns} onChange={change} />
+            </div>
           ) : null}
         </form>
 
-        <section aria-labelledby="chart-preview-heading" className="flex min-w-0 flex-col gap-3">
-          <h2 id="chart-preview-heading" className="text-lg font-semibold">
+        <section
+          aria-labelledby="chart-preview-heading"
+          className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4"
+        >
+          <h2 id="chart-preview-heading" className="text-base font-semibold">
             미리보기
           </h2>
           {!version ? (
-            <p className="rounded-lg border border-dashed border-border px-4 py-16 text-center text-sm text-muted-foreground">
+            <p className="rounded-lg bg-muted/50 px-4 py-16 text-center text-sm text-muted-foreground">
               {detail.error
                 ? detail.error.message
                 : pickedDataset
@@ -613,7 +634,7 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
                   : "데이터셋을 고르면 차트를 만들 수 있습니다."}
             </p>
           ) : config === null ? (
-            <div className="rounded-lg border border-dashed border-border px-4 py-10 text-sm text-muted-foreground">
+            <div className="rounded-lg bg-muted/50 px-4 py-10 text-sm text-muted-foreground">
               <p>차트를 그리려면 다음을 정해 주세요.</p>
               <ul className="mt-2 list-disc pl-5">
                 {check.problems.map((problem) => (

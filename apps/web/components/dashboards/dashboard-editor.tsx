@@ -9,8 +9,13 @@ import {
   ArrowRight,
   ArrowUp,
   ChevronLeft,
+  CircleCheck,
+  CircleDot,
   GripVertical,
   LayoutDashboard,
+  Pencil,
+  Plus,
+  Save,
   X,
 } from "lucide-react";
 
@@ -79,6 +84,7 @@ function signature(tiles: readonly EditorTile[]): string {
     .join("|");
 }
 
+/** Back to the list when the dashboard itself could not be shown. */
 function BackLink() {
   return (
     <Link
@@ -328,8 +334,8 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
           reset();
         }}
       />
-      <BackLink />
       <PageHeader
+        breadcrumb={[{ label: "대시보드 목록", href: "/dashboards" }]}
         title={saved.name}
         description={
           editing
@@ -339,13 +345,22 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
         actions={
           editing ? (
             <>
-              <p role="status" className="self-center text-sm text-muted-foreground">
-                {isDirty ? "저장하지 않은 변경 사항이 있습니다" : "저장됨"}
+              <p
+                role="status"
+                className="flex items-center gap-1.5 self-center text-sm text-muted-foreground"
+              >
+                {isDirty ? (
+                  <CircleDot aria-hidden="true" className="size-4 text-warning" />
+                ) : (
+                  <CircleCheck aria-hidden="true" className="size-4 text-success" />
+                )}
+                <span>{isDirty ? "저장하지 않은 변경 사항이 있습니다" : "저장됨"}</span>
               </p>
               <Button variant="outline" disabled={!isDirty || saving} onClick={reset}>
                 변경 취소
               </Button>
               <Button disabled={!canSave} onClick={() => void save()}>
+                <Save aria-hidden="true" />
                 {saving ? "저장 중…" : "저장"}
               </Button>
               <Button variant="outline" onClick={() => setEditing(false)}>
@@ -354,6 +369,7 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
             </>
           ) : (
             <Button variant="outline" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden="true" />
               편집
             </Button>
           )
@@ -374,7 +390,7 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
       {editing ? (
         <section
           aria-label="대시보드 설정"
-          className="flex flex-wrap items-end gap-4 rounded-lg border border-border px-4 py-3"
+          className="flex flex-wrap items-end gap-4 rounded-xl border border-border bg-card px-4 py-3"
         >
           <div className="flex w-64 flex-col gap-1.5">
             <Label htmlFor={nameId}>대시보드 이름</Label>
@@ -407,6 +423,7 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
                 disabled={!pickedChart || isFull}
                 onClick={addChart}
               >
+                <Plus aria-hidden="true" />
                 차트 추가
               </Button>
             </div>
@@ -452,7 +469,7 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
               role="listitem"
               aria-label={tile.chart.name}
               data-layout={`${tile.x},${tile.y},${tile.w},${tile.h}`}
-              className="relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
+              className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card"
               style={{
                 gridColumn: `${tile.x + 1} / span ${tile.w}`,
                 gridRow: `${tile.y + 1} / span ${tile.h}`,

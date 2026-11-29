@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChartColumn } from "lucide-react";
+import { ChartColumn, Plus } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
@@ -19,6 +19,7 @@ import {
 import { deleteChart, listCharts } from "@/lib/api/charts";
 import { ApiError, toApiError } from "@/lib/api/client";
 import { useApiQuery } from "@/lib/api/use-api-query";
+import { ChartTypeIcon } from "@/lib/charts/icons";
 import { CHART_TYPE_LABELS, describeChart } from "@/lib/charts/model";
 import { formatDateTime } from "@/lib/format";
 import type { Chart } from "@/lib/types/api";
@@ -92,6 +93,7 @@ export function ChartsScreen() {
 
   const newChartLink = (
     <Link href="/charts/new" className={buttonVariants({ className: "w-fit" })}>
+      <Plus aria-hidden="true" />
       새 차트 만들기
     </Link>
   );
@@ -127,7 +129,7 @@ export function ChartsScreen() {
   return (
     <section aria-labelledby="chart-list-heading" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-4">
-        <h2 id="chart-list-heading" className="text-lg font-semibold">
+        <h2 id="chart-list-heading" className="text-base font-semibold">
           저장한 차트
         </h2>
         {newChartLink}
@@ -135,7 +137,7 @@ export function ChartsScreen() {
       {deleteError ? (
         <ErrorNotice title="차트를 삭제하지 못했습니다" error={deleteError} />
       ) : null}
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto rounded-xl border border-border bg-card">
         <Table>
           <caption className="sr-only">저장한 차트 목록</caption>
           <TableHeader>
@@ -161,7 +163,15 @@ export function ChartsScreen() {
                     {chart.name}
                   </Link>
                 </TableCell>
-                <TableCell>{CHART_TYPE_LABELS[chart.chart_type]}</TableCell>
+                <TableCell>
+                  <span className="flex items-center gap-1.5">
+                    <ChartTypeIcon
+                      type={chart.chart_type}
+                      className="size-4 shrink-0 text-muted-foreground"
+                    />
+                    {CHART_TYPE_LABELS[chart.chart_type]}
+                  </span>
+                </TableCell>
                 <TableCell className="max-w-64 truncate text-muted-foreground">
                   {describeChart(chart.config)}
                 </TableCell>
@@ -177,7 +187,7 @@ export function ChartsScreen() {
                     ) : null}
                   </span>
                 </TableCell>
-                <TableCell className="text-muted-foreground">
+                <TableCell className="text-muted-foreground tabular-nums">
                   {formatDateTime(chart.updated_at)}
                 </TableCell>
                 <TableCell className="text-right">
