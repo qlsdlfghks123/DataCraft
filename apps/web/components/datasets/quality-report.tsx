@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { PreviewTable } from "@/components/datasets/preview-table";
 import { TypeBadge } from "@/components/datasets/type-badge";
 import { ErrorNotice } from "@/components/error-notice";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge, type StatusTone } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -60,6 +60,12 @@ import type {
   QualityFinding,
   QualityReport,
 } from "@/lib/types/api";
+
+/** Impact levels as status tones: icon and words, never color alone. */
+const LEVEL_TONES: Record<QualityFinding["level"], StatusTone> = {
+  warning: "warning",
+  info: "muted",
+};
 
 type QualityReportPanelProps = {
   versionId: string;
@@ -117,7 +123,7 @@ export function QualityReportPanel({ versionId, timeoutSeconds }: QualityReportP
   return (
     <section aria-labelledby="quality-heading" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id="quality-heading" className="text-lg font-semibold">
+        <h2 id="quality-heading" className="text-base font-semibold">
           품질 진단
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -359,12 +365,9 @@ function FindingList({ title, findings }: { title: string; findings: QualityFind
             key={`${finding.code}-${finding.column ?? ""}-${index}`}
             className="flex items-start gap-2 text-sm"
           >
-            <Badge
-              variant={finding.level === "warning" ? "destructive" : "secondary"}
-              className="mt-0.5"
-            >
-              {LEVEL_LABELS[finding.level]}
-            </Badge>
+            <span className="mt-0.5 shrink-0">
+              <StatusBadge tone={LEVEL_TONES[finding.level]}>{LEVEL_LABELS[finding.level]}</StatusBadge>
+            </span>
             <span>{finding.message}</span>
           </li>
         ))}
@@ -384,7 +387,7 @@ function ReportView({ report }: { report: QualityReport }) {
         {formatNumber(report.duration_ms)}ms
       </p>
 
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <dl className="grid grid-cols-5 divide-x divide-border rounded-xl border border-border bg-card">
         <Stat label="행" value={`${formatNumber(report.row_count)}`} />
         <Stat label="열" value={`${formatNumber(report.column_count)}`} />
         <Stat
@@ -489,9 +492,9 @@ function FindingSummary({
               </TableHead>
               <TableCell>
                 <span className="flex items-center gap-1.5">
-                  <Badge variant={row.finding.level === "warning" ? "destructive" : "secondary"}>
+                  <StatusBadge tone={LEVEL_TONES[row.finding.level]}>
                     {LEVEL_LABELS[row.finding.level]}
-                  </Badge>
+                  </StatusBadge>
                   {row.label}
                 </span>
               </TableCell>
@@ -603,9 +606,9 @@ function FindingRowsView({
 }
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className="rounded-lg border border-border p-3">
+    <div className="px-4 py-3">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-lg font-semibold tabular-nums">
+      <dd className="mt-1 text-xl font-semibold tabular-nums">
         {value}
         {note ? <span className="ml-1 text-xs font-normal text-muted-foreground">({note})</span> : null}
       </dd>
