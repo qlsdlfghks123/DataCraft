@@ -351,18 +351,17 @@ function Watch-AppWindow {
     }
 }
 
-# Edge (Chromium) names an installed web app after its manifest id, here the
-# start URL (app/manifest.ts sets id "/"): the first 16 bytes of its SHA-256
-# written with the letters a-p instead of the hex digits 0-f.
-function Get-WebAppId([string]$manifestId) {
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try { $hash = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($manifestId)) }
-    finally { $sha.Dispose() }
-    return -join ($hash[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
-}
-
-function Test-WebAppInstalled([string]$appId) {
-    return Test-Path -LiteralPath (Join-Path $edgeProfile "Default\Web Applications\Manifest Resources\$appId")
+# The installed app, if any: the app's own profile holds only DataCraft, so
+# the one folder under "Manifest Resources" is named after its app id. (Edge
+# does not derive that id the way Chromium documents it, so it is read, not
+# computed.)
+function Get-InstalledWebAppId {
+    $resources = Join-Path $edgeProfile 'Default\Web Applications\Manifest Resources'
+    if (-not (Test-Path -LiteralPath $resources)) { return $null }
+    $found = @(Get-ChildItem -LiteralPath $resources -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^[a-p]{32}$' } | Sort-Object LastWriteTime -Descending)
+    if ($found.Count -eq 0) { return $null }
+    return $found[0].Name
 }
 
 function Open-AppWindow {
@@ -377,8 +376,8 @@ function Open-AppWindow {
         # Installed (its own "install" button), the window opens as the
         # installed app, which can hide the operating system's title bar
         # (ADR-034); before that it is a plain app window.
-        $appId = Get-WebAppId $appUrl
-        $target = if (Test-WebAppInstalled $appId) { @("--app-id=$appId", '--profile-directory=Default') } else { @("--app=$appUrl", '--window-size=1440,900') }
+        $appId = Get-InstalledWebAppId
+        $target = if ($appId) { @("--app-id=$appId", '--profile-directory=Default') } else { @("--app=$appUrl", '--window-size=1440,900') }
         Write-Log "opening the app window ($($target[0]))"
         Start-Process -FilePath $edge -ArgumentList ($target + @(
                 "--user-data-dir=`"$edgeProfile`"",

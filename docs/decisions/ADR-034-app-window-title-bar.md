@@ -35,8 +35,9 @@
    설치한 앱은 처음에 Edge 제목 표시줄이 보이고, 그 줄의 ˄(제목 표시줄 숨기기) 단추를 한 번 누르면 이후 계속
    숨긴 상태로 열린다(Chromium 기본값, 앱마다 기억). 앱은 설치됐지만 겹쳐 그리기가 꺼져 있으면 한 줄 안내를 보인다.
    실행기(`open-app.ps1`)는 앱 전용 프로필에 설치된 앱이 있으면 `--app-id`로 설치된 창을 열고, 없으면 예전처럼
-   `--app` 창을 연다. 앱 id는 매니페스트 id(`http://localhost:<포트>/`)의 SHA-256 앞 16바이트를 a~p 글자로 쓴 값이다
-   (Chromium 규칙). 그래서 매니페스트의 `id`는 `/`로 고정한다.
+   `--app` 창을 연다. 앱 id는 프로필의 `Default\Web Applications\Manifest Resources` 아래 폴더 이름에서 읽는다
+   (이 프로필에는 DataCraft만 설치된다). Chromium 문서의 규칙(매니페스트 id의 SHA-256)으로 계산한 값은 이 PC의
+   Edge 158이 붙인 id와 달랐다(2026-11-30 확인).
 6. **로고.** 짙은 청록(primary) 둥근 사각형 안에 기둥 하나와 데이터 행 세 줄로 자른 "D". 원본은 `app/icon.svg`
    하나이고, `apps/web/scripts/make-icons.mjs`가 파비콘(16~256px ICO, 바탕화면 아이콘과 실행기 창 아이콘도 이 파일),
    apple-icon, 매니페스트 아이콘(192·512·maskable)을 만든다. 앱 안에서는 `components/app-logo.tsx`가 같은 경로를

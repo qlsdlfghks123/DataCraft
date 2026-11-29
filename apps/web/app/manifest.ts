@@ -7,8 +7,8 @@ import { COLOR_TOKENS } from "@/lib/design/tokens";
  * window can hide the operating system's title bar ("window controls
  * overlay"): the app then draws its own title bar (components/title-bar.tsx)
  * and Edge keeps only the minimize, maximize and close buttons on top of it.
- * The `id` decides the installed app's id, which scripts/open-app.ps1
- * computes to open the installed window; keep it "/".
+ * Keep `id` "/": Edge identifies the installed app by it, and changing it
+ * would install a second app beside the first.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
