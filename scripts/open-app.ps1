@@ -1,4 +1,5 @@
-# Opens DataCraft Studio in its own Edge app window (no address bar or tabs).
+# Opens DataCraft Studio in its own Edge app window (no address bar or tabs)
+# and, when that window is closed, stops the app again.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts/open-app.ps1
 #   powershell -ExecutionPolicy Bypass -File scripts/open-app.ps1 -Project datacraft-e2e -Port 3100 -NoWindow
@@ -10,6 +11,22 @@
 # 'docker compose up --build -d' (README section 3). Without containers they
 # are created from the installed images; without images nothing is built and
 # the user is told how to install.
+#
+# The window uses an Edge profile of its own (under %LOCALAPPDATA%), so its
+# windows can be told apart from the user's other Edge windows. This script
+# then stays in the background until the last DataCraft window is closed and
+# does what DATACRAFT_CLOSE_MODE in .env (or -CloseMode) says (ADR-033):
+#   ask    (default) stop the app's containers; then quit Docker Desktop and
+#          shut down the then idle WSL VM (VmmemWSL). If other containers are
+#          still running, ask first whether to quit Docker Desktop as well.
+#   docker the same, without asking.
+#   app    stop the app's containers; quit Docker Desktop only when no other
+#          container is running.
+#   none   leave everything running (the behaviour before ADR-033).
+# 'wsl --shutdown' runs only when no WSL distribution is running any more, so
+# another distribution (Ubuntu, ...) is never stopped. Containers are stopped,
+# never removed; volumes (the app's data) are not touched. What happened is
+# written to %LOCALAPPDATA%\DataCraftStudio\launcher.log.
 #
 # A small window shows progress while it waits. The Korean messages live in
 # open-app.messages.json (UTF-8) so that this file stays ASCII, which Windows
@@ -23,6 +40,10 @@ param(
     # Seconds to wait for Docker Desktop, then for the app to answer.
     [int]$DockerTimeout = 240,
     [int]$AppTimeout = 180,
+    # What closing the last app window stops. Default: DATACRAFT_CLOSE_MODE
+    # from the project's .env, else 'ask'.
+    [ValidateSet('', 'ask', 'docker', 'app', 'none')]
+    [string]$CloseMode = '',
     [switch]$NoWindow
 )
 
@@ -31,21 +52,30 @@ $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $PSScriptRoot
 $messages = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot 'open-app.messages.json') | ConvertFrom-Json
 
-if ($Port -le 0) {
-    $Port = 3000
-    $envFile = Join-Path $root '.env'
-    if (Test-Path -LiteralPath $envFile) {
-        foreach ($line in Get-Content -LiteralPath $envFile) {
-            if ($line -match '^\s*WEB_PORT\s*=\s*(\d+)\s*$') { $Port = [int]$Matches[1] }
-        }
+$envPort = 3000
+$envCloseMode = 'ask'
+$envFile = Join-Path $root '.env'
+if (Test-Path -LiteralPath $envFile) {
+    foreach ($line in Get-Content -LiteralPath $envFile) {
+        if ($line -match '^\s*WEB_PORT\s*=\s*(\d+)\s*$') { $envPort = [int]$Matches[1] }
+        if ($line -match '^\s*DATACRAFT_CLOSE_MODE\s*=\s*(ask|docker|app|none)\s*$') { $envCloseMode = $Matches[1].ToLowerInvariant() }
     }
 }
+if ($Port -le 0) { $Port = $envPort }
+if (-not $CloseMode) { $CloseMode = $envCloseMode }
 # Compose reads WEB_PORT for the published port and the allowed hosts.
 $env:WEB_PORT = "$Port"
 $env:DOCKER_CLI_HINTS = 'false'
 $appUrl = "http://localhost:$Port/"
 $healthUrl = "http://127.0.0.1:$Port/backend/health"
 $composeFile = Join-Path $root 'compose.yaml'
+$compose = @('compose', '-p', $Project, '-f', $composeFile)
+$dataDir = Join-Path $env:LOCALAPPDATA 'DataCraftStudio'
+$edgeProfile = Join-Path $dataDir "edge-$Project"
+$logFile = Join-Path $dataDir 'launcher.log'
+$wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
+# wsl.exe writes UTF-16 unless told otherwise.
+$env:WSL_UTF8 = '1'
 
 # --- progress window -----------------------------------------------------------
 $script:form = $null
@@ -160,6 +190,163 @@ function Wait-Until([scriptblock]$condition, [int]$seconds) {
     return (& $condition)
 }
 
+# --- locks ---------------------------------------------------------------------
+# launch: held while starting the app and while stopping it, so the two never
+#         overlap. A second click while starting does nothing.
+# watch:  held by the one launcher that waits for the app's windows to close.
+# stop:   held while stopping; a click then waits and starts the app again.
+$launchLock = New-Object System.Threading.Mutex($false, "Local\DataCraftStudioLauncher-$Project")
+$watchLock = New-Object System.Threading.Mutex($false, "Local\DataCraftStudioWatcher-$Project")
+$stopLock = New-Object System.Threading.Mutex($false, "Local\DataCraftStudioStopping-$Project")
+
+function Enter-Lock($lock, [int]$milliseconds = 0) {
+    try { return $lock.WaitOne($milliseconds) }
+    catch [System.Threading.AbandonedMutexException] { return $true }
+}
+
+function Exit-Lock($lock) {
+    try { $lock.ReleaseMutex() } catch { }
+}
+
+function Write-Log([string]$text) {
+    try {
+        if (-not (Test-Path -LiteralPath $dataDir)) { $null = New-Item -ItemType Directory -Path $dataDir -Force }
+        if ((Test-Path -LiteralPath $logFile) -and (Get-Item -LiteralPath $logFile).Length -gt 256KB) {
+            Move-Item -LiteralPath $logFile -Destination "$logFile.old" -Force
+        }
+        $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        Add-Content -LiteralPath $logFile -Value "$stamp [$Project] $text" -Encoding UTF8
+    }
+    catch { }
+}
+
+# --- the app window ----------------------------------------------------------------
+# Browser processes of the app's own Edge profile (not its helper processes).
+function Get-AppBrowserIds {
+    $found = @()
+    foreach ($process in @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction SilentlyContinue)) {
+        $line = $process.CommandLine
+        if ($line -and $line.IndexOf($edgeProfile, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and $line -notmatch '--type=') {
+            $found += [int]$process.ProcessId
+        }
+    }
+    return $found
+}
+
+$script:browserIds = @()
+function Test-AppWindow {
+    # Cheap check on the known processes first; look them up again only when
+    # none of them shows a window.
+    foreach ($pass in 1, 2) {
+        if ($pass -eq 2) { $script:browserIds = @(Get-AppBrowserIds) }
+        foreach ($id in $script:browserIds) {
+            $process = Get-Process -Id $id -ErrorAction SilentlyContinue
+            if ($process -and $process.MainWindowHandle -ne [IntPtr]::Zero) { return $true }
+        }
+    }
+    return $false
+}
+
+# --- stopping ------------------------------------------------------------------------
+function Get-Lines([string]$text) {
+    return @(($text -replace "`0", '') -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
+function Get-RunningWsl {
+    $installed = @(Get-Lines (Invoke-Quiet $wsl @('--list', '--quiet') 30).Out)
+    # With nothing running wsl prints a (localized) sentence instead of names;
+    # only names of installed distributions count.
+    return @(Get-Lines (Invoke-Quiet $wsl @('--list', '--running', '--quiet') 30).Out | Where-Object { $installed -contains $_ })
+}
+
+function Get-RunningContainers([string[]]$filter = @()) {
+    $result = Invoke-Quiet 'docker' (@('ps', '--format', '{{.ID}} {{.Names}}') + $filter) 30
+    if ($result.Code -ne 0) { return @() }
+    return @(Get-Lines $result.Out | ForEach-Object {
+            $parts = $_ -split ' ', 2
+            [pscustomobject]@{ Id = $parts[0]; Name = $parts[1] }
+        })
+}
+
+function Confirm-StopDocker($others) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $names = @($others | Select-Object -First 3 | ForEach-Object { $_.Name }) -join ', '
+    if ($others.Count -gt 3) { $names = $messages.askDockerMore -f $names, ($others.Count - 3) }
+    $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false }
+    try {
+        $answer = [System.Windows.Forms.MessageBox]::Show($owner, ($messages.askDocker -f $others.Count, $names), $messages.title, 'YesNo', 'Question', 'Button1')
+    }
+    finally { $owner.Dispose() }
+    return $answer -eq [System.Windows.Forms.DialogResult]::Yes
+}
+
+function Stop-AppStack {
+    Write-Log "app window closed; close mode '$CloseMode'"
+    if (-not (Test-Docker)) { Write-Log 'Docker is not running; nothing to stop'; return }
+
+    # 1. The app's own containers. Stopped, not removed; the volume stays.
+    $result = Invoke-Quiet 'docker' ($compose + @('stop')) 180
+    $left = @(Get-RunningContainers @('--filter', "label=com.docker.compose.project=$Project"))
+    if ($left.Count -gt 0) {
+        # For example the AI relay when its profile is no longer in .env.
+        $result = Invoke-Quiet 'docker' (@('stop') + @($left | ForEach-Object { $_.Id })) 120
+    }
+    Write-Log "app containers stopped (exit $($result.Code))"
+
+    # 2. Docker Desktop, unless other containers keep it busy.
+    $others = @(Get-RunningContainers)
+    if ($others.Count -gt 0) {
+        $names = @($others | ForEach-Object { $_.Name }) -join ', '
+        $stopDocker = switch ($CloseMode) {
+            'docker' { $true }
+            'ask' { Confirm-StopDocker $others }
+            default { $false }
+        }
+        if (-not $stopDocker) { Write-Log "Docker Desktop left running for other containers: $names"; return }
+        Write-Log "quitting Docker Desktop although other containers run: $names"
+    }
+    $result = Invoke-Quiet 'docker' @('desktop', 'stop') 180
+    Write-Log "docker desktop stop (exit $($result.Code))"
+    if ($result.Code -ne 0) { return }
+
+    # 3. The WSL VM (VmmemWSL). It ends by itself a minute after its last
+    # distribution stops; shut it down right away when nothing else uses it.
+    $null = Wait-Until { @(Get-RunningWsl | Where-Object { $_ -like 'docker-desktop*' }).Count -eq 0 } 60
+    $running = @(Get-RunningWsl)
+    if ($running.Count -gt 0) { Write-Log "WSL left running for: $($running -join ', ')"; return }
+    $result = Invoke-Quiet $wsl @('--shutdown') 60
+    Write-Log "wsl --shutdown (exit $($result.Code))"
+}
+
+# Called with the launch lock held, right after the app window was opened.
+function Watch-AppWindow {
+    # Keep the launch lock until the window shows, so a watcher that is about
+    # to stop the app sees it.
+    if (-not (Wait-Until { Test-AppWindow } 30)) { Write-Log 'app window not found; not watching it'; return }
+    # Another launcher already watches this profile's windows (all of them).
+    if (-not (Enter-Lock $watchLock)) { return }
+    Exit-Lock $launchLock
+    Write-Log 'watching the app window'
+    while ($true) {
+        $closedChecks = 0
+        while ($closedChecks -lt 3) {
+            Start-Sleep -Seconds 2
+            if (Test-AppWindow) { $closedChecks = 0 } else { $closedChecks++ }
+        }
+        $null = Enter-Lock $stopLock
+        $null = Enter-Lock $launchLock -1
+        # A click may have opened a new window in the meantime.
+        if (Test-AppWindow) { Exit-Lock $launchLock; Exit-Lock $stopLock; continue }
+        # Leftover processes of the app's own profile (never the user's Edge).
+        foreach ($id in @(Get-AppBrowserIds)) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+        try { Stop-AppStack } catch { Write-Log "stopping failed: $($_.Exception.Message)" }
+        Exit-Lock $launchLock
+        Exit-Lock $stopLock
+        Exit-Lock $watchLock
+        exit 0
+    }
+}
+
 function Open-AppWindow {
     Close-Status
     if ($NoWindow) { Write-Output "READY $appUrl"; exit 0 }
@@ -168,17 +355,30 @@ function Open-AppWindow {
         (Join-Path $env:ProgramFiles 'Microsoft\Edge\Application\msedge.exe')
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if ($edge) {
-        Start-Process -FilePath $edge -ArgumentList "--app=$appUrl", '--window-size=1440,900'
+        if (-not (Test-Path -LiteralPath $edgeProfile)) { $null = New-Item -ItemType Directory -Path $edgeProfile -Force }
+        Start-Process -FilePath $edge -ArgumentList @(
+            "--app=$appUrl", '--window-size=1440,900', "--user-data-dir=`"$edgeProfile`"",
+            '--no-first-run', '--no-default-browser-check',
+            # A new profile is otherwise signed in to the Windows account on its
+            # own and opens a sync consent dialog over the app.
+            '--disable-features=msImplicitSignin', '--disable-sync'
+        )
+        if ($CloseMode -ne 'none') { Watch-AppWindow }
     }
     else {
         Start-Process $appUrl
     }
+    Exit-Lock $launchLock
     exit 0
 }
 
-# One launcher at a time: a second click while starting does nothing.
-$mutex = New-Object System.Threading.Mutex($false, "Local\DataCraftStudioLauncher-$Project")
-if (-not $mutex.WaitOne(0)) { exit 0 }
+if (-not (Enter-Lock $launchLock)) {
+    # Starting already: a second click does nothing.
+    if (Enter-Lock $stopLock) { Exit-Lock $stopLock; exit 0 }
+    # Stopping after the window was closed: wait, then start again.
+    Show-Status $messages.closing
+    if (-not (Wait-Until { Enter-Lock $launchLock 0 } 300)) { Stop-WithError $messages.closingTimeout }
+}
 
 # --- 1. already running ---------------------------------------------------------
 if (Test-App) { Open-AppWindow }
@@ -203,7 +403,6 @@ if (-not (Test-Docker)) {
 # give that a moment before starting anything.
 if (-not (Wait-Until { Test-App } 10)) {
     Show-Status $messages.startingApp
-    $compose = @('compose', '-p', $Project, '-f', $composeFile)
     $existing = (Invoke-Quiet 'docker' ($compose + @('ps', '-a', '-q')) 30).Out
     if ($existing -and $existing.Trim()) {
         $result = Invoke-Quiet 'docker' ($compose + @('start')) 120

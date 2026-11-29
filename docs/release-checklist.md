@@ -118,6 +118,8 @@ docker compose -p datacraft-e2e down -v
    열리는지. 스크립트 동작은 창 없이도 확인한다:
    `powershell -ExecutionPolicy Bypass -File scripts/open-app.ps1 -Project datacraft-e2e -Port 3100 -NoWindow`
    (컨테이너 없음·실행 중·멈춤에서 `READY`, 끝나면 `docker compose -p datacraft-e2e down -v`).
+   앱 창을 닫으면 앱 컨테이너가 멈추고, 다른 컨테이너가 없으면 Docker Desktop이 꺼지고 1분 안에 작업 관리자에서
+   VmmemWSL이 사라지는지, 다른 컨테이너가 있으면 끌지 묻는지(ADR-033, `%LOCALAPPDATA%\DataCraftStudio\launcher.log`).
 7. **편집 보호:** 차트 이름을 고친 뒤 왼쪽 메뉴를 누르면 "저장하고 이동 / 변경 버리고 이동 / 계속 편집"을 묻고,
    새로고침하면 "이 브라우저에 저장하지 않은 편집 내용이 있습니다"와 복구·버리기가 나오는지.
 8. **숫자 정밀도:** `amount` 열에 `12345678901234567.89`가 있는 CSV를 불러오면 자료형이 "정밀 소수"이고
