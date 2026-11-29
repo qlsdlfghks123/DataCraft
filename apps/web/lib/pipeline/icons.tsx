@@ -1,6 +1,8 @@
 import {
   ArrowDownUp,
   ListPlus,
+  Table2,
+  TrendingUp,
   ShieldCheck,
   Calendar,
   Calculator,
@@ -40,6 +42,8 @@ export const NODE_ICONS: Record<GraphNodeType, LucideIcon> = {
   drop_duplicates: CopyX,
   sort: ArrowDownUp,
   group_by: Sigma,
+  pivot: Table2,
+  window: TrendingUp,
   join: Merge,
   union: ListPlus,
   check: ShieldCheck,

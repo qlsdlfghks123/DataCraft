@@ -180,6 +180,15 @@ _NODE_NOTES: dict[str, str] = {
     "check": "passes its input on unchanged; during a run it counts the rows breaking each "
     "rule (not_null, unique over columns, range with inclusive min/max, allowed_values) and "
     "stops the run (on_fail stop) or records a warning (warn); empty values only break not_null",
+    "pivot": "one row per distinct index combination and one new column per listed value of "
+    "pivot_column (string, integer, boolean or date; each value with its new column name); a "
+    "cell is function of value_column over the rows with that value (count without "
+    "value_column counts rows, 0 when none); rows with values not listed are left out",
+    "window": "adds new_column per calculation, rows keep their order: cumulative_sum, "
+    "previous, difference and percent_change (numbers; need order_by) read the rows before "
+    "in order_by order; rank (1 for the largest with descending, ties share) and "
+    "percent_of_total (share of the total, in percent) need no order; partition_by "
+    "calculates each group on its own",
     "output": "stores the result as a new dataset named dataset_name",
 }
 

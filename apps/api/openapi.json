@@ -4396,11 +4396,13 @@
                   "join": "#/components/schemas/JoinNode",
                   "output": "#/components/schemas/OutputNode",
                   "parse_date": "#/components/schemas/ParseDateNode",
+                  "pivot": "#/components/schemas/PivotNode",
                   "rename": "#/components/schemas/RenameNode",
                   "select": "#/components/schemas/SelectNode",
                   "sort": "#/components/schemas/SortNode",
                   "source": "#/components/schemas/SourceNode",
-                  "union": "#/components/schemas/UnionNode"
+                  "union": "#/components/schemas/UnionNode",
+                  "window": "#/components/schemas/WindowNode"
                 },
                 "propertyName": "type"
               },
@@ -4452,6 +4454,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/CheckNode"
+                },
+                {
+                  "$ref": "#/components/schemas/PivotNode"
+                },
+                {
+                  "$ref": "#/components/schemas/WindowNode"
                 },
                 {
                   "$ref": "#/components/schemas/OutputNode"
@@ -4666,6 +4674,124 @@
           }
         },
         "title": "PipelineUpdate",
+        "type": "object"
+      },
+      "PivotNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PivotParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "pivot",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "PivotNode",
+        "type": "object"
+      },
+      "PivotParams": {
+        "additionalProperties": false,
+        "properties": {
+          "function": {
+            "default": "sum",
+            "enum": [
+              "sum",
+              "mean",
+              "min",
+              "max",
+              "count"
+            ],
+            "title": "Function",
+            "type": "string"
+          },
+          "index": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Index",
+            "type": "array"
+          },
+          "pivot_column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Pivot Column",
+            "type": "string"
+          },
+          "value_column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Value Column",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/PivotValue"
+            },
+            "maxItems": 50,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "title": "PivotParams",
+        "type": "object"
+      },
+      "PivotValue": {
+        "additionalProperties": false,
+        "description": "One value of the pivot column, spread into its own column.",
+        "properties": {
+          "name": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "title": "PivotValue",
         "type": "object"
       },
       "PointsDataOut": {
@@ -7592,6 +7718,111 @@
           "display"
         ],
         "title": "WidgetOut",
+        "type": "object"
+      },
+      "WindowCalculation": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Column",
+            "type": "string"
+          },
+          "descending": {
+            "default": true,
+            "title": "Descending",
+            "type": "boolean"
+          },
+          "function": {
+            "default": "cumulative_sum",
+            "enum": [
+              "cumulative_sum",
+              "previous",
+              "difference",
+              "percent_change",
+              "rank",
+              "percent_of_total"
+            ],
+            "title": "Function",
+            "type": "string"
+          },
+          "new_column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "New Column",
+            "type": "string"
+          }
+        },
+        "title": "WindowCalculation",
+        "type": "object"
+      },
+      "WindowNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/WindowParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "window",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "WindowNode",
+        "type": "object"
+      },
+      "WindowParams": {
+        "additionalProperties": false,
+        "properties": {
+          "calculations": {
+            "items": {
+              "$ref": "#/components/schemas/WindowCalculation"
+            },
+            "maxItems": 20,
+            "title": "Calculations",
+            "type": "array"
+          },
+          "order_by": {
+            "items": {
+              "$ref": "#/components/schemas/SortKey"
+            },
+            "maxItems": 20,
+            "title": "Order By",
+            "type": "array"
+          },
+          "partition_by": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Partition By",
+            "type": "array"
+          }
+        },
+        "title": "WindowParams",
         "type": "object"
       }
     }

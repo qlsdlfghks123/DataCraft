@@ -8,9 +8,11 @@ import {
   DropNullForm,
   JoinForm,
   ParseDateForm,
+  PivotForm,
   RenameForm,
   SortForm,
   UnionForm,
+  WindowForm,
   unionDifference,
 } from "@/components/pipelines/node-forms";
 import type { GraphNode, SchemaColumn } from "@/lib/types/api";
@@ -433,5 +435,174 @@ describe("UnionForm (T41)", () => {
     );
     fireEvent.change(select("남길 열"), { target: { value: "common" } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ columns: "common" }));
+  });
+});
+
+const SALES: SchemaColumn[] = [
+  { name: "region", type: "string" },
+  { name: "month", type: "string" },
+  { name: "ratio", type: "float" },
+  { name: "amount", type: "integer" },
+];
+
+describe("PivotForm (T45)", () => {
+  const node: NodeOf<"pivot"> = {
+    id: "pivot_1",
+    type: "pivot",
+    params: { index: ["region"], pivot_column: "", values: [], function: "sum", value_column: "" },
+  };
+
+  it("offers only columns whose values can become columns", () => {
+    render(<PivotForm node={node} columns={SALES} onChange={() => {}} />);
+    const options = Array.from(select("열로 펼칠 열").options).map((option) => option.value);
+    // Not the float column, and not a column kept as rows.
+    expect(options).toEqual(["", "month", "amount"]);
+    expect(screen.getByText(/펼칠 값을 추가할 수 있습니다/)).toBeTruthy();
+  });
+
+  it("adds several values at once with proposed column names", () => {
+    const onChange = vi.fn();
+    render(
+      <PivotForm
+        node={{
+          ...node,
+          params: { ...node.params, pivot_column: "month", value_column: "amount" },
+        }}
+        columns={SALES}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("펼칠 값 추가"), {
+      target: { value: "1월, 2월, 1월" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "추가" }));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      index: ["region"],
+      pivot_column: "month",
+      function: "sum",
+      value_column: "amount",
+      values: [
+        { value: "1월", name: "amount_1월" },
+        { value: "2월", name: "amount_2월" },
+      ],
+    });
+  });
+
+  it("renames proposed names with the value column and keeps names typed by hand", () => {
+    const onChange = vi.fn();
+    render(
+      <PivotForm
+        node={{
+          ...node,
+          params: {
+            ...node.params,
+            pivot_column: "month",
+            value_column: "amount",
+            values: [
+              { value: "1월", name: "amount_1월" },
+              { value: "2월", name: "february" },
+            ],
+          },
+        }}
+        columns={SALES}
+        onChange={onChange}
+      />,
+    );
+
+    fireEvent.change(select("값 열"), { target: { value: "" } });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        value_column: "",
+        values: [
+          { value: "1월", name: "행수_1월" },
+          { value: "2월", name: "february" },
+        ],
+      }),
+    );
+    // Sums take numbers only.
+    expect(Array.from(select("값 열").options).map((option) => option.value)).toEqual([
+      "",
+      "ratio",
+      "amount",
+    ]);
+  });
+});
+
+describe("WindowForm (T45)", () => {
+  const node: NodeOf<"window"> = {
+    id: "window_1",
+    type: "window",
+    params: {
+      partition_by: [],
+      order_by: [],
+      calculations: [
+        { function: "cumulative_sum", column: "", new_column: "", descending: true },
+      ],
+    },
+  };
+
+  it("proposes a name from the column and calculation until one is typed", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<WindowForm node={node} columns={SALES} onChange={onChange} />);
+
+    fireEvent.change(select("열"), { target: { value: "amount" } });
+    const chosen = onChange.mock.lastCall?.[0] as NodeOf<"window">["params"];
+    expect(chosen.calculations?.[0]).toEqual({
+      function: "cumulative_sum",
+      column: "amount",
+      new_column: "amount_누계",
+      descending: true,
+    });
+
+    rerender(<WindowForm node={{ ...node, params: chosen }} columns={SALES} onChange={onChange} />);
+    fireEvent.change(select("계산"), { target: { value: "rank" } });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        calculations: [
+          { function: "rank", column: "amount", new_column: "amount_순위", descending: true },
+        ],
+      }),
+    );
+  });
+
+  it("warns that running totals need an order and offers it", () => {
+    const onChange = vi.fn();
+    render(<WindowForm node={node} columns={SALES} onChange={onChange} />);
+
+    expect(screen.getByText(/이 순서로 앞의 행을 읽습니다/).className).toContain("text-warning");
+    // Numbers only for a running total.
+    expect(Array.from(select("열").options).map((option) => option.value)).toEqual([
+      "",
+      "ratio",
+      "amount",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "순서 기준 추가" }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ order_by: [{ column: "", descending: false }] }),
+    );
+  });
+
+  it("asks which end ranks first only for a rank", () => {
+    const rank: NodeOf<"window"> = {
+      ...node,
+      params: {
+        ...node.params,
+        calculations: [{ function: "rank", column: "amount", new_column: "r", descending: true }],
+      },
+    };
+    const onChange = vi.fn();
+    render(<WindowForm node={rank} columns={SALES} onChange={onChange} />);
+
+    fireEvent.change(select("1위"), { target: { value: "asc" } });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        calculations: [{ function: "rank", column: "amount", new_column: "r", descending: false }],
+      }),
+    );
+    expect(screen.getByText(/이 순서로 앞의 행을 읽습니다/).className).not.toContain(
+      "text-warning",
+    );
   });
 });

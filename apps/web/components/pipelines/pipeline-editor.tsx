@@ -77,10 +77,12 @@ import {
   OutputForm,
   ParseDateForm,
   RenameForm,
+  PivotForm,
   SelectForm,
   SortForm,
   SourceForm,
   UnionForm,
+  WindowForm,
 } from "@/components/pipelines/node-forms";
 import { CheckForm } from "@/components/pipelines/expectation-rules";
 import { RunPanel } from "@/components/pipelines/run-panel";
@@ -1267,6 +1269,10 @@ function NodeForm({
           onChange={onChange}
         />
       );
+    case "pivot":
+      return <PivotForm node={node} columns={columns} onChange={onChange} />;
+    case "window":
+      return <WindowForm node={node} columns={columns} onChange={onChange} />;
     case "output":
       return <OutputForm node={node} columns={columns} onChange={onChange} />;
   }

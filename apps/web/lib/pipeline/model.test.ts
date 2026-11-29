@@ -12,10 +12,12 @@ import {
   inputOf,
   nextNodePosition,
   nodeSummary,
+  pivotColumnName,
   removeNode,
   semanticKey,
   setNodeInput,
   starterGraph,
+  windowColumnName,
   withLayout,
   wouldCreateCycle,
 } from "@/lib/pipeline/model";
@@ -52,7 +54,7 @@ describe("createNode", () => {
     const single = NODE_TYPES.filter(
       (info) => info.type !== "source" && info.type !== "join" && info.type !== "union",
     );
-    expect(single).toHaveLength(14);
+    expect(single).toHaveLength(16);
     for (const info of single) {
       expect(inputs[info.type]).toEqual(["input"]);
     }
@@ -805,5 +807,46 @@ describe("nodeSummary of the conversion nodes", () => {
         params: { new_column: "total", operation: "multiply", left: "qty", right_column: "", right_value: 1.1, separator: "" },
       } as GraphNode),
     ).toBe("total = qty × 1.1");
+  });
+});
+
+describe("reporting nodes (T45)", () => {
+  it("proposes column names that are valid on the server", () => {
+    expect(pivotColumnName("1월", "amount")).toBe("amount_1월");
+    expect(pivotColumnName("2026-01-01", "")).toBe("행수_2026_01_01");
+    expect(pivotColumnName(true, "qty")).toBe("qty_true");
+    expect(pivotColumnName(" -- ", "qty")).toBe("qty");
+    expect(pivotColumnName(null, "qty")).toBe("qty");
+    expect(windowColumnName("amount", "percent_change")).toBe("amount_증감률");
+    expect(windowColumnName("", "rank")).toBe("");
+  });
+
+  it("summarises the new nodes", () => {
+    const pivot = createNode("pivot", [], { x: 0, y: 0 });
+    expect(nodeSummary(pivot)).toBe("펼칠 열을 선택하세요");
+    expect(
+      nodeSummary({
+        ...pivot,
+        type: "pivot",
+        params: {
+          index: ["region"],
+          pivot_column: "month",
+          values: [{ value: "1월", name: "a" }],
+          function: "sum",
+          value_column: "amount",
+        },
+      }),
+    ).toBe("month 값 1개를 열로 · amount 합계");
+    const window = createNode("window", [], { x: 0, y: 0 });
+    expect(nodeSummary(window)).toBe("계산을 추가하세요");
+    expect(
+      nodeSummary({
+        ...window,
+        type: "window",
+        params: {
+          calculations: [{ function: "rank", column: "amount", new_column: "r", descending: true }],
+        },
+      }),
+    ).toBe("amount 순위");
   });
 });

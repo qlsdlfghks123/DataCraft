@@ -33,6 +33,7 @@
 - **ADR-028 / Saved expectations:** 규칙은 닫힌 네 가지(`not_null`, `unique`, `range`, `allowed_values`)이고 결과는 규칙마다 맞지 않는 행 수뿐이다(값은 남기지 않음). 데이터셋별 규칙은 `dataset_expectation`에 저장하며 최신 버전의 열로 검사하고, 어느 버전이든 품질 진단과 같은 자리·시간 한도로 센다(결과 저장 없음). 파이프라인의 `check` 노드는 행을 그대로 넘기며 규칙이 깨지면 실행을 멈추거나(`stop`, 게시 없음) 경고한다(`warn`). 노드는 저장 규칙을 복사해 가진다. 상세: `docs/decisions/ADR-028-saved-expectations.md`.
 - **ADR-029 / Dashboard filters and table widgets:** 대시보드는 공통 필터 정의(`date_range`·`number_range`·`values`, 최대 6개)를 저장하고, 보는 사람이 고른 값은 저장하지 않는다. 필터는 같은 이름의 열이 맞는 자료형으로 있는 차트에만 적용되고, 나머지 차트는 필터 없이 그리며 이유를 보인다. SQL은 서버가 저장된 정의로 만든다(확인한 열, 매개변수 값). 위젯은 차트 대신 같은 숫자를 표로 보일 수 있다(`display`). ADR-016의 "대시보드 필터·표 위젯 없음"을 바꾼다. 상세: `docs/decisions/ADR-029-dashboard-filters-and-table-widgets.md`.
 - **ADR-030 / Dashboard print and chart images:** 대시보드 PDF는 브라우저 인쇄("PDF로 저장")로 만든다. 인쇄 스타일은 A4 가로에 앱 메뉴·버튼·필터 막대를 숨기고 적용한 필터를 문구로 남기며, 차트 SVG에 `viewBox`를 넣어 타일에 맞춰 줄인다. 차트 이미지는 그려진 SVG를 캔버스에 2배로 그려 PNG로 내려받는다. 서버 작업과 네트워크 요청이 없다. 상세: `docs/decisions/ADR-030-dashboard-print-and-chart-images.md`.
+- **ADR-031 / Pivot and window nodes:** `pivot`은 사용자가 적은 값(최대 50개, 값마다 새 열 이름)만 열로 펼치므로 결과 열이 데이터와 무관하게 설정으로 정해진다(목록에 없는 값의 행은 제외). 칸 계산은 `group_by`와 같다. `window`는 닫힌 여섯 계산(누적합, 이전 행 값, 증감, 증감률, 순위, 비중)을 그룹(`partition_by`)과 순서(`order_by`)에 따라 새 열로 더하고, 행은 입력 순서로 되돌린다. 상세: `docs/decisions/ADR-031-pivot-and-window-nodes.md`.
 
 ## 2. 시스템 구조
 
@@ -276,6 +277,8 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 - `compute`: new_column, operation(`add`,`subtract`,`multiply`,`divide`,`concat`), left, right_column 또는 right_value, separator; 정수가 넘치거나 정밀 소수가 38자리를 넘으면 실행 실패.
 - `union`: first/second 입력 핸들, columns(`all`/`common`), source_column(선택), first_label, second_label; 같은 이름의 열은 자료형이 같아야 함(ADR-027).
 - `check`: rules[](`not_null`/`unique`/`range`/`allowed_values`, 최대 20개), on_fail(`stop`/`warn`); 행은 그대로 넘기고 규칙별 맞지 않는 행 수만 기록(ADR-028).
+- `pivot`: index[](최대 10), pivot_column(문자열·정수·참거짓·날짜), values[]({value, name}, 최대 50), function(`sum`/`mean`/`min`/`max`/`count`), value_column(`count`면 선택); 목록에 없는 값의 행은 제외(ADR-031).
+- `window`: partition_by[], order_by[](정렬 키), calculations[]({function, column, new_column, descending}, 최대 20; `cumulative_sum`/`previous`/`difference`/`percent_change`는 order_by 필요); 행 순서는 입력 그대로(ADR-031).
 - `output`: result dataset name, output destination.
 
 서버는 노드 ID 유일성, 에지 존재, 포트 수, 위상 정렬, 순환, 타입 및 필수 열 존재를 검증한다. 노드별 구현은 별도 registry를 사용하되 임의 Python 코드를 실행하는 플러그인 구조는 허용하지 않는다.

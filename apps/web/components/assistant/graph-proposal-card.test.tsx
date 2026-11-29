@@ -97,14 +97,14 @@ describe("GraphProposalCard", () => {
           { id: "filter_2", type: "filter" },
           { id: "sort_1", type: "sort" },
           { id: "filter_3", type: "filter" },
-          { id: "x", type: "pivot" },
+          { id: "x", type: "spread" },
         ],
         edges_added: 0,
         edges_removed: 0,
       }),
     );
 
-    expect(screen.getByText("노드 4개 추가: 행 필터 2개, 정렬, pivot")).toBeTruthy();
+    expect(screen.getByText("노드 4개 추가: 행 필터 2개, 정렬, spread")).toBeTruthy();
   });
 
   it("puts a warning first when nodes of the canvas would be removed", () => {
