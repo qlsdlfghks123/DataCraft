@@ -204,6 +204,8 @@ docker volume rm datacraft-studio_datacraft_storage
 
 `.env.example`을 `.env`로 복사해 값을 바꾸고 `docker compose up -d`로 다시 시작합니다. `.env`는 Git에서
 제외됩니다. API 키나 계정은 필요 없습니다(선택 기능인 AI 도우미만 OpenAI 키가 필요하며 6절). 설정 화면의 "사용 제한"에 서버가 실제로 적용 중인 값이 나옵니다.
+화면은 크기를 Windows 탐색기처럼 KB·MB·GB(1 KB = 1,024바이트)로 표시합니다. 아래 표의 MiB와 같은 크기이므로
+`.env` 값의 뜻은 그대로입니다(예: 52428800바이트는 화면에 50 MB).
 
 | 값 | 기본 | 뜻 |
 |---|---|---|

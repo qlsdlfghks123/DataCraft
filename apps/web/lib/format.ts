@@ -10,12 +10,15 @@ export function formatNumber(value: number): string {
   return numberFormat.format(value);
 }
 
-/** Binary units, matching how the server states its limits (MiB). */
+/**
+ * Sizes as Windows shows them: KB, MB, GB with 1 KB = 1,024 bytes. The values
+ * stay binary, so a limit set as 50 * 1024 * 1024 bytes in .env reads 50 MB.
+ */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) {
     return `${formatNumber(bytes)} B`;
   }
-  const units = ["KiB", "MiB", "GiB", "TiB"];
+  const units = ["KB", "MB", "GB", "TB"];
   let value = bytes / 1024;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {

@@ -49,7 +49,7 @@ def _too_large(limit_bytes: int) -> AppError:
     limit_mib = limit_bytes / (1024 * 1024)
     return AppError(
         ErrorCode.RESOURCE_LIMIT,
-        f"파일이 너무 큽니다. 이 형식은 최대 {limit_mib:g} MiB까지 불러올 수 있습니다.",
+        f"파일이 너무 큽니다. 이 형식은 최대 {limit_mib:g} MB까지 불러올 수 있습니다.",
         status_code=413,
     )
 

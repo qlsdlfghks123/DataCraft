@@ -266,7 +266,7 @@ def create_export(
         limit_mib = settings.max_export_bytes / (1024 * 1024)
         raise AppError(
             ErrorCode.RESOURCE_LIMIT,
-            f"내보낼 파일이 최대 크기({limit_mib:,.0f} MiB)를 넘어 중단했습니다. "
+            f"내보낼 파일이 최대 크기({limit_mib:,.0f} MB)를 넘어 중단했습니다. "
             "만들던 파일은 지웠습니다.",
             status_code=413,
         ) from error

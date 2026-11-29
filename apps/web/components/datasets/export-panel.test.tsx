@@ -58,9 +58,9 @@ describe("ExportPanel", () => {
     const link = await screen.findByRole("link", { name: "매출_v2.csv 내려받기" });
     expect(link.getAttribute("href")).toBe("/backend/exports/e1");
     expect(link.getAttribute("download")).toBe("매출_v2.csv");
-    expect(screen.getByText(/CSV · 2 KiB · 1,234행/)).toBeTruthy();
+    expect(screen.getByText(/CSV · 2 KB · 1,234행/)).toBeTruthy();
     expect(screen.getByText(/작은따옴표를 붙인 칸 3개/)).toBeTruthy();
-    expect(screen.getByText(/최대 2 GiB, 120초 안에 만들지 못하면 중단합니다./)).toBeTruthy();
+    expect(screen.getByText(/최대 2 GB, 120초 안에 만들지 못하면 중단합니다./)).toBeTruthy();
     expect(api.listExports).toHaveBeenCalledWith("v1", expect.anything());
   });
 
@@ -85,7 +85,7 @@ describe("ExportPanel", () => {
       new ApiError({
         status: 413,
         code: "RESOURCE_LIMIT",
-        message: "내보낼 파일이 최대 크기(2,048 MiB)를 넘어 중단했습니다. 만들던 파일은 지웠습니다.",
+        message: "내보낼 파일이 최대 크기(2,048 MB)를 넘어 중단했습니다. 만들던 파일은 지웠습니다.",
       }),
     );
 
@@ -94,7 +94,7 @@ describe("ExportPanel", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("파일을 만들지 못했습니다");
-    expect(alert.textContent).toContain("최대 크기(2,048 MiB)를 넘어 중단했습니다");
+    expect(alert.textContent).toContain("최대 크기(2,048 MB)를 넘어 중단했습니다");
     expect(screen.queryByRole("link")).toBeNull();
   });
 });
