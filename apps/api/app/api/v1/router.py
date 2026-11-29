@@ -9,6 +9,7 @@ from app.api.v1 import (
     charts,
     dashboards,
     datasets,
+    expectations,
     exports,
     health,
     history,
@@ -38,6 +39,7 @@ api_router.include_router(sql.router)
 api_router.include_router(charts.router)
 api_router.include_router(dashboards.router)
 api_router.include_router(quality.router)
+api_router.include_router(expectations.router)
 api_router.include_router(jobs.router)
 api_router.include_router(settings.router)
 api_router.include_router(assistant.router)

@@ -30,6 +30,7 @@
 - **ADR-025 / Design tokens:** 색은 `globals.css` 토큰만 쓴다. 포인트 색은 짙은 청록 하나, 상태 색은 success·warning·destructive와 각 `-soft`. ECharts용 hex 사본은 `lib/design/tokens.ts`에 두고 테스트가 CSS 값·변환·대비를 확인한다. 글꼴은 시스템 글꼴 그대로(웹 폰트 없음), 다크 모드는 범위 밖. 상세: `docs/decisions/ADR-025-design-tokens.md`.
 - **ADR-026 / Newer input versions:** 원본 노드와 차트는 계속 한 버전에 고정한다. `POST /pipelines/{id}/source-versions`가 저장하지 않은 그래프의 원본마다 읽는 버전·최신 버전·열 변화를 알리고(변경 없음), 편집기의 "모든 원본을 최신 버전으로"는 저장하지 않은 변경(실행 취소 한 번)이다. `POST /dashboards/{id}/use-latest-versions`는 설정이 최신 버전의 열과 맞는 차트만 옮기고 나머지는 이유와 함께 알린다(차트 객체가 바뀌므로 다른 대시보드에도 반영). 상세: `docs/decisions/ADR-026-newer-input-versions.md`.
 - **ADR-027 / Union node:** `union`은 두 입력(`first`, `second`)의 행을 차례로 쌓는다. 열은 정확히 같은 이름끼리 맞추고(첫 번째 입력 순서, 그 뒤 두 번째에만 있는 열), `all`은 모든 열(없는 쪽은 빈 값), `common`은 공통 열만 남긴다. 자료형이 다르면 바꾸지 않고 거부하며(정밀 소수의 자릿수만 넓힘), 대소문자만 다른 이름도 거부한다. 선택한 출처 열에 입력별 값을 적는다. 상세: `docs/decisions/ADR-027-union-node.md`.
+- **ADR-028 / Saved expectations:** 규칙은 닫힌 네 가지(`not_null`, `unique`, `range`, `allowed_values`)이고 결과는 규칙마다 맞지 않는 행 수뿐이다(값은 남기지 않음). 데이터셋별 규칙은 `dataset_expectation`에 저장하며 최신 버전의 열로 검사하고, 어느 버전이든 품질 진단과 같은 자리·시간 한도로 센다(결과 저장 없음). 파이프라인의 `check` 노드는 행을 그대로 넘기며 규칙이 깨지면 실행을 멈추거나(`stop`, 게시 없음) 경고한다(`warn`). 노드는 저장 규칙을 복사해 가진다. 상세: `docs/decisions/ADR-028-saved-expectations.md`.
 
 ## 2. 시스템 구조
 
@@ -153,6 +154,7 @@ datacraft-studio/
 | `dashboard` | `id`, `name`, `created_at`, `updated_at` | 대시보드 |
 | `dashboard_widget` | `id`, `dashboard_id`, `chart_id`, `x`, `y`, `w`, `h` | 대시보드의 차트 배치(12칸 격자, ADR-012) |
 | `quality_report` | `id`, `dataset_version_id`, `rules_key`, `rules_json`, `results_json`, `duration_ms`, `created_at` | 품질 결과(버전·규칙별 하나, ADR-013) |
+| `dataset_expectation` | `dataset_id`(PK), `rules_json`, `updated_at` | 데이터셋별 저장 규칙(ADR-028) |
 | `export_file` | `id`, `dataset_version_id`, `format`, `policy_version`, `stored_path`, `file_name`, `size_bytes`, `sha256`, `row_count`, `guarded_cells`, `created_at` | 내보낸 파일(버전·형식별 하나, ADR-014) |
 | `audit_event` | `id`, `event_type`, `target_id`, `metadata_json`, `created_at` | 변경 흔적, 원본 행 제외 |
 
@@ -219,6 +221,8 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 | `GET` | `/quality-reports?dataset_version_id=` | 버전의 저장된 품질 결과 요약(최신순) |
 | `GET` | `/quality-reports/{id}` | 품질 결과 전체 |
 | `GET` | `/quality-reports/{id}/rows?code=&column=` | 그 리포트의 진단 하나가 센 행(원래 순서·행 번호, 미리보기 한도, ADR-022) |
+| `GET`/`PUT` | `/datasets/{id}/expectations` | 데이터셋의 저장 규칙 읽기·바꾸기(최신 버전 열로 검사, ADR-028) |
+| `GET` | `/datasets/{id}/versions/{vid}/expectations/check` | 버전의 규칙별 맞지 않는 행 수(저장 없음, 품질 시간 한도) |
 | `GET` | `/exports/{id}` | 준비된 내보내기 다운로드(첨부, ADR-014) |
 | `GET` | `/exports?dataset_version_id=` | 버전에서 만든 파일 목록(최신순) |
 | `POST` | `/datasets/{id}/versions/{version_id}/export` | CSV/Parquet 내보내기 생성(같은 버전·형식이면 기존 파일) |
@@ -267,6 +271,7 @@ JSON은 `snake_case`로 통일하고, 페이지/결과 크기 제한을 서버�
 - `parse_date`: column(문자열), format(닫힌 형식 10개), new_column(비우면 제자리), on_error.
 - `compute`: new_column, operation(`add`,`subtract`,`multiply`,`divide`,`concat`), left, right_column 또는 right_value, separator; 정수가 넘치거나 정밀 소수가 38자리를 넘으면 실행 실패.
 - `union`: first/second 입력 핸들, columns(`all`/`common`), source_column(선택), first_label, second_label; 같은 이름의 열은 자료형이 같아야 함(ADR-027).
+- `check`: rules[](`not_null`/`unique`/`range`/`allowed_values`, 최대 20개), on_fail(`stop`/`warn`); 행은 그대로 넘기고 규칙별 맞지 않는 행 수만 기록(ADR-028).
 - `output`: result dataset name, output destination.
 
 서버는 노드 ID 유일성, 에지 존재, 포트 수, 위상 정렬, 순환, 타입 및 필수 열 존재를 검증한다. 노드별 구현은 별도 registry를 사용하되 임의 Python 코드를 실행하는 플러그인 구조는 허용하지 않는다.

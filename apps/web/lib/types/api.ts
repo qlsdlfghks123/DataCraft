@@ -55,6 +55,12 @@ export type NodeRowCounts = Schemas["RowCountsOut"];
 export type SourceVersion = Schemas["SourceVersionOut"];
 export type SourceVersionList = Schemas["SourceVersionsOut"];
 export type ColumnChange = Schemas["SourceColumnChangeOut"];
+export type ExpectationRule = Schemas["ExpectationsOut"]["rules"][number];
+export type ExpectationKind = ExpectationRule["kind"];
+export type CheckOnFail = NonNullable<Schemas["CheckParams"]["on_fail"]>;
+export type DatasetExpectations = Schemas["ExpectationsOut"];
+export type ExpectationCheck = Schemas["ExpectationCheckOut"];
+export type ExpectationResult = Schemas["RuleResultOut"];
 
 export type SqlTable = Schemas["SqlTableOut"];
 export type SqlTables = Schemas["SqlTablesOut"];

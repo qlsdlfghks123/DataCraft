@@ -7,6 +7,7 @@ import { ChevronLeft, TriangleAlert, Upload } from "lucide-react";
 
 import { ArchiveDataset } from "@/components/datasets/archive-dataset";
 import { DataPreview } from "@/components/datasets/data-preview";
+import { ExpectationsPanel } from "@/components/datasets/expectations-panel";
 import { ExportPanel } from "@/components/datasets/export-panel";
 import { QualityReportPanel } from "@/components/datasets/quality-report";
 import { ProvenanceCard, VersionCompare } from "@/components/datasets/version-history";
@@ -38,6 +39,7 @@ import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 const SECTIONS = [
   { id: "schema", label: "열과 미리보기" },
   { id: "quality", label: "품질 진단" },
+  { id: "expectations", label: "저장된 규칙" },
   { id: "history", label: "출처와 버전 기록" },
   { id: "export", label: "내보내기" },
 ] as const;
@@ -238,6 +240,21 @@ export function DatasetDetailScreen() {
         <QualityReportPanel
           key={`quality-${version.id}`}
           versionId={version.id}
+          timeoutSeconds={limits.data?.quality_timeout_seconds}
+        />
+      </div>
+
+      <div id="expectations" className="scroll-mt-14">
+        <ExpectationsPanel
+          key={`expectations-${version.id}`}
+          datasetId={id}
+          versionId={version.id}
+          versionNumber={version.version_number}
+          columns={version.columns.map((column) => ({ name: column.name, type: column.type }))}
+          isLatest={
+            version.version_number ===
+            Math.max(...versions.map((candidate) => candidate.version_number))
+          }
           timeoutSeconds={limits.data?.quality_timeout_seconds}
         />
       </div>

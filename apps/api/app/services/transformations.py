@@ -37,6 +37,7 @@ from app.db.models import (
     VersionStatus,
 )
 from app.db.types import new_id, new_physical_table_name, utcnow
+from app.domain import expectations
 from app.domain.graph import (
     CompiledGraph,
     CompiledNode,
@@ -63,6 +64,7 @@ from app.domain.nodes import (
 )
 from app.domain.pipeline import (
     CastNode,
+    CheckNode,
     GraphSettings,
     JoinNode,
     OutputNode,
@@ -790,6 +792,13 @@ def _evaluate(
                 right = materialize(item.inputs[RIGHT_PORT])
                 _check_join_size(node, left, right, tracker, settings)
                 tracker.report("computing", step_done=True)
+            elif isinstance(node, CheckNode):
+                # The rules are checked on the materialized input; the node
+                # itself passes the rows on unchanged (T42).
+                tracker.report("computing")
+                source = item.inputs[INPUT_PORT]
+                _run_check(node, materialize(source), compiled.node(source).schema, tracker)
+                tracker.report("computing", step_done=True)
             elif isinstance(node, CastNode | ParseDateNode) and node.params.on_error == "fail":
                 # Every value is checked before the node is built, so the run
                 # stops with the values that cannot be converted (T32).
@@ -806,6 +815,21 @@ def _evaluate(
     result = collect(frames[compiled.output.node.id], compiled.output.schema, tracker.checkpoint)
     tracker.report("computing", step_done=True)
     return result
+
+
+def _run_check(
+    node: CheckNode, frame: pl.DataFrame, schema: TableSchema, tracker: _RunTracker
+) -> None:
+    results = expectations.evaluate(frame.lazy(), schema, node.params.rules, tracker.checkpoint)
+    failed = expectations.failure_text(results)
+    if not failed:
+        return
+    if node.params.on_fail == "stop":
+        raise NodeExecutionError(
+            f"검사 노드 ‘{node.id}’에서 맞지 않는 규칙이 있어 실행을 멈췄습니다: {failed}. "
+            "결과는 저장하지 않았습니다."
+        )
+    tracker.warnings.append(f"검사 노드 ‘{node.id}’에서 맞지 않는 규칙이 있습니다: {failed}.")
 
 
 def _check_join_size(

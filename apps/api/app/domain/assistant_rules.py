@@ -177,6 +177,9 @@ _NODE_NOTES: dict[str, str] = {
     "have the same type (no conversion); columns all keeps every column (a missing value is "
     "empty), common keeps only shared ones; source_column, when set, is a new text column "
     "holding first_label or second_label",
+    "check": "passes its input on unchanged; during a run it counts the rows breaking each "
+    "rule (not_null, unique over columns, range with inclusive min/max, allowed_values) and "
+    "stops the run (on_fail stop) or records a warning (warn); empty values only break not_null",
     "output": "stores the result as a new dataset named dataset_name",
 }
 

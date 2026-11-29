@@ -31,6 +31,7 @@ import polars as pl
 from app.domain.pipeline import (
     MAX_TEXT_LITERAL_LENGTH,
     CastNode,
+    CheckNode,
     CleanTextNode,
     CleanTextParams,
     ComputeNode,
@@ -1458,6 +1459,29 @@ def _build_union(
     return pl.concat(parts, how="vertical")
 
 
+# --- check (T42) ----------------------------------------------------------------
+
+
+def _infer_check(
+    node: CheckNode, inputs: Mapping[str, TableSchema], settings: GraphSettings
+) -> TableSchema:
+    """The input unchanged; every rule must fit it. Rows are checked during the run."""
+    # Imported here: the expectation rules are built on this module's checks.
+    from app.domain.expectations import check_rules
+
+    schema = inputs[INPUT_PORT]
+    if not node.params.rules:
+        raise _not_set(node.id, "rules", "검사할 규칙을 하나 이상 추가해 주세요.")
+    check_rules(node.params.rules, schema, node.id)
+    return schema
+
+
+def _build_check(
+    node: CheckNode, inputs: Mapping[str, pl.LazyFrame], schemas: Mapping[str, TableSchema]
+) -> pl.LazyFrame:
+    return inputs[INPUT_PORT]
+
+
 # --- registry ---------------------------------------------------------------
 
 #: Input ports of each node type. A source has none: its data comes from a
@@ -1478,6 +1502,7 @@ NODE_INPUT_PORTS: dict[str, tuple[str, ...]] = {
     "parse_date": (INPUT_PORT,),
     "compute": (INPUT_PORT,),
     "union": (FIRST_PORT, SECOND_PORT),
+    "check": (INPUT_PORT,),
     "output": (INPUT_PORT,),
 }
 
@@ -1519,6 +1544,8 @@ def infer_schema(
         return _infer_compute(node, inputs, settings)
     if isinstance(node, UnionNode):
         return _infer_union(node, inputs, settings)
+    if isinstance(node, CheckNode):
+        return _infer_check(node, inputs, settings)
     return _infer_output(node, inputs, settings)
 
 
@@ -1562,6 +1589,8 @@ def build(
         return _build_compute(node, inputs, schemas)
     if isinstance(node, UnionNode):
         return _build_union(node, inputs, schemas)
+    if isinstance(node, CheckNode):
+        return _build_check(node, inputs, schemas)
     return _build_output(node, inputs, schemas)
 
 
