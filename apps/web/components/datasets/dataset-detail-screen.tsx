@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, TriangleAlert, Upload } from "lucide-react";
 
 import { ArchiveDataset } from "@/components/datasets/archive-dataset";
 import { DataPreview } from "@/components/datasets/data-preview";
@@ -15,6 +15,7 @@ import { UploadPanel } from "@/components/datasets/upload-panel";
 import { ErrorNotice } from "@/components/error-notice";
 import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -32,6 +33,40 @@ import {
   formatDateTime,
   formatNumber,
 } from "@/lib/format";
+
+const SECTIONS = [
+  { id: "schema", label: "열과 미리보기" },
+  { id: "quality", label: "품질 진단" },
+  { id: "history", label: "출처와 버전 기록" },
+  { id: "export", label: "내보내기" },
+] as const;
+
+/**
+ * Links to the parts of this long screen, kept in view while it scrolls.
+ * Everything stays on the page (no hidden tabs), so find-in-page, the
+ * keyboard order and the existing tests see the same content.
+ */
+function SectionNav() {
+  return (
+    <nav
+      aria-label="이 화면의 구역"
+      className="sticky top-0 z-20 -mx-8 -mt-2 border-b border-border bg-background/95 px-8 backdrop-blur-sm"
+    >
+      <ul className="flex gap-6 text-sm">
+        {SECTIONS.map((section) => (
+          <li key={section.id}>
+            <a
+              href={`#${section.id}`}
+              className="inline-flex h-10 items-center border-b-2 border-transparent text-muted-foreground outline-none hover:border-primary hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              {section.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
 
 export function DatasetDetailScreen() {
   const { id } = useParams<{ id: string }>();
@@ -87,20 +122,46 @@ export function DatasetDetailScreen() {
 
   return (
     <>
-      {backLink}
       <PageHeader
         title={name}
+        breadcrumb={[{ label: "데이터셋 목록", href: "/datasets" }]}
+        badge={<Badge variant="muted">버전 {version.version_number}</Badge>}
         description={`${formatNumber(version.row_count)}행 · ${formatNumber(version.column_count)}열 · 버전 ${version.version_number}`}
         actions={
-          <Button
-            variant="outline"
-            aria-expanded={showUpload}
-            onClick={() => setShowUpload((value) => !value)}
-          >
-            {showUpload ? "새 버전 추가 닫기" : "새 버전 추가"}
-          </Button>
+          <>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={versionSelectId} className="text-xs text-muted-foreground">
+                표시할 버전
+              </Label>
+              <select
+                id={versionSelectId}
+                value={version.id}
+                onChange={(event) => setSelectedVersionId(event.target.value)}
+                className="h-8 max-w-80 rounded-lg border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                {versions.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    버전 {candidate.version_number} ·{" "}
+                    {formatDateTime(candidate.created_at)} ·{" "}
+                    {formatNumber(candidate.row_count)}행
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button
+              variant="outline"
+              className="self-end"
+              aria-expanded={showUpload}
+              onClick={() => setShowUpload((value) => !value)}
+            >
+              <Upload aria-hidden="true" data-icon="inline-start" />
+              {showUpload ? "새 버전 추가 닫기" : "새 버전 추가"}
+            </Button>
+          </>
         }
       />
+
+      <SectionNav />
 
       {showUpload ? (
         <Card>
@@ -137,64 +198,9 @@ export function DatasetDetailScreen() {
         </Card>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>버전</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="flex max-w-md flex-col gap-1.5">
-            <Label htmlFor={versionSelectId}>표시할 버전</Label>
-            <select
-              id={versionSelectId}
-              value={version.id}
-              onChange={(event) => setSelectedVersionId(event.target.value)}
-              className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              {versions.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  버전 {candidate.version_number} ·{" "}
-                  {formatDateTime(candidate.created_at)} ·{" "}
-                  {formatNumber(candidate.row_count)}행
-                </option>
-              ))}
-            </select>
-          </div>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-8 gap-y-1.5 text-sm">
-            <dt className="text-muted-foreground">만든 날짜</dt>
-            <dd>{formatDateTime(version.created_at)}</dd>
-            {version.source_file ? (
-              <>
-                <dt className="text-muted-foreground">원본 파일</dt>
-                <dd className="truncate">
-                  {version.source_file.display_name}
-                  <span className="ml-2 text-muted-foreground">
-                    {FORMAT_LABELS[version.source_file.format] ??
-                      version.source_file.format}{" "}
-                    · {formatBytes(version.source_file.size_bytes)}
-                  </span>
-                </dd>
-              </>
-            ) : null}
-            {version.content_sha256 ? (
-              <>
-                <dt className="text-muted-foreground">내용 지문 (SHA-256)</dt>
-                <dd className="truncate font-mono text-xs leading-5">
-                  {version.content_sha256}
-                </dd>
-              </>
-            ) : null}
-          </dl>
-        </CardContent>
-      </Card>
-
-      <ProvenanceCard key={`provenance-${version.id}`} datasetId={id} versionId={version.id} />
-
-      <VersionCompare key={`compare-${versions.map((item) => item.id).join(",")}`} datasetId={id} versions={versions} />
-
       {version.warnings.length > 0 ? (
-        <Alert>
+        <Alert variant="warning">
+          <TriangleAlert aria-hidden="true" />
           <AlertTitle>불러오면서 조정한 내용</AlertTitle>
           <AlertDescription>
             <ul className="list-disc pl-5">
@@ -206,38 +212,85 @@ export function DatasetDetailScreen() {
         </Alert>
       ) : null}
 
-      <section aria-labelledby="schema-heading" className="flex flex-col gap-3">
-        <h2 id="schema-heading" className="text-lg font-semibold">
-          스키마
-        </h2>
-        <SchemaTable columns={version.columns} rowCount={version.row_count} />
-      </section>
+      <div id="schema" className="flex scroll-mt-14 flex-col gap-6">
+        <section aria-labelledby="schema-heading" className="flex flex-col gap-3">
+          <h2 id="schema-heading" className="text-base font-semibold">
+            스키마
+          </h2>
+          <SchemaTable columns={version.columns} rowCount={version.row_count} />
+        </section>
 
-      <section aria-labelledby="preview-heading" className="flex flex-col gap-3">
-        <h2 id="preview-heading" className="text-lg font-semibold">
-          미리보기
-        </h2>
-        <DataPreview
-          key={version.id}
+        <section aria-labelledby="preview-heading" className="flex flex-col gap-3">
+          <h2 id="preview-heading" className="text-base font-semibold">
+            미리보기
+          </h2>
+          <DataPreview
+            key={version.id}
+            datasetId={id}
+            versionId={version.id}
+            pageSize={pageSize}
+          />
+        </section>
+      </div>
+
+      <div id="quality" className="scroll-mt-14">
+        <QualityReportPanel
+          key={`quality-${version.id}`}
+          versionId={version.id}
+          timeoutSeconds={limits.data?.quality_timeout_seconds}
+        />
+      </div>
+
+      <div id="history" className="flex scroll-mt-14 flex-col gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>버전 {version.version_number} 정보</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-8 gap-y-1.5 text-sm">
+              <dt className="text-muted-foreground">만든 날짜</dt>
+              <dd className="tabular-nums">{formatDateTime(version.created_at)}</dd>
+              {version.source_file ? (
+                <>
+                  <dt className="text-muted-foreground">원본 파일</dt>
+                  <dd className="truncate">
+                    {version.source_file.display_name}
+                    <span className="ml-2 text-muted-foreground">
+                      {FORMAT_LABELS[version.source_file.format] ??
+                        version.source_file.format}{" "}
+                      · {formatBytes(version.source_file.size_bytes)}
+                    </span>
+                  </dd>
+                </>
+              ) : null}
+              {version.content_sha256 ? (
+                <>
+                  <dt className="text-muted-foreground">내용 지문 (SHA-256)</dt>
+                  <dd className="truncate font-mono text-xs leading-5">
+                    {version.content_sha256}
+                  </dd>
+                </>
+              ) : null}
+            </dl>
+          </CardContent>
+        </Card>
+
+        <ProvenanceCard key={`provenance-${version.id}`} datasetId={id} versionId={version.id} />
+
+        <VersionCompare key={`compare-${versions.map((item) => item.id).join(",")}`} datasetId={id} versions={versions} />
+      </div>
+
+      <div id="export" className="scroll-mt-14">
+        <ExportPanel
+          key={`export-${version.id}`}
           datasetId={id}
           versionId={version.id}
-          pageSize={pageSize}
+          maxBytes={limits.data?.max_export_bytes}
+          timeoutSeconds={limits.data?.export_timeout_seconds}
         />
-      </section>
-
-      <QualityReportPanel
-        key={`quality-${version.id}`}
-        versionId={version.id}
-        timeoutSeconds={limits.data?.quality_timeout_seconds}
-      />
-
-      <ExportPanel
-        key={`export-${version.id}`}
-        datasetId={id}
-        versionId={version.id}
-        maxBytes={limits.data?.max_export_bytes}
-        timeoutSeconds={limits.data?.export_timeout_seconds}
-      />
+      </div>
 
       <ArchiveDataset datasetId={id} name={name} />
     </>
