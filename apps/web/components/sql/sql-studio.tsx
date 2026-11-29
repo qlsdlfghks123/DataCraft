@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { CircleCheck, CircleX } from "lucide-react";
+import { CircleCheck, CircleX, Play, ShieldCheck } from "lucide-react";
 import { cn } from "cn";
 
 import {
@@ -132,7 +132,7 @@ function CheckResult({ check }: { check: CheckState }) {
       .join(", ");
     return (
       <p role="status" className="flex items-start gap-1.5 text-sm">
-        <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+        <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
         <span>
           실행할 수 있는 쿼리입니다. 결과는 최대 {formatNumber(result.row_limit)}
           행까지 표시됩니다.
@@ -426,32 +426,77 @@ export function SqlStudio() {
             }}
           >
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={editorId}>SQL 쿼리</Label>
-              <Textarea
-                id={editorId}
-                ref={editorRef}
-                value={sql}
-                rows={10}
-                spellCheck={false}
-                autoCapitalize="off"
-                autoComplete="off"
-                autoCorrect="off"
-                aria-describedby={hintId}
-                aria-invalid={tooLong || undefined}
-                placeholder={'SELECT *\nFROM "데이터셋 이름"\nLIMIT 100'}
-                className="resize-y font-mono leading-relaxed"
-                onChange={(event) => changeSql(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-                    event.preventDefault();
-                    void execute();
-                  }
-                }}
-              />
+              {/* One editor panel: the label above, the text, the actions below. */}
+              <div className="overflow-hidden rounded-xl border border-border bg-card has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-ring/50 has-[textarea[aria-invalid=true]]:border-destructive">
+                <div className="border-b border-border bg-muted/40 px-3 py-2">
+                  <Label htmlFor={editorId}>SQL 쿼리</Label>
+                </div>
+                <Textarea
+                  id={editorId}
+                  ref={editorRef}
+                  value={sql}
+                  rows={10}
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  aria-describedby={hintId}
+                  aria-invalid={tooLong || undefined}
+                  placeholder={'SELECT *\nFROM "데이터셋 이름"\nLIMIT 100'}
+                  className="min-h-56 resize-y rounded-none border-0 bg-transparent px-3 py-2.5 font-mono leading-relaxed shadow-none focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent"
+                  onChange={(event) => changeSql(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                      event.preventDefault();
+                      void execute();
+                    }
+                  }}
+                />
+                <div className="flex flex-wrap items-center gap-2 border-t border-border px-3 py-2">
+                  <Button type="submit" disabled={!canSubmit}>
+                    <Play aria-hidden="true" />
+                    {isRunning ? "실행 중…" : "실행"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canSubmit || check.status === "checking"}
+                    onClick={() => void validate()}
+                  >
+                    <ShieldCheck aria-hidden="true" />
+                    검사만 하기
+                  </Button>
+                  <div className="ml-auto flex items-center gap-2">
+                    <Label htmlFor={limitId} className="text-sm font-normal text-muted-foreground">
+                      최대 행 수
+                    </Label>
+                    <select
+                      id={limitId}
+                      className={SELECT_CLASS}
+                      value={rowLimit === null ? "" : String(rowLimit)}
+                      disabled={isRunning}
+                      onChange={(event) =>
+                        setRowLimit(event.target.value ? Number(event.target.value) : null)
+                      }
+                    >
+                      <option value="">
+                        {limits.data
+                          ? `기본 (${formatNumber(limits.data.sql_default_rows)}행)`
+                          : "기본"}
+                      </option>
+                      {choices.map((choice) => (
+                        <option key={choice} value={choice}>
+                          {formatNumber(choice)}행
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
               <p id={hintId} className="text-xs text-muted-foreground">
                 SELECT 문 하나만 실행할 수 있습니다. 데이터를 바꾸거나 파일·외부
                 주소를 읽는 쿼리는 서버가 거부합니다. Ctrl+Enter로 실행합니다.{" "}
-                <span className={tooLong ? "text-destructive" : undefined}>
+                <span className={cn("whitespace-nowrap tabular-nums", tooLong && "text-destructive")}>
                   {formatNumber(sql.length)} / {formatNumber(MAX_SQL_LENGTH)}자
                 </span>
               </p>
@@ -463,44 +508,6 @@ export function SqlStudio() {
                   </Button>
                 </p>
               ) : null}
-            </div>
-            <div className="flex flex-wrap items-end gap-3">
-              <Button type="submit" disabled={!canSubmit}>
-                {isRunning ? "실행 중…" : "실행"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!canSubmit || check.status === "checking"}
-                onClick={() => void validate()}
-              >
-                검사만 하기
-              </Button>
-              <div className="ml-auto flex items-center gap-2">
-                <Label htmlFor={limitId} className="text-sm font-normal">
-                  최대 행 수
-                </Label>
-                <select
-                  id={limitId}
-                  className={SELECT_CLASS}
-                  value={rowLimit === null ? "" : String(rowLimit)}
-                  disabled={isRunning}
-                  onChange={(event) =>
-                    setRowLimit(event.target.value ? Number(event.target.value) : null)
-                  }
-                >
-                  <option value="">
-                    {limits.data
-                      ? `기본 (${formatNumber(limits.data.sql_default_rows)}행)`
-                      : "기본"}
-                  </option>
-                  {choices.map((choice) => (
-                    <option key={choice} value={choice}>
-                      {formatNumber(choice)}행
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
           </form>
           <CheckResult check={check} />

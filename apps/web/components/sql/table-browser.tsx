@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw } from "lucide-react";
 import { cn } from "cn";
 
 import { TypeBadge } from "@/components/datasets/type-badge";
@@ -65,23 +65,32 @@ export function TableBrowser({
           데이터셋 목록을 불러오는 중입니다…
         </p>
       ) : tables.data.tables.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
+        <p className="rounded-xl border border-border bg-muted/50 px-3 py-6 text-center text-sm text-muted-foreground">
           아직 데이터셋이 없습니다. 데이터셋 화면에서 파일을 먼저 불러와 주세요.
         </p>
       ) : (
-        <ul className={cn("flex flex-col gap-2", listClassName)}>
+        <ul
+          className={cn(
+            "flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card",
+            listClassName,
+          )}
+        >
           {tables.data.tables.map((table) => (
             <li key={table.dataset_id}>
-              <details className="group rounded-lg border border-border">
-                <summary className="flex cursor-pointer items-baseline justify-between gap-2 rounded-lg px-3 py-2 text-sm outline-none select-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50">
-                  <span className="min-w-0 truncate font-medium" title={table.name}>
+              <details className="group">
+                <summary className="flex cursor-pointer items-center gap-1.5 px-3 py-2 text-sm outline-none select-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+                  />
+                  <span className="min-w-0 flex-1 truncate font-medium" title={table.name}>
                     {table.name}
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     v{table.version_number} · {formatNumber(table.row_count)}행
                   </span>
                 </summary>
-                <div className="flex flex-col gap-2 border-t border-border px-3 py-2">
+                <div className="flex flex-col gap-2 border-t border-border bg-muted/30 px-3 py-2">
                   <div className="flex flex-wrap gap-1.5">
                     <Button
                       variant="outline"
