@@ -9,6 +9,7 @@
  */
 import type { EChartsCoreOption } from "echarts/core";
 
+import { CHART_AXIS, COLOR_TOKENS } from "@/lib/design/tokens";
 import { describeDimension, describeMeasure } from "@/lib/charts/model";
 import { formatNumber } from "@/lib/format";
 import type {
@@ -19,14 +20,15 @@ import type {
   SeriesData,
 } from "@/lib/types/api";
 
+/** Chart colors, all taken from the app tokens (lib/design/tokens.ts, ADR-025). */
 export const CHART_THEME = {
-  series: "#2a78d6",
-  surface: "#ffffff",
-  textPrimary: "#0b0b0b",
-  textSecondary: "#52514e",
-  textMuted: "#898781",
-  axis: "#c3c2b7",
-  grid: "#ebeae6",
+  series: COLOR_TOKENS["chart-1"].hex,
+  surface: COLOR_TOKENS.card.hex,
+  textPrimary: COLOR_TOKENS.foreground.hex,
+  textSecondary: COLOR_TOKENS["muted-foreground"].hex,
+  textMuted: COLOR_TOKENS["muted-foreground"].hex,
+  axis: CHART_AXIS.hex,
+  grid: COLOR_TOKENS.border.hex,
 } as const;
 
 /** The label shown for an empty (null) group. */
