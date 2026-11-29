@@ -113,7 +113,7 @@ export function GraphProposalCard({
       ) : null}
       {validation.valid ? (
         <p className="flex items-start gap-1.5">
-          <CircleCheck aria-hidden="true" className="mt-px size-3.5 shrink-0 text-emerald-600" />
+          <CircleCheck aria-hidden="true" className="mt-px size-3.5 shrink-0 text-success" />
           <span>검증을 통과했습니다. 실행할 수 있는 그래프입니다.</span>
         </p>
       ) : (

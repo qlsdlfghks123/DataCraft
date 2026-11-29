@@ -60,6 +60,7 @@ import type {
   QualityFinding,
   QualityReport,
 } from "@/lib/types/api";
+import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
 /** Impact levels as status tones: icon and words, never color alone. */
 const LEVEL_TONES: Record<QualityFinding["level"], StatusTone> = {
@@ -169,7 +170,7 @@ export function QualityReportPanel({ versionId, timeoutSeconds }: QualityReportP
             id={selectId}
             value={reportId ?? ""}
             onChange={(event) => setChosenId(event.target.value)}
-            className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={NATIVE_SELECT_CLASS}
           >
             {items.map((item) => (
               <option key={item.id} value={item.id}>
@@ -189,7 +190,7 @@ export function QualityReportPanel({ versionId, timeoutSeconds }: QualityReportP
       ) : report ? (
         <ReportView key={report.id} report={report} />
       ) : reports.data !== null && items.length === 0 && !running ? (
-        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
           아직 이 버전의 진단 결과가 없습니다. 기준을 확인하고 ‘진단 실행’을 눌러 주세요.
         </p>
       ) : reportId !== null ? (
@@ -250,7 +251,7 @@ function RulesForm({
                 onChange={(event) =>
                   onChange({ ...draft, outlierMethod: event.target.value as OutlierMethod })
                 }
-                className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className={NATIVE_SELECT_CLASS}
               >
                 {(Object.keys(OUTLIER_METHOD_LABELS) as OutlierMethod[]).map((method) => (
                   <option key={method} value={method}>

@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LayoutDashboard } from "lucide-react";
+import { LayoutDashboard, Plus } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
@@ -101,6 +101,7 @@ export function DashboardsScreen() {
               />
             </div>
             <Button type="submit" disabled={!name.trim() || creating}>
+              <Plus aria-hidden="true" />
               {creating ? "만드는 중…" : "만들기"}
             </Button>
           </form>
@@ -113,7 +114,7 @@ export function DashboardsScreen() {
       </Card>
 
       <section aria-labelledby="dashboard-list-heading" className="flex flex-col gap-3">
-        <h2 id="dashboard-list-heading" className="text-lg font-semibold">
+        <h2 id="dashboard-list-heading" className="text-base font-semibold">
           대시보드 목록
         </h2>
         {deleteError ? (
@@ -136,7 +137,7 @@ export function DashboardsScreen() {
             description="위에서 이름을 입력해 첫 대시보드를 만들어 보세요."
           />
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <Table>
               <caption className="sr-only">대시보드 목록</caption>
               <TableHeader>
@@ -243,9 +244,9 @@ export function RecentDashboards() {
     );
   }
   return (
-    <ul className="flex flex-col gap-1.5 text-sm">
+    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-sm">
       {dashboards.data.items.map((item) => (
-        <li key={item.id} className="flex items-baseline justify-between gap-3">
+        <li key={item.id} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
           <Link
             href={`/dashboards/${item.id}`}
             className="truncate rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"

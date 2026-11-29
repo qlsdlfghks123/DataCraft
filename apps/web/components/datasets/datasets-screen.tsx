@@ -62,7 +62,7 @@ export function DatasetsScreen() {
       </Card>
 
       <section aria-labelledby="dataset-list-heading" className="flex flex-col gap-3">
-        <h2 id="dataset-list-heading" className="text-lg font-semibold">
+        <h2 id="dataset-list-heading" className="text-base font-semibold">
           데이터셋 목록
         </h2>
         <DatasetList query={datasets} onPageChange={setOffset} />

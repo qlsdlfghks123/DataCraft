@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { ChevronRight } from "lucide-react";
 
 import { ChartCanvas } from "@/components/charts/chart-canvas";
 import {
@@ -42,7 +43,7 @@ export function ChartView({ config, data, canvasClassName }: ChartViewProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       {isEmptyData(data) ? (
-        <p className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+        <p className="flex flex-1 items-center justify-center rounded-lg bg-muted/50 px-4 py-10 text-center text-sm text-muted-foreground">
           표시할 값이 없습니다. 선택한 열에 값이 있는지 확인해 주세요.
         </p>
       ) : (
@@ -55,8 +56,12 @@ export function ChartView({ config, data, canvasClassName }: ChartViewProps) {
           ))}
         </ul>
       ) : null}
-      <details className="text-sm">
-        <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+      <details className="group text-sm">
+        <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-sm text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            aria-hidden="true"
+            className="size-3.5 transition-transform group-open:rotate-90"
+          />
           표로 보기
         </summary>
         <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-border">
@@ -65,7 +70,7 @@ export function ChartView({ config, data, canvasClassName }: ChartViewProps) {
             <TableHeader>
               <TableRow>
                 {table.headers.map((header, index) => (
-                  <TableHead key={index} scope="col">
+                  <TableHead key={index} scope="col" className={index > 0 ? "text-right" : undefined}>
                     {header}
                   </TableHead>
                 ))}

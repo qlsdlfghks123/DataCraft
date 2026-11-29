@@ -1,6 +1,6 @@
 "use client";
 
-import { Info, TriangleAlert } from "lucide-react";
+import { Info, LoaderCircle, TriangleAlert } from "lucide-react";
 
 import { PreviewTable } from "@/components/datasets/preview-table";
 import { SqlExportControls } from "@/components/sql/sql-export";
@@ -106,17 +106,22 @@ export function ResultPanel({
 }: ResultPanelProps) {
   return (
     <section aria-labelledby="sql-result-heading" className="flex flex-col gap-3">
-      <h2 id="sql-result-heading" className="text-lg font-semibold">
+      <h2 id="sql-result-heading" className="text-base font-semibold">
         결과
       </h2>
       <div aria-live="polite" className="flex flex-col gap-3">
         {run.status === "idle" ? (
-          <p className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
+          <p className="rounded-xl border border-border bg-muted/50 px-4 py-10 text-center text-sm text-muted-foreground">
             쿼리를 실행하면 결과가 여기에 표시됩니다.
           </p>
         ) : run.status === "running" ? (
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-4 py-3">
-            <p role="status" className="text-sm">
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3">
+            <p role="status" className="flex items-start gap-2 text-sm">
+              <LoaderCircle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+              />
+              <span>
               {run.cancelling
                 ? "쿼리를 중단하는 중입니다…"
                 : "쿼리를 실행하는 중입니다…"}
@@ -127,6 +132,7 @@ export function ResultPanel({
                   중단됩니다.
                 </span>
               ) : null}
+              </span>
             </p>
             <Button
               variant="outline"

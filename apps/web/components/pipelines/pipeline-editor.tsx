@@ -147,12 +147,12 @@ import type {
   PipelineProposal,
   SchemaColumn,
 } from "@/lib/types/api";
+import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
 const NODE_COMPONENTS = { [FLOW_NODE_TYPE]: NodeCard };
 const FIT_VIEW_OPTIONS = { padding: 0.2, maxZoom: 1 };
 const VALIDATION_DELAY_MS = 400;
-const SELECT_CLASS =
-  "h-8 w-full rounded-lg border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+const SELECT_CLASS = `${NATIVE_SELECT_CLASS} w-full`;
 
 /** React Flow colors from the app tokens (its stylesheet reads these variables). */
 const CANVAS_STYLE = {

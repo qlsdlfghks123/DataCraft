@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import Link from "next/link";
-import { CircleCheck, Copy, FileUp } from "lucide-react";
+import { CircleCheck, Copy, FileUp, Upload } from "lucide-react";
 
 import { ImportPreviewView } from "@/components/datasets/import-preview";
 import { ErrorNotice } from "@/components/error-notice";
@@ -27,6 +27,7 @@ import type {
 } from "@/lib/types/api";
 import { isCsvFile, validateSelectedFile } from "@/lib/upload-validation";
 import { cn } from "@/lib/utils";
+import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
 type UploadPanelProps = {
   limits: Limits;
@@ -59,8 +60,7 @@ type PreviewAnswer = {
   preview: ImportPreview;
 };
 
-const SELECT_CLASS =
-  "h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50";
+const SELECT_CLASS = NATIVE_SELECT_CLASS;
 
 export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps) {
   const fileInputId = useId();
@@ -201,8 +201,8 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
           }
         }}
         className={cn(
-          "flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-6 py-8 text-center transition-colors",
-          dragging && "border-ring bg-muted",
+          "flex flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-muted/30 px-6 py-8 text-center transition-colors",
+          dragging && "border-primary bg-accent",
         )}
       >
         <FileUp aria-hidden="true" className="size-8 text-muted-foreground" />
@@ -225,7 +225,7 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
           disabled={uploading}
           aria-describedby={hintId}
           aria-invalid={fileError !== null}
-          className="max-w-md"
+          className="h-9 max-w-md cursor-pointer bg-card py-1 file:mr-3 file:cursor-pointer file:rounded-md file:bg-muted file:px-2.5 hover:file:bg-accent"
           onChange={(event) => selectFile(event.target.files?.item(0) ?? null)}
         />
         {file ? (
@@ -318,6 +318,7 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
 
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={file === null || uploading || previewing}>
+          <Upload aria-hidden="true" />
           {uploading ? "불러오는 중…" : "불러오기"}
         </Button>
         {/* Only sending the file can be cancelled; once it has arrived the

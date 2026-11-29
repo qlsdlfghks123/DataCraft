@@ -161,16 +161,19 @@ export function SavedQueries({ sql, onLoad }: SavedQueriesProps) {
         </p>
       ) : (
         // A long list scrolls instead of pushing the editor out of view.
-        <ul aria-label="저장한 쿼리 목록" className="flex max-h-80 flex-col gap-2 overflow-y-auto">
+        <ul
+          aria-label="저장한 쿼리 목록"
+          className="flex max-h-80 flex-col divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card"
+        >
           {items.map((query) => (
-            <li key={query.id} className="rounded-lg border border-border p-2 text-sm">
+            <li key={query.id} className="px-3 py-2.5 text-sm">
               <p className="truncate font-medium" title={query.name}>
                 {query.name}
               </p>
               <p className="truncate font-mono text-xs text-muted-foreground">
                 {firstLine(query.sql)}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground tabular-nums">
                 {formatDateTime(query.updated_at)} 고침
               </p>
               {confirming === query.id ? (

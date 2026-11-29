@@ -75,7 +75,7 @@ export function SqlExportControls({ sql, maxRows, timeoutSeconds }: SqlExportCon
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+    <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="mr-auto text-sm">
           전체 결과를 파일로 받기
@@ -93,6 +93,7 @@ export function SqlExportControls({ sql, maxRows, timeoutSeconds }: SqlExportCon
             disabled={exporting}
             onClick={() => void start(format)}
           >
+            <Download aria-hidden="true" />
             {FORMAT_LABELS[format]}로 내보내기
           </Button>
         ))}

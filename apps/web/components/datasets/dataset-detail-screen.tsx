@@ -33,6 +33,7 @@ import {
   formatDateTime,
   formatNumber,
 } from "@/lib/format";
+import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
 const SECTIONS = [
   { id: "schema", label: "열과 미리보기" },
@@ -50,7 +51,7 @@ function SectionNav() {
   return (
     <nav
       aria-label="이 화면의 구역"
-      className="sticky top-0 z-20 -mx-8 -mt-2 border-b border-border bg-background/95 px-8 backdrop-blur-sm"
+      className="sticky top-0 z-20 -mx-8 -mt-2 border-b border-border bg-background px-8"
     >
       <ul className="flex gap-6 text-sm">
         {SECTIONS.map((section) => (
@@ -137,7 +138,7 @@ export function DatasetDetailScreen() {
                 id={versionSelectId}
                 value={version.id}
                 onChange={(event) => setSelectedVersionId(event.target.value)}
-                className="h-8 max-w-80 rounded-lg border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                className={`${NATIVE_SELECT_CLASS} max-w-80`}
               >
                 {versions.map((candidate) => (
                   <option key={candidate.id} value={candidate.id}>

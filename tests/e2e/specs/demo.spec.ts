@@ -137,7 +137,7 @@ test("3: a visual pipeline cleans sales and joins the products", async ({ page }
 
   // The home screen now lists this run first and the result among the newest datasets.
   await page.goto("/");
-  const runs = page.getByRole("heading", { name: "최근 실행" }).locator("xpath=ancestor::*[@data-slot='card'][1]");
+  const runs = page.getByRole("region", { name: "최근 실행" });
   await expect(runs.getByRole("listitem").first()).toContainText(DEMO.pipeline);
   await expect(runs.getByRole("listitem").first()).toContainText("성공");
   await expect(runs.getByRole("listitem").first()).toContainText("46행");
