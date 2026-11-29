@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { CircleX } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,9 @@ type ErrorNoticeProps = {
 export function ErrorNotice({ title, error, onRetry }: ErrorNoticeProps) {
   return (
     <Alert variant="destructive" role="alert">
-      <TriangleAlert aria-hidden="true" />
+      <CircleX aria-hidden="true" />
       <AlertTitle>{title}</AlertTitle>
-      <AlertDescription>
+      <AlertDescription className="[&_p:not(:last-child)]:mb-1">
         <p>{error.message}</p>
         {error.details.length > 0 ? (
           <ul className="mt-1 list-disc pl-5">
@@ -28,7 +28,7 @@ export function ErrorNotice({ title, error, onRetry }: ErrorNoticeProps) {
           </ul>
         ) : null}
         {error.requestId ? (
-          <p className="mt-1 text-xs opacity-80">요청 ID: {error.requestId}</p>
+          <p className="mt-1 text-xs text-muted-foreground tabular-nums">요청 ID: {error.requestId}</p>
         ) : null}
         {onRetry ? (
           <Button
