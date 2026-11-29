@@ -32,6 +32,7 @@ import type {
   DatasetVersion,
   VersionComparison,
 } from "@/lib/types/api";
+import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
 export const CHANGE_LABELS: Record<VersionComparison["columns"][number]["change"], string> = {
   same: "같음",
@@ -161,8 +162,7 @@ export function VersionCompare({
     }
   }
 
-  const selectClass =
-    "h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  const selectClass = NATIVE_SELECT_CLASS;
   const options = versions.map((version) => (
     <option key={version.id} value={version.id}>
       버전 {version.version_number} · {formatNumber(version.row_count)}행

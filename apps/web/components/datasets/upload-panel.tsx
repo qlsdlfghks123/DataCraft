@@ -27,6 +27,7 @@ import type {
 } from "@/lib/types/api";
 import { isCsvFile, validateSelectedFile } from "@/lib/upload-validation";
 import { cn } from "@/lib/utils";
+import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
 type UploadPanelProps = {
   limits: Limits;
@@ -59,8 +60,7 @@ type PreviewAnswer = {
   preview: ImportPreview;
 };
 
-const SELECT_CLASS =
-  "h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50";
+const SELECT_CLASS = NATIVE_SELECT_CLASS;
 
 export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps) {
   const fileInputId = useId();
