@@ -142,7 +142,7 @@ function savedChart(overrides: Partial<Chart> = {}): Chart {
 
 const form = () => screen.getByRole("form", { name: "차트 설정" });
 const field = (label: string) => within(form()).getByLabelText(label);
-const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^저장/ });
+const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^저장( 중…)?$/ });
 
 function choose(label: string, value: string) {
   fireEvent.change(field(label), { target: { value } });

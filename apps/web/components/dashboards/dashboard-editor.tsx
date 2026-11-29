@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   Pencil,
   Plus,
+  Printer,
   Save,
   X,
 } from "lucide-react";
@@ -54,6 +55,7 @@ import {
 } from "@/lib/dashboard/layout";
 import {
   type SelectionDraft,
+  describeSelections,
   filterColumns,
   filterName,
   selectionsOf,
@@ -206,9 +208,10 @@ function WidgetChart({
         <ChartView
           config={data.data.config}
           data={data.data.values}
+          imageName={chart.name}
           // While the table view is open the chart keeps a readable height and
           // the tile body scrolls to the table, instead of squeezing the chart.
-          canvasClassName="min-h-24 w-full flex-1 [:has(>details[open])>&]:min-h-48"
+          canvasClassName="min-h-24 w-full flex-1 [:has(>div>details[open])>&]:min-h-48"
         />
       )}
     </>
@@ -479,50 +482,74 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
               </Button>
             </>
           ) : (
-            <Button variant="outline" onClick={() => setEditing(true)}>
-              <Pencil aria-hidden="true" />
-              편집
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                disabled={tiles.length === 0}
+                // The browser's print dialog saves a PDF with "PDF로 저장" (T44).
+                onClick={() => window.print()}
+              >
+                <Printer aria-hidden="true" />
+                인쇄 · PDF
+              </Button>
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                <Pencil aria-hidden="true" />
+                편집
+              </Button>
+            </>
           )
         }
       />
       {drafts.pending ? (
-        <DraftNotice
-          savedAt={drafts.pending.savedAt}
-          outdated={drafts.pendingIsOutdated}
-          onRestore={restoreDraft}
-          onDismiss={drafts.dismissPending}
-        />
+        <div className="contents print:hidden">
+          <DraftNotice
+            savedAt={drafts.pending.savedAt}
+            outdated={drafts.pendingIsOutdated}
+            onRestore={restoreDraft}
+            onDismiss={drafts.dismissPending}
+          />
+        </div>
       ) : null}
       {saveError ? (
         <ErrorNotice title="대시보드를 저장하지 못했습니다" error={saveError} />
       ) : null}
       {!editing && !isDirty ? (
-        <NewerVersions
-          dashboard={saved}
-          onUpdated={(updated) => {
-            setSaved(updated);
-            setName(updated.name);
-            setTiles(tilesOf(updated));
-            setFilters(updated.filters);
-          }}
-        />
+        <div className="contents print:hidden">
+          <NewerVersions
+            dashboard={saved}
+            onUpdated={(updated) => {
+              setSaved(updated);
+              setName(updated.name);
+              setTiles(tilesOf(updated));
+              setFilters(updated.filters);
+            }}
+          />
+        </div>
       ) : null}
       {!editing && saved.filters.length > 0 ? (
-        <FilterBar
-          dashboardId={saved.id}
-          filters={saved.filters}
-          drafts={choices}
-          hasApplied={applied.length > 0}
-          onChange={(filterId, draft) =>
-            setChoices((current) => ({ ...current, [filterId]: draft }))
-          }
-          onApply={() => setApplied(selectionsOf(saved.filters, choices))}
-          onClear={() => {
-            setChoices({});
-            setApplied([]);
-          }}
-        />
+        <p className="hidden text-sm print:block">
+          {applied.length > 0
+            ? `적용한 필터 · ${describeSelections(saved.filters, applied).join(" · ")}`
+            : "필터를 적용하지 않은 전체 데이터입니다."}
+        </p>
+      ) : null}
+      {!editing && saved.filters.length > 0 ? (
+        <div className="contents print:hidden">
+          <FilterBar
+            dashboardId={saved.id}
+            filters={saved.filters}
+            drafts={choices}
+            hasApplied={applied.length > 0}
+            onChange={(filterId, draft) =>
+              setChoices((current) => ({ ...current, [filterId]: draft }))
+            }
+            onApply={() => setApplied(selectionsOf(saved.filters, choices))}
+            onClear={() => {
+              setChoices({});
+              setApplied([]);
+            }}
+          />
+        </div>
       ) : null}
 
       {editing ? (
@@ -614,7 +641,7 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
               role="listitem"
               aria-label={tile.chart.name}
               data-layout={`${tile.x},${tile.y},${tile.w},${tile.h}`}
-              className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card"
+              className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card print:break-inside-avoid"
               style={{
                 gridColumn: `${tile.x + 1} / span ${tile.w}`,
                 gridRow: `${tile.y + 1} / span ${tile.h}`,

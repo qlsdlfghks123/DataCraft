@@ -666,7 +666,11 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
                 data-older-settings={showsOlderSettings || undefined}
                 className={cn("flex flex-col", showsOlderSettings && "opacity-50")}
               >
-                <ChartView config={shown.config} data={shown.data} />
+                <ChartView
+                  config={shown.config}
+                  data={shown.data}
+                  imageName={name.trim() || "새 차트"}
+                />
               </div>
             </div>
           )}

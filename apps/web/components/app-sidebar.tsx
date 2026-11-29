@@ -5,7 +5,7 @@ import { ActiveNavList, NavList } from "@/components/nav-list";
 
 export function AppSidebar() {
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+    <aside className="flex w-60 shrink-0 print:hidden flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="px-5 pt-5 pb-4">
         <Link
           href="/"

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className="h-full antialiased">
-      <body className="flex h-full min-w-[1024px]">
+      <body className="flex h-full min-w-[1024px] print:block print:h-auto print:min-w-0">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
@@ -29,9 +29,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           tabIndex={-1}
           // A size container: a screen that needs more than the page column
           // (the pipeline editor) sizes itself from this element's width.
-          className="@container flex-1 overflow-y-auto outline-none"
+          className="@container flex-1 overflow-y-auto outline-none print:overflow-visible"
         >
-          <div className="mx-auto flex max-w-6xl flex-col gap-6 px-8 py-8">
+          <div className="mx-auto flex max-w-6xl flex-col gap-6 px-8 py-8 print:max-w-none print:gap-4 print:p-0">
             {children}
           </div>
         </main>

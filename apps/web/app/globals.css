@@ -156,3 +156,33 @@
     @apply font-sans;
   }
 }
+/*
+ * Printing (T44, ADR-030). A dashboard prints on landscape A4 pages; the
+ * browser's "PDF로 저장" destination turns it into a PDF without any network.
+ * App chrome is hidden with `print:hidden` in the components themselves.
+ */
+@page {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    height: auto;
+    /* Paper is the page; the app's tinted background would only spend ink. */
+    background: #ffffff;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /*
+   * A chart is drawn at its on-screen size. ChartCanvas gives the SVG a viewBox, so on
+   * paper it is scaled to the tile instead of running past its edge.
+   */
+  [data-chart-canvas] > div,
+  [data-chart-canvas] svg {
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
