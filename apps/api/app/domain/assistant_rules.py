@@ -177,6 +177,9 @@ _NODE_NOTES: dict[str, str] = {
     "have the same type (no conversion); columns all keeps every column (a missing value is "
     "empty), common keeps only shared ones; source_column, when set, is a new text column "
     "holding first_label or second_label",
+    "check": "passes its input on unchanged; during a run it counts the rows breaking each "
+    "rule (not_null, unique over columns, range with inclusive min/max, allowed_values) and "
+    "stops the run (on_fail stop) or records a warning (warn); empty values only break not_null",
     "output": "stores the result as a new dataset named dataset_name",
 }
 
@@ -187,8 +190,9 @@ def _describe(schema: Mapping[str, Any], defs: Mapping[str, Any]) -> str:
         return _describe(defs[str(schema["$ref"]).rsplit("/", 1)[-1]], defs)
     if "enum" in schema:
         return " | ".join(json.dumps(value, ensure_ascii=False) for value in schema["enum"])
-    if "anyOf" in schema:
-        return " | ".join(_describe(option, defs) for option in schema["anyOf"])
+    if "anyOf" in schema or "oneOf" in schema:
+        options = schema.get("anyOf", schema.get("oneOf"))
+        return " | ".join(_describe(option, defs) for option in options)
     kind = schema.get("type")
     if kind == "object":
         fields = []

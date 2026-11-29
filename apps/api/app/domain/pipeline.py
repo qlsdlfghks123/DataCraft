@@ -215,6 +215,63 @@ class UnionParams(ApiModel):
     second_label: UnionLabel = "2"
 
 
+# Expectations (T42): rules a table should meet. Saved per dataset and used
+# by the check node. A closed list; nothing is an expression.
+
+MAX_EXPECTATIONS = 20
+MAX_UNIQUE_COLUMNS = 10
+MAX_ALLOWED_VALUES = 100
+
+
+class NotNullRule(ApiModel):
+    """No empty value in ``column``."""
+
+    kind: Literal["not_null"]
+    column: ColumnRef = ""
+
+
+class UniqueRule(ApiModel):
+    """No two rows share the values of ``columns`` (together)."""
+
+    kind: Literal["unique"]
+    columns: Annotated[list[ColumnName], Field(max_length=MAX_UNIQUE_COLUMNS)] = Field(
+        default_factory=list
+    )
+
+
+class RangeRule(ApiModel):
+    """Every value of ``column`` lies within ``min`` and ``max`` (inclusive; empty values pass)."""
+
+    kind: Literal["range"]
+    column: ColumnRef = ""
+    min: Scalar | None = None
+    max: Scalar | None = None
+
+
+class AllowedValuesRule(ApiModel):
+    """Every value of ``column`` is one of ``values`` (empty values pass)."""
+
+    kind: Literal["allowed_values"]
+    column: ColumnRef = ""
+    values: Annotated[list[Scalar], Field(max_length=MAX_ALLOWED_VALUES)] = Field(
+        default_factory=list
+    )
+
+
+ExpectationRule = Annotated[
+    NotNullRule | UniqueRule | RangeRule | AllowedValuesRule, Field(discriminator="kind")
+]
+ExpectationList = Annotated[list[ExpectationRule], Field(max_length=MAX_EXPECTATIONS)]
+
+#: What a check node does when a rule fails: stop the run, or record a warning.
+CheckOnFail = Literal["stop", "warn"]
+
+
+class CheckParams(ApiModel):
+    rules: ExpectationList = Field(default_factory=list)
+    on_fail: CheckOnFail = "stop"
+
+
 # --- nodes ------------------------------------------------------------------
 
 
@@ -310,6 +367,11 @@ class UnionNode(_NodeBase):
     params: UnionParams
 
 
+class CheckNode(_NodeBase):
+    type: Literal["check"]
+    params: CheckParams
+
+
 Node = Annotated[
     SourceNode
     | SelectNode
@@ -326,6 +388,7 @@ Node = Annotated[
     | ParseDateNode
     | ComputeNode
     | UnionNode
+    | CheckNode
     | OutputNode,
     Field(discriminator="type"),
 ]

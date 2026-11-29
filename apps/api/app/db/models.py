@@ -393,6 +393,24 @@ class SavedQuery(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
 
+class DatasetExpectation(Base):
+    """Rules every version of a dataset should meet (T42, ADR-028).
+
+    One row per dataset; checking a version computes the result again (a
+    version never changes, the rules may). Removing the dataset is not
+    possible (archive only), so the rules stay with it.
+    """
+
+    __tablename__ = "dataset_expectation"
+
+    dataset_id: Mapped[str] = mapped_column(
+        ForeignKey("dataset.id", ondelete="CASCADE"), primary_key=True
+    )
+    # ``{"schema_version": 1, "rules": [...]}`` (app.domain.pipeline.ExpectationRule).
+    rules_json: Mapped[Any] = mapped_column(JSONText)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
 class AuditEvent(Base):
     """Append-only trail of catalog changes. Never stores dataset rows."""
 

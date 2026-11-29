@@ -1,6 +1,7 @@
 import {
   ArrowDownUp,
   ListPlus,
+  ShieldCheck,
   Calendar,
   Calculator,
   Columns3,
@@ -41,6 +42,7 @@ export const NODE_ICONS: Record<GraphNodeType, LucideIcon> = {
   group_by: Sigma,
   join: Merge,
   union: ListPlus,
+  check: ShieldCheck,
   output: Save,
 };
 

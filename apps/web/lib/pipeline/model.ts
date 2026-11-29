@@ -160,6 +160,13 @@ export const NODE_TYPES: readonly NodeTypeInfo[] = [
     hasOutput: true,
   },
   {
+    type: "check",
+    label: "규칙 검사",
+    description: "빈 값·중복·범위 규칙을 검사하고, 맞지 않으면 멈추거나 경고합니다.",
+    inputs: SINGLE_INPUT,
+    hasOutput: true,
+  },
+  {
     type: "output",
     label: "결과 저장",
     description: "결과를 새 데이터셋 버전으로 저장합니다.",
@@ -355,6 +362,8 @@ export function createNode(
         type,
         params: { columns: "all", source_column: "", first_label: "1", second_label: "2" },
       };
+    case "check":
+      return { ...base, type, params: { rules: [], on_fail: "stop" } };
     case "output":
       return { ...base, type, params: { dataset_name: "" } };
   }
@@ -439,6 +448,30 @@ export function inputColumns(
 ): SchemaColumn[] | null {
   const source = inputOf(edges, nodeId, handle);
   return source === null ? null : (nodeSchemas[source] ?? null);
+}
+
+/** Source nodes upstream of `nodeId`, nearest first (each once). */
+export function upstreamSources(graph: PipelineGraph, nodeId: string): GraphNode[] {
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const seen = new Set<string>([nodeId]);
+  const queue = [nodeId];
+  const found: GraphNode[] = [];
+  while (queue.length > 0) {
+    const current = queue.shift() as string;
+    for (const edge of graph.edges) {
+      if (edge.target !== current || seen.has(edge.source)) {
+        continue;
+      }
+      seen.add(edge.source);
+      const node = byId.get(edge.source);
+      if (node?.type === "source") {
+        found.push(node);
+      } else if (node !== undefined) {
+        queue.push(node.id);
+      }
+    }
+  }
+  return found;
 }
 
 /**
@@ -919,6 +952,13 @@ export function nodeSummary(
       return node.params.source_column
         ? `${columns} · 출처 열 ${node.params.source_column}`
         : columns;
+    }
+    case "check": {
+      const count = node.params.rules?.length ?? 0;
+      if (count === 0) {
+        return "규칙을 추가하세요";
+      }
+      return `규칙 ${count}개 · ${node.params.on_fail === "warn" ? "경고만" : "맞지 않으면 멈춤"}`;
     }
     case "output":
       return node.params.dataset_name || "이름을 입력하세요";

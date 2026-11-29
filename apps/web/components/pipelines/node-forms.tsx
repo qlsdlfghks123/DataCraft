@@ -47,7 +47,7 @@ import type {
 } from "@/lib/types/api";
 import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
-const SELECT_CLASS = `${NATIVE_SELECT_CLASS} w-full`;
+export const SELECT_CLASS = `${NATIVE_SELECT_CLASS} w-full`;
 
 type FormProps<T extends GraphNode> = {
   node: T;
@@ -64,7 +64,7 @@ function NeedsInput() {
   );
 }
 
-function ColumnSelect({
+export function ColumnSelect({
   id,
   value,
   columns,
@@ -96,7 +96,7 @@ function ColumnSelect({
   );
 }
 
-function ColumnChecklist({
+export function ColumnChecklist({
   legend,
   selected,
   columns,
@@ -142,7 +142,7 @@ function ColumnChecklist({
 }
 
 /** A value field for one column type. Emits a typed literal, or null while invalid. */
-function LiteralInput({
+export function LiteralInput({
   id,
   type,
   value,

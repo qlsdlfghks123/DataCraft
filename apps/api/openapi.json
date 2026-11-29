@@ -82,6 +82,49 @@
         "title": "Aggregation",
         "type": "object"
       },
+      "AllowedValuesRule": {
+        "additionalProperties": false,
+        "description": "Every value of ``column`` is one of ``values`` (empty values pass).",
+        "properties": {
+          "column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Column",
+            "type": "string"
+          },
+          "kind": {
+            "const": "allowed_values",
+            "title": "Kind",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "maxItems": 100,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "AllowedValuesRule",
+        "type": "object"
+      },
       "ArchiveOut": {
         "additionalProperties": false,
         "description": "Archived items, most recently archived first. Nothing in them was deleted.",
@@ -766,6 +809,87 @@
           }
         },
         "title": "ChartUpdate",
+        "type": "object"
+      },
+      "CheckNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/CheckParams"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Position"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "const": "check",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "params"
+        ],
+        "title": "CheckNode",
+        "type": "object"
+      },
+      "CheckParams": {
+        "additionalProperties": false,
+        "properties": {
+          "on_fail": {
+            "default": "stop",
+            "enum": [
+              "stop",
+              "warn"
+            ],
+            "title": "On Fail",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "allowed_values": "#/components/schemas/AllowedValuesRule",
+                  "not_null": "#/components/schemas/NotNullRule",
+                  "range": "#/components/schemas/RangeRule",
+                  "unique": "#/components/schemas/UniqueRule"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/NotNullRule"
+                },
+                {
+                  "$ref": "#/components/schemas/UniqueRule"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeRule"
+                },
+                {
+                  "$ref": "#/components/schemas/AllowedValuesRule"
+                }
+              ]
+            },
+            "maxItems": 20,
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "title": "CheckParams",
         "type": "object"
       },
       "CleanTextNode": {
@@ -2003,6 +2127,142 @@
           "error"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ExpectationCheckOut": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "dataset_version_id": {
+            "title": "Dataset Version Id",
+            "type": "string"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/RuleResultOut"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "version_number": {
+            "title": "Version Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "dataset_version_id",
+          "version_number",
+          "row_count",
+          "passed",
+          "results"
+        ],
+        "title": "ExpectationCheckOut",
+        "type": "object"
+      },
+      "ExpectationsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset_id": {
+            "title": "Dataset Id",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "allowed_values": "#/components/schemas/AllowedValuesRule",
+                  "not_null": "#/components/schemas/NotNullRule",
+                  "range": "#/components/schemas/RangeRule",
+                  "unique": "#/components/schemas/UniqueRule"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/NotNullRule"
+                },
+                {
+                  "$ref": "#/components/schemas/UniqueRule"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeRule"
+                },
+                {
+                  "$ref": "#/components/schemas/AllowedValuesRule"
+                }
+              ]
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "dataset_id",
+          "rules",
+          "updated_at"
+        ],
+        "title": "ExpectationsOut",
+        "type": "object"
+      },
+      "ExpectationsUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "allowed_values": "#/components/schemas/AllowedValuesRule",
+                  "not_null": "#/components/schemas/NotNullRule",
+                  "range": "#/components/schemas/RangeRule",
+                  "unique": "#/components/schemas/UniqueRule"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/NotNullRule"
+                },
+                {
+                  "$ref": "#/components/schemas/UniqueRule"
+                },
+                {
+                  "$ref": "#/components/schemas/RangeRule"
+                },
+                {
+                  "$ref": "#/components/schemas/AllowedValuesRule"
+                }
+              ]
+            },
+            "maxItems": 20,
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "title": "ExpectationsUpdate",
         "type": "object"
       },
       "ExportListOut": {
@@ -3413,6 +3673,28 @@
         "title": "NodeChangeOut",
         "type": "object"
       },
+      "NotNullRule": {
+        "additionalProperties": false,
+        "description": "No empty value in ``column``.",
+        "properties": {
+          "column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Column",
+            "type": "string"
+          },
+          "kind": {
+            "const": "not_null",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "NotNullRule",
+        "type": "object"
+      },
       "NumericSummaryOut": {
         "additionalProperties": false,
         "description": "Statistics of the finite values (NaN and infinity left out).",
@@ -3855,6 +4137,7 @@
               "discriminator": {
                 "mapping": {
                   "cast": "#/components/schemas/CastNode",
+                  "check": "#/components/schemas/CheckNode",
                   "clean_text": "#/components/schemas/CleanTextNode",
                   "compute": "#/components/schemas/ComputeNode",
                   "drop_duplicates": "#/components/schemas/DropDuplicatesNode",
@@ -3918,6 +4201,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/UnionNode"
+                },
+                {
+                  "$ref": "#/components/schemas/CheckNode"
                 },
                 {
                   "$ref": "#/components/schemas/OutputNode"
@@ -4750,6 +5036,68 @@
         "title": "QualityRules",
         "type": "object"
       },
+      "RangeRule": {
+        "additionalProperties": false,
+        "description": "Every value of ``column`` lies within ``min`` and ``max`` (inclusive; empty values pass).",
+        "properties": {
+          "column": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Column",
+            "type": "string"
+          },
+          "kind": {
+            "const": "range",
+            "title": "Kind",
+            "type": "string"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "RangeRule",
+        "type": "object"
+      },
       "RecentRunListOut": {
         "additionalProperties": false,
         "properties": {
@@ -4970,6 +5318,54 @@
           "output_rows"
         ],
         "title": "RowCountsOut",
+        "type": "object"
+      },
+      "RuleResultOut": {
+        "additionalProperties": false,
+        "properties": {
+          "broken_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Broken Rows"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "index",
+          "description",
+          "passed",
+          "broken_rows",
+          "problem"
+        ],
+        "title": "RuleResultOut",
         "type": "object"
       },
       "RunInputOut": {
@@ -6590,6 +6986,32 @@
           }
         },
         "title": "UnionParams",
+        "type": "object"
+      },
+      "UniqueRule": {
+        "additionalProperties": false,
+        "description": "No two rows share the values of ``columns`` (together).",
+        "properties": {
+          "columns": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Columns",
+            "type": "array"
+          },
+          "kind": {
+            "const": "unique",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "UniqueRule",
         "type": "object"
       },
       "ValidateRequest": {
@@ -8795,6 +9217,146 @@
         ]
       }
     },
+    "/api/v1/datasets/{dataset_id}/expectations": {
+      "get": {
+        "description": "The rules saved for a dataset; an empty list when none were saved.",
+        "operationId": "get_rules_api_v1_datasets__dataset_id__expectations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpectationsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Get Rules",
+        "tags": [
+          "expectations"
+        ]
+      },
+      "put": {
+        "description": "Replace the dataset's rules. They must fit its newest version (422 otherwise).",
+        "operationId": "put_rules_api_v1_datasets__dataset_id__expectations_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectationsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpectationsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Put Rules",
+        "tags": [
+          "expectations"
+        ]
+      }
+    },
     "/api/v1/datasets/{dataset_id}/unarchive": {
       "post": {
         "description": "Bring an archived dataset back into use (409 when its name is taken).",
@@ -8861,6 +9423,114 @@
         "summary": "Unarchive Dataset",
         "tags": [
           "history"
+        ]
+      }
+    },
+    "/api/v1/datasets/{dataset_id}/versions/{version_id}/expectations/check": {
+      "get": {
+        "description": "How many rows of one version break each saved rule. Nothing is stored.\n\nShares the quality report's time limit (408) and its one-at-a-time slot (429).",
+        "operationId": "check_api_v1_datasets__dataset_id__versions__version_id__expectations_check_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dataset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Version Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpectationCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "408": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Content Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Check",
+        "tags": [
+          "expectations"
         ]
       }
     },

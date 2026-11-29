@@ -427,6 +427,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/datasets/{dataset_id}/expectations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Rules
+         * @description The rules saved for a dataset; an empty list when none were saved.
+         */
+        get: operations["get_rules_api_v1_datasets__dataset_id__expectations_get"];
+        /**
+         * Put Rules
+         * @description Replace the dataset's rules. They must fit its newest version (422 otherwise).
+         */
+        put: operations["put_rules_api_v1_datasets__dataset_id__expectations_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets/{dataset_id}/unarchive": {
         parameters: {
             query?: never;
@@ -441,6 +465,28 @@ export interface paths {
          * @description Bring an archived dataset back into use (409 when its name is taken).
          */
         post: operations["unarchive_dataset_api_v1_datasets__dataset_id__unarchive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/datasets/{dataset_id}/versions/{version_id}/expectations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check
+         * @description How many rows of one version break each saved rule. Nothing is stored.
+         *
+         *     Shares the quality report's time limit (408) and its one-at-a-time slot (429).
+         */
+        get: operations["check_api_v1_datasets__dataset_id__versions__version_id__expectations_check_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1230,6 +1276,24 @@ export interface components {
             function: "sum" | "mean" | "min" | "max" | "count";
         };
         /**
+         * AllowedValuesRule
+         * @description Every value of ``column`` is one of ``values`` (empty values pass).
+         */
+        AllowedValuesRule: {
+            /**
+             * Column
+             * @default
+             */
+            column: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "allowed_values";
+            /** Values */
+            values?: (boolean | number | string)[];
+        };
+        /**
          * ArchiveOut
          * @description Archived items, most recently archived first. Nothing in them was deleted.
          */
@@ -1478,6 +1542,29 @@ export interface components {
             dataset_version_id?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /** CheckNode */
+        CheckNode: {
+            /** Id */
+            id: string;
+            params: components["schemas"]["CheckParams"];
+            position?: components["schemas"]["Position"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "check";
+        };
+        /** CheckParams */
+        CheckParams: {
+            /**
+             * On Fail
+             * @default stop
+             * @enum {string}
+             */
+            on_fail: "stop" | "warn";
+            /** Rules */
+            rules?: (components["schemas"]["NotNullRule"] | components["schemas"]["UniqueRule"] | components["schemas"]["RangeRule"] | components["schemas"]["AllowedValuesRule"])[];
         };
         /** CleanTextNode */
         CleanTextNode: {
@@ -1920,6 +2007,35 @@ export interface components {
         /** ErrorResponse */
         ErrorResponse: {
             error: components["schemas"]["ErrorBody"];
+        };
+        /** ExpectationCheckOut */
+        ExpectationCheckOut: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Dataset Version Id */
+            dataset_version_id: string;
+            /** Passed */
+            passed: boolean;
+            /** Results */
+            results: components["schemas"]["RuleResultOut"][];
+            /** Row Count */
+            row_count: number;
+            /** Version Number */
+            version_number: number;
+        };
+        /** ExpectationsOut */
+        ExpectationsOut: {
+            /** Dataset Id */
+            dataset_id: string;
+            /** Rules */
+            rules: (components["schemas"]["NotNullRule"] | components["schemas"]["UniqueRule"] | components["schemas"]["RangeRule"] | components["schemas"]["AllowedValuesRule"])[];
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /** ExpectationsUpdate */
+        ExpectationsUpdate: {
+            /** Rules */
+            rules?: (components["schemas"]["NotNullRule"] | components["schemas"]["UniqueRule"] | components["schemas"]["RangeRule"] | components["schemas"]["AllowedValuesRule"])[];
         };
         /** ExportListOut */
         ExportListOut: {
@@ -2471,6 +2587,22 @@ export interface components {
             type: string;
         };
         /**
+         * NotNullRule
+         * @description No empty value in ``column``.
+         */
+        NotNullRule: {
+            /**
+             * Column
+             * @default
+             */
+            column: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "not_null";
+        };
+        /**
          * NumericSummaryOut
          * @description Statistics of the finite values (NaN and infinity left out).
          */
@@ -2612,7 +2744,7 @@ export interface components {
             /** Edges */
             edges: components["schemas"]["Edge"][];
             /** Nodes */
-            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["RenameNode"] | components["schemas"]["SortNode"] | components["schemas"]["JoinNode"] | components["schemas"]["DropNullNode"] | components["schemas"]["CastNode"] | components["schemas"]["CleanTextNode"] | components["schemas"]["ParseDateNode"] | components["schemas"]["ComputeNode"] | components["schemas"]["UnionNode"] | components["schemas"]["OutputNode"])[];
+            nodes: (components["schemas"]["SourceNode"] | components["schemas"]["SelectNode"] | components["schemas"]["FilterNode"] | components["schemas"]["FillNullNode"] | components["schemas"]["DropDuplicatesNode"] | components["schemas"]["GroupByNode"] | components["schemas"]["RenameNode"] | components["schemas"]["SortNode"] | components["schemas"]["JoinNode"] | components["schemas"]["DropNullNode"] | components["schemas"]["CastNode"] | components["schemas"]["CleanTextNode"] | components["schemas"]["ParseDateNode"] | components["schemas"]["ComputeNode"] | components["schemas"]["UnionNode"] | components["schemas"]["CheckNode"] | components["schemas"]["OutputNode"])[];
             /**
              * Schema Version
              * @constant
@@ -2930,6 +3062,26 @@ export interface components {
              */
             zscore_threshold: number;
         };
+        /**
+         * RangeRule
+         * @description Every value of ``column`` lies within ``min`` and ``max`` (inclusive; empty values pass).
+         */
+        RangeRule: {
+            /**
+             * Column
+             * @default
+             */
+            column: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "range";
+            /** Max */
+            max?: boolean | number | string | null;
+            /** Min */
+            min?: boolean | number | string | null;
+        };
         /** RecentRunListOut */
         RecentRunListOut: {
             /** Items */
@@ -3021,6 +3173,19 @@ export interface components {
             node_id: string;
             /** Output Rows */
             output_rows: number | null;
+        };
+        /** RuleResultOut */
+        RuleResultOut: {
+            /** Broken Rows */
+            broken_rows: number | null;
+            /** Description */
+            description: string;
+            /** Index */
+            index: number;
+            /** Passed */
+            passed: boolean;
+            /** Problem */
+            problem: string | null;
         };
         /** RunInputOut */
         RunInputOut: {
@@ -3590,6 +3755,19 @@ export interface components {
              * @default
              */
             source_column: string;
+        };
+        /**
+         * UniqueRule
+         * @description No two rows share the values of ``columns`` (together).
+         */
+        UniqueRule: {
+            /** Columns */
+            columns?: string[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "unique";
         };
         /**
          * ValidateRequest
@@ -5146,6 +5324,108 @@ export interface operations {
             };
         };
     };
+    get_rules_api_v1_datasets__dataset_id__expectations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpectationsOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_rules_api_v1_datasets__dataset_id__expectations_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExpectationsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpectationsOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     unarchive_dataset_api_v1_datasets__dataset_id__unarchive_post: {
         parameters: {
             query?: never;
@@ -5184,6 +5464,83 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    check_api_v1_datasets__dataset_id__versions__version_id__expectations_check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpectationCheckOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

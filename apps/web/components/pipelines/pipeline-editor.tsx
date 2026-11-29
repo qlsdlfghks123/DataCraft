@@ -82,6 +82,7 @@ import {
   SourceForm,
   UnionForm,
 } from "@/components/pipelines/node-forms";
+import { CheckForm } from "@/components/pipelines/expectation-rules";
 import { RunPanel } from "@/components/pipelines/run-panel";
 import {
   MAX_UNDO,
@@ -128,6 +129,7 @@ import {
   autoLayout,
   connectableSources,
   inputColumns,
+  upstreamSources,
   inputOf,
   nodeSummary,
   nodeTypeInfo,
@@ -1059,6 +1061,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
                   sourceVersion={
                     sourceItems.find((item) => item.node_id === selected.id) ?? null
                   }
+                  sourceItems={sourceItems}
                   onChange={(params) => updateParams(selected.id, params)}
                 />
                 {(issuesByNode.get(selected.id) ?? []).map((issue, index) =>
@@ -1188,6 +1191,7 @@ function NodeForm({
   graph,
   nodeSchemas,
   sourceVersion,
+  sourceItems,
   onChange,
 }: {
   node: GraphNode;
@@ -1195,6 +1199,8 @@ function NodeForm({
   nodeSchemas: Record<string, SchemaColumn[]>;
   /** For a source node: the version it reads and the latest one (T40). */
   sourceVersion: SourceVersion | null;
+  /** What every source node reads, to offer a check node their saved rules (T42). */
+  sourceItems: readonly SourceVersion[];
   onChange: (params: GraphNode["params"]) => void;
 }) {
   const columnsOf = (handle: string) =>
@@ -1252,9 +1258,36 @@ function NodeForm({
           onChange={onChange}
         />
       );
+    case "check":
+      return (
+        <CheckForm
+          node={node}
+          columns={columns}
+          sources={ruleSourcesOf(graph, node.id, sourceItems)}
+          onChange={onChange}
+        />
+      );
     case "output":
       return <OutputForm node={node} columns={columns} onChange={onChange} />;
   }
+}
+
+/** Datasets read by the sources upstream of `nodeId`, each once. */
+function ruleSourcesOf(
+  graph: PipelineGraph,
+  nodeId: string,
+  sourceItems: readonly SourceVersion[],
+): { datasetId: string; name: string }[] {
+  const seen = new Set<string>();
+  const found: { datasetId: string; name: string }[] = [];
+  for (const node of upstreamSources(graph, nodeId)) {
+    const item = sourceItems.find((candidate) => candidate.node_id === node.id);
+    if (item?.dataset_id && item.dataset_name && !seen.has(item.dataset_id)) {
+      seen.add(item.dataset_id);
+      found.push({ datasetId: item.dataset_id, name: item.dataset_name });
+    }
+  }
+  return found;
 }
 
 /**
