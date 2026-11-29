@@ -5,7 +5,7 @@ import { AssistantStatus } from "@/components/assistant/assistant-status";
 import { LimitsList } from "@/components/limits-list";
 import { PageHeader } from "@/components/page-header";
 import { ServerStatus } from "@/components/server-status";
-import { StorageOverview } from "@/components/storage-overview";
+import { StoragePanel } from "@/components/storage-panel";
 import {
   Card,
   CardContent,
@@ -69,7 +69,7 @@ export default function SettingsPage() {
             <code className="font-mono text-foreground">/app/storage</code> 폴더에 카탈로그(metadata.sqlite),
             분석 데이터(analytics.duckdb), 원본 파일(uploads), 내보낸 파일(exports)이 있습니다.
           </p>
-          <StorageOverview />
+          <StoragePanel />
         </CardContent>
       </Card>
       <Card>
@@ -95,6 +95,10 @@ export default function SettingsPage() {
           <pre className="overflow-x-auto rounded-lg bg-muted px-3 py-2 font-mono text-xs">
             powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\파일이름.tar.gz
           </pre>
+          <p className="text-muted-foreground">
+            저장 데이터를 초기화하기 전에 만든 백업은 Docker 볼륨의 backups/before-reset 폴더에 있습니다.
+            초기화가 끝나면 이 백업을 PC로 꺼내 복원하는 명령이 나옵니다.
+          </p>
           <p className="text-muted-foreground">
             <code className="font-mono">docker compose down -v</code>는 저장 공간을 지우므로 쓰지 마세요.
           </p>

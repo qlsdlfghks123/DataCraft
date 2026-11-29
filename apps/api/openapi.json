@@ -5577,6 +5577,80 @@
         "title": "RenameParams",
         "type": "object"
       },
+      "ResetBackupOut": {
+        "additionalProperties": false,
+        "properties": {
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file_name",
+          "size_bytes",
+          "sha256"
+        ],
+        "title": "ResetBackupOut",
+        "type": "object"
+      },
+      "ResetCountsOut": {
+        "additionalProperties": false,
+        "description": "What a reset removes, as the catalog lists it (archived items included).",
+        "properties": {
+          "charts": {
+            "title": "Charts",
+            "type": "integer"
+          },
+          "dashboards": {
+            "title": "Dashboards",
+            "type": "integer"
+          },
+          "dataset_versions": {
+            "title": "Dataset Versions",
+            "type": "integer"
+          },
+          "datasets": {
+            "title": "Datasets",
+            "type": "integer"
+          },
+          "exports": {
+            "title": "Exports",
+            "type": "integer"
+          },
+          "pipelines": {
+            "title": "Pipelines",
+            "type": "integer"
+          },
+          "saved_queries": {
+            "title": "Saved Queries",
+            "type": "integer"
+          },
+          "uploaded_files": {
+            "title": "Uploaded Files",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "datasets",
+          "dataset_versions",
+          "uploaded_files",
+          "pipelines",
+          "charts",
+          "dashboards",
+          "saved_queries",
+          "exports"
+        ],
+        "title": "ResetCountsOut",
+        "type": "object"
+      },
       "RevisionOut": {
         "additionalProperties": false,
         "properties": {
@@ -7239,6 +7313,7 @@
               "uploads",
               "exports",
               "catalog_backups",
+              "reset_backups",
               "temporary",
               "other"
             ],
@@ -7252,6 +7327,68 @@
           "files"
         ],
         "title": "StorageItemOut",
+        "type": "object"
+      },
+      "StorageResetOut": {
+        "additionalProperties": false,
+        "properties": {
+          "backup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResetBackupOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "removed": {
+            "$ref": "#/components/schemas/ResetCountsOut"
+          }
+        },
+        "required": [
+          "removed",
+          "backup"
+        ],
+        "title": "StorageResetOut",
+        "type": "object"
+      },
+      "StorageResetPreviewOut": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "title": "Confirmation",
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ResetCountsOut"
+          }
+        },
+        "required": [
+          "counts",
+          "confirmation"
+        ],
+        "title": "StorageResetPreviewOut",
+        "type": "object"
+      },
+      "StorageResetRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "backup": {
+            "default": true,
+            "title": "Backup",
+            "type": "boolean"
+          },
+          "confirmation": {
+            "maxLength": 100,
+            "title": "Confirmation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation"
+        ],
+        "title": "StorageResetRequest",
         "type": "object"
       },
       "StorageUsageOut": {
@@ -12556,6 +12693,138 @@
           }
         },
         "summary": "Get Storage",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/storage/reset": {
+      "get": {
+        "description": "What a reset of the stored data would remove (ADR-032). Changes nothing.",
+        "operationId": "preview_reset_api_v1_settings_storage_reset_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageResetPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Preview Reset",
+        "tags": [
+          "settings"
+        ]
+      },
+      "post": {
+        "description": "Remove every original file, all analytics data and everything built on them (ADR-032).\n\nRefused unless ``confirmation`` is the exact text from the preview, and while\na pipeline, SQL query, import or quality report is running. Unless ``backup``\nis false, an archive restore.ps1 can restore is written first; nothing is\nremoved when it cannot be written. The backups folder is never touched.",
+        "operationId": "reset_api_v1_settings_storage_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageResetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "507": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Insufficient Storage"
+          }
+        },
+        "summary": "Reset",
         "tags": [
           "settings"
         ]

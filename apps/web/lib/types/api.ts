@@ -78,6 +78,9 @@ export type SavedQueryList = Schemas["SavedQueryListOut"];
 export type StorageUsage = Schemas["StorageUsageOut"];
 export type StorageItem = Schemas["StorageItemOut"];
 export type StorageKey = StorageItem["key"];
+export type StorageResetPreview = Schemas["StorageResetPreviewOut"];
+export type StorageResetCounts = Schemas["ResetCountsOut"];
+export type StorageResetResult = Schemas["StorageResetOut"];
 
 export type Chart = Schemas["ChartOut"];
 export type ChartList = Schemas["ChartListOut"];

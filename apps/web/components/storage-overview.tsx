@@ -19,6 +19,10 @@ export const STORAGE_LABELS: Record<StorageKey, { label: string; detail: string 
     label: "업데이트 전 카탈로그 백업",
     detail: "앱이 새 버전으로 바뀌기 전에 스스로 남긴 카탈로그 복사본(backups)",
   },
+  reset_backups: {
+    label: "초기화 전 백업",
+    detail: "저장 데이터를 초기화하기 전에 만든 백업 파일(backups/before-reset)",
+  },
   temporary: {
     label: "임시 파일",
     detail: "계산 중 임시 공간, 쓰다 만 파일, 한 시간 뒤 지워지는 SQL 결과 파일",
