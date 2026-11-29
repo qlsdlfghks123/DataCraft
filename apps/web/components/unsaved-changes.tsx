@@ -167,7 +167,7 @@ export function DraftNotice({ savedAt, outdated, onRestore, onDismiss }: DraftNo
   return (
     <section
       aria-label="저장하지 않은 편집 내용"
-      className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-700 dark:bg-amber-950/40"
+      className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-sm"
     >
       <p className="min-w-60 flex-1 leading-relaxed">
         <span className="font-medium">이 브라우저에 저장하지 않은 편집 내용이 있습니다</span>

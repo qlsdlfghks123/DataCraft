@@ -139,7 +139,7 @@ export function GraphProposalCard({
         </div>
       )}
       {canvasChanged ? (
-        <p className="flex items-start gap-1.5 text-amber-700 dark:text-amber-400">
+        <p className="flex items-start gap-1.5 text-warning">
           <TriangleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
           <span>{CANVAS_CHANGED_TEXT}</span>
         </p>

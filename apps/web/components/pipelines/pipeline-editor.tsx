@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   Background,
+  BackgroundVariant,
   Controls,
   ReactFlow,
   ReactFlowProvider,
@@ -21,7 +22,17 @@ import {
   useReactFlow,
   type Connection,
 } from "@xyflow/react";
-import { ChevronLeft } from "lucide-react";
+import {
+  CircleCheck,
+  CircleDot,
+  CircleX,
+  Maximize,
+  Play,
+  Save,
+  Trash2,
+  TriangleAlert,
+  Workflow,
+} from "lucide-react";
 import { cn } from "cn";
 
 import "@xyflow/react/dist/style.css";
@@ -37,6 +48,7 @@ import {
   GraphProposalError,
 } from "@/components/assistant/graph-proposal-card";
 import { ErrorNotice } from "@/components/error-notice";
+import { NodeIcon } from "@/lib/pipeline/icons";
 import {
   FLOW_NODE_TYPE,
   fromFlow,
@@ -140,7 +152,18 @@ const NODE_COMPONENTS = { [FLOW_NODE_TYPE]: NodeCard };
 const FIT_VIEW_OPTIONS = { padding: 0.2, maxZoom: 1 };
 const VALIDATION_DELAY_MS = 400;
 const SELECT_CLASS =
-  "h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-8 w-full rounded-lg border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+
+/** React Flow colors from the app tokens (its stylesheet reads these variables). */
+const CANVAS_STYLE = {
+  "--xy-background-pattern-dots-color-default": "var(--border)",
+  "--xy-edge-stroke-default": "var(--muted-foreground)",
+  "--xy-edge-stroke-selected-default": "var(--primary)",
+  "--xy-handle-background-color-default": "var(--muted-foreground)",
+  "--xy-handle-border-color-default": "var(--card)",
+  "--xy-controls-button-background-color-default": "var(--card)",
+  "--xy-controls-button-border-color-default": "var(--border)",
+} as React.CSSProperties;
 
 /** What an unsaved pipeline draft keeps (`lib/drafts.ts`). */
 type PipelineDraft = { name: string; graph: PipelineGraph };
@@ -659,13 +682,22 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
         )}
       >
       <div className="flex min-w-0 flex-col gap-6">
-        <Link
-          href="/pipelines"
-          className="inline-flex w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          파이프라인 목록
-        </Link>
+        <nav aria-label="현재 위치">
+          <ol className="flex items-center gap-1 text-xs text-muted-foreground">
+            <li className="flex items-center gap-1">
+              <Link
+                href="/pipelines"
+                className="rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                파이프라인 목록
+              </Link>
+              <span aria-hidden="true">/</span>
+            </li>
+            <li aria-current="page" className="truncate text-foreground">
+              {initial.name}
+            </li>
+          </ol>
+        </nav>
 
         <LeaveGuard
           dirty={dirty}
@@ -682,37 +714,62 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
           />
         ) : null}
 
-        <header className="flex flex-wrap items-end gap-4 border-b border-border pb-5">
+        <header className="-mt-3 flex flex-wrap items-end gap-4 border-b border-border pb-5">
           <div className="flex min-w-64 flex-1 flex-col gap-1.5">
-            <Label htmlFor={nameId}>파이프라인 이름</Label>
+            <Label htmlFor={nameId} className="text-xs text-muted-foreground">
+              파이프라인 이름
+            </Label>
             <Input
               id={nameId}
               value={name}
               maxLength={200}
+              className="h-10 text-lg font-semibold md:text-lg"
               onChange={(event) => setName(event.target.value)}
             />
           </div>
           <div className="flex w-56 flex-col gap-1.5">
-            <Label htmlFor={policyId}>{GRAPH_SETTING_LABELS.on_null_comparison}</Label>
+            <Label htmlFor={policyId} className="text-xs text-muted-foreground">
+              {GRAPH_SETTING_LABELS.on_null_comparison}
+            </Label>
             <select
               id={policyId}
               value={policy}
-              className={SELECT_CLASS}
+              className={cn(SELECT_CLASS, "h-10")}
               onChange={(event) => setPolicy(event.target.value as NullComparisonPolicy)}
             >
               <option value="exclude">{NULL_COMPARISON_LABELS.exclude}</option>
               <option value="include">{NULL_COMPARISON_LABELS.include}</option>
             </select>
           </div>
-          <p className="pb-1.5 text-sm text-muted-foreground" aria-live="polite">
-            리비전 {revisionNumber}
-            {dirty ? " · 저장하지 않은 변경 있음" : " · 저장됨"}
+          <p
+            className={cn(
+              "flex items-center gap-1.5 pb-2.5 text-sm",
+              dirty ? "text-warning" : "text-muted-foreground",
+            )}
+            aria-live="polite"
+          >
+            {dirty ? (
+              <CircleDot aria-hidden="true" className="size-3.5 shrink-0" />
+            ) : (
+              <CircleCheck aria-hidden="true" className="size-3.5 shrink-0" />
+            )}
+            <span>
+              리비전 {revisionNumber}
+              {dirty ? " · 저장하지 않은 변경 있음" : " · 저장됨"}
+            </span>
           </p>
           <div className="flex gap-2">
-            <Button variant="outline" disabled={!dirty || busy} onClick={() => void save()}>
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={!dirty || busy}
+              onClick={() => void save()}
+            >
+              <Save aria-hidden="true" data-icon="inline-start" />
               {saving ? "저장 중…" : "저장"}
             </Button>
-            <Button disabled={runBlocked} onClick={() => void run()}>
+            <Button size="lg" disabled={runBlocked} onClick={() => void run()}>
+              <Play aria-hidden="true" data-icon="inline-start" />
               {runRequest === "start" || unfinishedRun !== null
                 ? "실행 중…"
                 : dirty
@@ -727,145 +784,157 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
           <ErrorNotice title="파이프라인을 저장하지 못했습니다" error={saveError} />
         ) : null}
 
-        <section aria-labelledby="palette-heading" className="flex flex-col gap-2">
-          <h2 id="palette-heading" className="text-sm font-semibold">
-            노드 추가
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {NODE_TYPES.map((info) => (
-              <Button
-                key={info.type}
-                variant="outline"
-                size="sm"
-                title={info.description}
-                onClick={() => addNode(info.type)}
-              >
-                {info.label}
-              </Button>
-            ))}
-          </div>
-          {lastUndo !== null ? (
-            <div className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite">
-              <span
-                id={undoNoteId}
-                className={undoLosesEdits ? "text-amber-700 dark:text-amber-400" : undefined}
-              >
-                {describeUndo(lastUndo, graphKey)}
-              </span>
-              <Button
-                ref={undoButtonRef}
-                variant="outline"
-                size="sm"
-                onClick={undo}
-                aria-describedby={undoLosesEdits ? undoNoteId : undefined}
-                aria-keyshortcuts={undoLosesEdits ? undefined : "Control+Z"}
-              >
-                실행 취소
-              </Button>
-              {undoLosesEdits ? null : (
-                <span className="text-xs text-muted-foreground">Ctrl+Z</span>
-              )}
-            </div>
-          ) : null}
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            노드를 선택한 채로 추가하면 그 노드 바로 뒤에 연결해 넣습니다. 노드의
-            오른쪽 점을 다음 노드의 왼쪽 점으로 끌어 연결할 수도 있고, 키보드로는
-            노드를 선택한 뒤 ‘노드 설정’의 ‘입력 연결’에서 고를 수 있습니다. 결합
-            노드는 왼쪽 점이 두 개입니다(위: 왼쪽 입력, 아래: 오른쪽 입력).
-          </p>
-        </section>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={nodes.length === 0}
-            title="데이터가 흐르는 순서대로 왼쪽에서 오른쪽으로 노드를 늘어놓습니다."
-            onClick={arrange}
-          >
-            자동 정렬
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={nodes.length === 0}
-            title="모든 노드가 보이도록 캔버스를 맞춥니다."
-            onClick={() => void fitView(FIT_VIEW_OPTIONS)}
-          >
-            화면에 맞추기
-          </Button>
-        </div>
-
         <div
           className={cn(
-            "grid grid-cols-[minmax(0,1fr)_22rem] gap-4",
+            "grid grid-cols-[minmax(0,1fr)_22rem] overflow-hidden rounded-xl border border-border bg-card",
             // Beside the docked assistant the canvas keeps a usable width: the
             // node settings go under it until there is room for three columns.
             assistantOpen && "xl:grid-cols-[minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_22rem]",
           )}
         >
-          <section
-            aria-label="파이프라인 캔버스"
-            className="h-[36rem] overflow-hidden rounded-xl border border-border"
-          >
-            <ReactFlow
-              nodes={nodes}
-              edges={edges}
-              nodeTypes={NODE_COMPONENTS}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onConnect={onConnect}
-              isValidConnection={(connection) =>
-                Boolean(connection.source && connection.target) &&
-                !wouldCreateCycle(
-                  graphEdges.filter(
-                    (edge) =>
-                      !(
-                        edge.target === connection.target &&
-                        (edge.target_handle ?? INPUT_HANDLE) ===
-                          (connection.targetHandle ?? INPUT_HANDLE)
-                      ),
-                  ),
-                  connection.source as string,
-                  connection.target as string,
-                )
-              }
-              deleteKeyCode={["Backspace", "Delete"]}
-              onBeforeDelete={async (going) => {
-                rememberRemoval(
-                  removalOf(
-                    nodes,
-                    edges,
-                    going.nodes.map((node) => node.id),
-                    going.edges.map((edge) => edge.id),
-                  ),
-                );
-                return true;
-              }}
-              fitView
-              fitViewOptions={FIT_VIEW_OPTIONS}
+          <div className="flex min-w-0 flex-col">
+            <section
+              aria-labelledby="palette-heading"
+              className="relative flex flex-col gap-2 border-b border-border px-3 py-2.5"
             >
-              <Background />
-              <Controls showInteractive={false} />
-            </ReactFlow>
-          </section>
+              <h2 id="palette-heading" className="text-xs font-medium text-muted-foreground">
+                노드 추가
+              </h2>
+              <div className="flex flex-wrap gap-1.5">
+                {NODE_TYPES.map((info) => (
+                  <Button
+                    key={info.type}
+                    variant="outline"
+                    size="sm"
+                    title={info.description}
+                    onClick={() => addNode(info.type)}
+                  >
+                    <NodeIcon type={info.type} className="text-muted-foreground" />
+                    {info.label}
+                  </Button>
+                ))}
+              </div>
+              {lastUndo !== null ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite">
+                  <span
+                    id={undoNoteId}
+                    className={undoLosesEdits ? "text-warning" : undefined}
+                  >
+                    {describeUndo(lastUndo, graphKey)}
+                  </span>
+                  <Button
+                    ref={undoButtonRef}
+                    variant="outline"
+                    size="sm"
+                    onClick={undo}
+                    aria-describedby={undoLosesEdits ? undoNoteId : undefined}
+                    aria-keyshortcuts={undoLosesEdits ? undefined : "Control+Z"}
+                  >
+                    실행 취소
+                  </Button>
+                  {undoLosesEdits ? null : (
+                    <span className="text-xs text-muted-foreground">Ctrl+Z</span>
+                  )}
+                </div>
+              ) : null}
+              {/* Last in the DOM so Tab goes from these tools straight to the canvas. */}
+              <div className="absolute top-1.5 right-3 flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={nodes.length === 0}
+                  title="데이터가 흐르는 순서대로 왼쪽에서 오른쪽으로 노드를 늘어놓습니다."
+                  onClick={arrange}
+                >
+                  자동 정렬
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={nodes.length === 0}
+                  title="모든 노드가 보이도록 캔버스를 맞춥니다."
+                  onClick={() => void fitView(FIT_VIEW_OPTIONS)}
+                >
+                  <Maximize aria-hidden="true" data-icon="inline-start" />
+                  화면에 맞추기
+                </Button>
+              </div>
+            </section>
+            <section
+              aria-label="파이프라인 캔버스"
+              className="min-h-[36rem] flex-1 bg-background"
+              style={CANVAS_STYLE}
+            >
+              <ReactFlow
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={NODE_COMPONENTS}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+                onConnect={onConnect}
+                isValidConnection={(connection) =>
+                  Boolean(connection.source && connection.target) &&
+                  !wouldCreateCycle(
+                    graphEdges.filter(
+                      (edge) =>
+                        !(
+                          edge.target === connection.target &&
+                          (edge.target_handle ?? INPUT_HANDLE) ===
+                            (connection.targetHandle ?? INPUT_HANDLE)
+                        ),
+                    ),
+                    connection.source as string,
+                    connection.target as string,
+                  )
+                }
+                deleteKeyCode={["Backspace", "Delete"]}
+                onBeforeDelete={async (going) => {
+                  rememberRemoval(
+                    removalOf(
+                      nodes,
+                      edges,
+                      going.nodes.map((node) => node.id),
+                      going.edges.map((edge) => edge.id),
+                    ),
+                  );
+                  return true;
+                }}
+                fitView
+                fitViewOptions={FIT_VIEW_OPTIONS}
+              >
+                <Background variant={BackgroundVariant.Dots} gap={16} size={1.25} />
+                <Controls showInteractive={false} />
+              </ReactFlow>
+            </section>
+            <p className="border-t border-border px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+              노드를 선택한 채로 추가하면 그 노드 바로 뒤에 연결해 넣습니다. 노드의
+              오른쪽 점을 다음 노드의 왼쪽 점으로 끌어 연결할 수도 있고, 키보드로는
+              노드를 선택한 뒤 ‘노드 설정’의 ‘입력 연결’에서 고를 수 있습니다. 결합
+              노드는 왼쪽 점이 두 개입니다(위: 왼쪽 입력, 아래: 오른쪽 입력). 실행 취소는 Ctrl+Z입니다.
+            </p>
+          </div>
 
           <section
             aria-labelledby="properties-heading"
-            className="flex max-h-[36rem] flex-col gap-3 overflow-y-auto pr-1"
+            className={cn(
+              "flex flex-col gap-3 border-l border-border p-4",
+              assistantOpen && "xl:border-t xl:border-l-0 2xl:border-t-0 2xl:border-l",
+            )}
           >
-            <h2 id="properties-heading" className="text-sm font-semibold">
+            <h2 id="properties-heading" className="text-xs font-medium text-muted-foreground">
               노드 설정
             </h2>
             {selected === null ? (
-              <p className="text-sm text-muted-foreground">
+              <p className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
+                <Workflow aria-hidden="true" className="size-5" />
                 캔버스에서 노드를 선택하면 여기에서 설정할 수 있습니다.
               </p>
             ) : (
               <>
-                <p className="text-sm">
-                  <span className="font-medium">{nodeTypeInfo(selected.type).label}</span>
-                  <span className="ml-2 text-xs text-muted-foreground">{selected.id}</span>
+                <p className="flex items-center gap-2 text-base font-medium">
+                  <NodeIcon type={selected.type} className="size-4 shrink-0 text-muted-foreground" />
+                  {nodeTypeInfo(selected.type).label}
+                  <span className="text-xs font-normal text-muted-foreground">{selected.id}</span>
                 </p>
                 <NodeRows
                   type={selected.type}
@@ -913,21 +982,24 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
                 />
                 {(issuesByNode.get(selected.id) ?? []).map((issue, index) =>
                   isIncomplete(issue) ? (
-                    <p key={index} className="text-sm text-muted-foreground">
-                      설정 필요: {issue.message}
+                    <p key={index} className="flex items-start gap-1.5 text-sm text-warning">
+                      <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                      <span>설정 필요: {issue.message}</span>
                     </p>
                   ) : (
-                    <p key={index} role="alert" className="text-sm text-destructive">
-                      {issue.message}
+                    <p key={index} role="alert" className="flex items-start gap-1.5 text-sm text-destructive">
+                      <CircleX aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                      <span>{issue.message}</span>
                     </p>
                   ),
                 )}
                 <Button
                   variant="destructive"
                   size="sm"
-                  className="self-start"
+                  className="mt-2 self-start"
                   onClick={() => deleteNode(selected.id)}
                 >
+                  <Trash2 aria-hidden="true" data-icon="inline-start" />
                   노드 삭제
                 </Button>
               </>

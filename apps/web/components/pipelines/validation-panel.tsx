@@ -1,9 +1,9 @@
 "use client";
 
-import { CircleCheck, CircleDashed, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleX, TriangleAlert } from "lucide-react";
 
 import { ErrorNotice } from "@/components/error-notice";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge as ToneBadge } from "@/components/status-badge";
 import {
   Table,
   TableBody,
@@ -38,8 +38,8 @@ type ValidationPanelProps = {
 export function IssueLine({ issue }: { issue: GraphIssue }) {
   if (isIncomplete(issue)) {
     return (
-      <li className="flex items-start gap-1.5 text-muted-foreground">
-        <CircleDashed aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <li className="flex items-start gap-1.5 text-warning">
+        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         <span>
           <span className="sr-only">설정 필요: </span>
           {issue.message}
@@ -49,7 +49,7 @@ export function IssueLine({ issue }: { issue: GraphIssue }) {
   }
   return (
     <li className="flex items-start gap-1.5 text-destructive">
-      <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <CircleX aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <span>
         <span className="sr-only">문제: </span>
         {issue.message}
@@ -62,7 +62,7 @@ function StatusCell({ check }: { check: NodeCheck }) {
   if (check.status === "ok") {
     return (
       <span className="flex items-center gap-1.5">
-        <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-primary" />
+        <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-success" />
         정상
       </span>
     );
@@ -92,22 +92,22 @@ function StatusCell({ check }: { check: NodeCheck }) {
 function StatusBadge({ validation }: { validation: ApiQuery<GraphValidation> }) {
   const result = validation.data;
   if (validation.error) {
-    return <Badge variant="destructive">확인 실패</Badge>;
+    return <ToneBadge tone="destructive">확인 실패</ToneBadge>;
   }
   if (validation.isLoading || result === null) {
-    return <Badge variant="outline">확인 중</Badge>;
+    return <ToneBadge tone="running">확인 중</ToneBadge>;
   }
   if (result.valid) {
-    return <Badge variant="secondary">실행 가능</Badge>;
+    return <ToneBadge tone="success">실행 가능</ToneBadge>;
   }
   const { errors, incomplete } = issueCounts(result);
   return (
     <span className="flex items-center gap-1.5">
-      {errors > 0 ? <Badge variant="destructive">문제 {errors}개</Badge> : null}
+      {errors > 0 ? <ToneBadge tone="destructive">문제 {errors}개</ToneBadge> : null}
       {incomplete > 0 ? (
-        <Badge variant="outline">
+        <ToneBadge tone="warning">
           {errors > 0 ? `설정 필요 ${incomplete}개` : `설정 중 · 남은 설정 ${incomplete}개`}
-        </Badge>
+        </ToneBadge>
       ) : null}
     </span>
   );

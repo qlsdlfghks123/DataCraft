@@ -2,9 +2,10 @@
 
 import { createContext, useContext } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { CircleDashed, TriangleAlert } from "lucide-react";
+import { CircleX, TriangleAlert } from "lucide-react";
 
 import type { FlowNode } from "@/components/pipelines/flow";
+import { NodeIcon } from "@/lib/pipeline/icons";
 import { nodeSummary, nodeTypeInfo, type SourceNames } from "@/lib/pipeline/model";
 import { isIncomplete } from "@/lib/pipeline/validation";
 import type { GraphIssue } from "@/lib/types/api";
@@ -33,12 +34,17 @@ export function NodeCard({ data, selected }: NodeProps<FlowNode>) {
   return (
     <div
       className={cn(
-        "w-52 rounded-lg border bg-card px-3 py-2 text-card-foreground shadow-sm",
+        "w-52 rounded-lg border bg-card px-3 py-2.5 text-card-foreground",
         // React Flow removes the outline of a focused node; show keyboard focus here.
         // The card is the direct child of the node wrapper, which has `data-id`.
         "[[data-id]:focus-visible>&]:border-ring [[data-id]:focus-visible>&]:ring-3 [[data-id]:focus-visible>&]:ring-ring/60",
-        selected ? "border-ring ring-3 ring-ring/40" : "border-border",
-        errors > 0 ? "border-destructive/60" : incomplete > 0 && !selected && "border-dashed",
+        selected
+          ? "border-primary ring-3 ring-primary/25"
+          : errors > 0
+            ? "border-destructive/60"
+            : incomplete > 0
+              ? "border-warning/50"
+              : "border-border",
       )}
     >
       {info.inputs.map((port, index) => (
@@ -56,25 +62,26 @@ export function NodeCard({ data, selected }: NodeProps<FlowNode>) {
           aria-label={`${info.label} ${port.label}`}
         />
       ))}
-      <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>{info.label}</span>
+      <p className="flex items-center gap-2 text-sm font-medium">
+        <NodeIcon type={node.type} className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">{info.label}</span>
         {errors > 0 ? (
-          <span className="flex items-center gap-1 text-destructive">
-            <TriangleAlert aria-hidden="true" className="size-3.5" />
+          <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-destructive">
+            <CircleX aria-hidden="true" className="size-3.5" />
             <span>문제 {errors}개</span>
           </span>
         ) : incomplete > 0 ? (
-          <span className="flex items-center gap-1">
-            <CircleDashed aria-hidden="true" className="size-3.5" />
+          <span className="flex shrink-0 items-center gap-1 text-xs font-normal text-warning">
+            <TriangleAlert aria-hidden="true" className="size-3.5" />
             <span>설정 필요</span>
           </span>
         ) : null}
       </p>
-      <p className="mt-0.5 truncate text-sm font-medium">
+      <p className="mt-1 truncate text-xs text-muted-foreground">
         {nodeSummary(node, sourceNames)}
       </p>
       {rows !== null && rows.nodeId === node.id ? (
-        <p className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
+        <p className="mt-0.5 truncate text-xs text-foreground tabular-nums">
           {rows.text}
         </p>
       ) : null}
