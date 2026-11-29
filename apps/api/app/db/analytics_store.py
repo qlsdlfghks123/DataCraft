@@ -25,6 +25,7 @@ import pyarrow as pa
 
 from app.core.logging import get_logger
 from app.db.types import is_physical_table_name
+from app.domain.dashboard_filters import ColumnCondition
 from app.domain.text_types import TEXT_CLASS_PATTERNS
 
 ROW_INDEX_COLUMN = "__row_index"
@@ -686,6 +687,59 @@ class AnalyticsStore:
             raise AnalyticsStoreError("unknown column")
         return quote_identifier(name)
 
+    def _conditions(
+        self, table_name: str, where: Sequence[ColumnCondition]
+    ) -> tuple[list[str], list[Any]]:
+        """SQL predicates (to join with AND) and their parameters for shared filters (T43)."""
+        predicates: list[str] = []
+        parameters: list[Any] = []
+        for condition in where:
+            column = self._column(table_name, condition.column)
+            subject = f"CAST({column} AS DATE)" if condition.as_date else column
+            if condition.low is not None:
+                predicates.append(f"{subject} >= ?")
+                parameters.append(condition.low)
+            if condition.high is not None:
+                predicates.append(f"{subject} <= ?")
+                parameters.append(condition.high)
+            if condition.values:
+                predicates.append(f"{subject} IN ({', '.join('?' for _ in condition.values)})")
+                parameters.extend(condition.values)
+        return predicates, parameters
+
+    def count_matching(
+        self, table_name: str, *, where: Sequence[ColumnCondition], timeout_seconds: float
+    ) -> int:
+        """Rows of the table that meet every condition."""
+        require_table_name(table_name)
+        predicates, parameters = self._conditions(table_name, where)
+        clause = f"WHERE {' AND '.join(predicates)}" if predicates else ""
+        result = self._run_bounded(
+            f"SELECT count(*) FROM {table_name} {clause}",  # noqa: S608
+            parameters=parameters,
+            max_rows=1,
+            timeout_seconds=timeout_seconds,
+        )
+        return int(result.rows[0][0])
+
+    def distinct_values(
+        self, table_name: str, *, column: str, limit: int, timeout_seconds: float
+    ) -> tuple[list[Any], bool]:
+        """The smallest ``limit`` distinct non-empty values, and whether there are more."""
+        require_table_name(table_name)
+        if limit < 1:
+            raise AnalyticsStoreError("invalid limit")
+        quoted = self._column(table_name, column)
+        result = self._run_bounded(
+            f"SELECT DISTINCT {quoted} AS v FROM {table_name} "  # noqa: S608
+            f"WHERE {quoted} IS NOT NULL ORDER BY v LIMIT ?",
+            parameters=[limit + 1],
+            max_rows=limit + 1,
+            timeout_seconds=timeout_seconds,
+        )
+        values = [row[0] for row in result.rows]
+        return values[:limit], len(values) > limit
+
     def aggregate_groups(
         self,
         table_name: str,
@@ -698,6 +752,7 @@ class AnalyticsStore:
         timeout_seconds: float,
         time_bucket: str | None = None,
         skip_empty_groups: bool = False,
+        where: Sequence[ColumnCondition] = (),
     ) -> GroupedResult:
         """One aggregated value per distinct value of ``group_column``.
 
@@ -709,7 +764,8 @@ class AnalyticsStore:
         column by year, month or day and labels each group with text
         (``2026-03``). ``order`` is one of
         ``value_desc``, ``value_asc``, ``x_asc``, ``x_desc``; ties are broken
-        by the group key, so the result is deterministic.
+        by the group key, so the result is deterministic. ``where`` keeps
+        only the rows that meet every condition (shared dashboard filters).
         """
         require_table_name(table_name)
         if limit < 1 or order not in _GROUP_ORDERS:
@@ -732,20 +788,24 @@ class AnalyticsStore:
             value = _AGGREGATES[function].format(column=self._column(table_name, value_column))
         else:
             raise AnalyticsStoreError("invalid aggregation")
-        where = f"WHERE {group} IS NOT NULL" if skip_empty_groups else ""
+        predicates, filter_parameters = self._conditions(table_name, where)
+        kept = [*predicates, f"{group} IS NOT NULL"] if skip_empty_groups else predicates
+        clause = f"WHERE {' AND '.join(kept)}" if kept else ""
 
         result = self._run_bounded(
-            f"WITH grouped AS (SELECT {key} AS k, {value} AS v FROM {table_name} {where} "  # noqa: S608
+            f"WITH grouped AS (SELECT {key} AS k, {value} AS v FROM {table_name} {clause} "  # noqa: S608
             f"GROUP BY 1) SELECT k, v, count(*) OVER () AS total FROM grouped "
             f"ORDER BY {_GROUP_ORDERS[order]} LIMIT ?",
-            parameters=[limit],
+            parameters=[*filter_parameters, limit],
             max_rows=limit,
             timeout_seconds=timeout_seconds,
         )
         skipped = 0
         if skip_empty_groups:
+            empty = " AND ".join([*predicates, f"{group} IS NULL"])
             counted = self._run_bounded(
-                f"SELECT count(*) FROM {table_name} WHERE {group} IS NULL",  # noqa: S608
+                f"SELECT count(*) FROM {table_name} WHERE {empty}",  # noqa: S608
+                parameters=filter_parameters,
                 max_rows=1,
                 timeout_seconds=timeout_seconds,
             )
@@ -764,6 +824,7 @@ class AnalyticsStore:
         y_column: str,
         max_points: int,
         timeout_seconds: float,
+        where: Sequence[ColumnCondition] = (),
     ) -> PointSample:
         """At most ``max_points`` ``(x, y)`` pairs of two numeric columns.
 
@@ -778,15 +839,17 @@ class AnalyticsStore:
         raw_y = self._column(table_name, y_column)
         x = f"CAST({raw_x} AS DOUBLE)"
         y = f"CAST({raw_y} AS DOUBLE)"
+        predicates, filter_parameters = self._conditions(table_name, where)
+        kept = " AND ".join([f"isfinite({x})", f"isfinite({y})", *predicates])
         result = self._run_bounded(
             f"WITH valid AS (SELECT {x} AS x, {y} AS y, {raw_x} AS rx, {raw_y} AS ry, "  # noqa: S608
             f"row_number() OVER (ORDER BY {quote_identifier(ROW_INDEX_COLUMN)}) - 1 AS n "
-            f"FROM {table_name} WHERE isfinite({x}) AND isfinite({y})), "
+            f"FROM {table_name} WHERE {kept}), "
             "counted AS (SELECT count(*) AS total FROM valid) "
             "SELECT x, y, total, rx, ry FROM valid, counted "
             "WHERE n % greatest(CAST(ceil(total / CAST(? AS DOUBLE)) AS BIGINT), 1) = 0 "
             "ORDER BY n LIMIT ?",
-            parameters=[max_points, max_points],
+            parameters=[*filter_parameters, max_points, max_points],
             max_rows=max_points,
             timeout_seconds=timeout_seconds,
         )
@@ -798,7 +861,13 @@ class AnalyticsStore:
         )
 
     def histogram(
-        self, table_name: str, *, column: str, bins: int, timeout_seconds: float
+        self,
+        table_name: str,
+        *,
+        column: str,
+        bins: int,
+        timeout_seconds: float,
+        where: Sequence[ColumnCondition] = (),
     ) -> HistogramResult:
         """Row counts in ``bins`` equal-width ranges between the smallest and largest value.
 
@@ -811,9 +880,12 @@ class AnalyticsStore:
             raise AnalyticsStoreError("invalid bin count")
         raw = self._column(table_name, column)
         value = f"CAST({raw} AS DOUBLE)"
-        valid = f"(SELECT {value} AS v, {raw} AS r FROM {table_name} WHERE isfinite({value}))"  # noqa: S608
+        predicates, filter_parameters = self._conditions(table_name, where)
+        kept = " AND ".join([f"isfinite({value})", *predicates])
+        valid = f"(SELECT {value} AS v, {raw} AS r FROM {table_name} WHERE {kept})"  # noqa: S608
         extent = self._run_bounded(
             f"SELECT min(v), max(v), count(*), min(r), max(r) FROM {valid}",  # noqa: S608
+            parameters=filter_parameters,
             max_rows=1,
             timeout_seconds=timeout_seconds,
         )
@@ -834,7 +906,7 @@ class AnalyticsStore:
             # The largest value belongs to the last bin, not to one past it.
             f"SELECT least(CAST(floor((v - ?) / ?) AS BIGINT), ?) AS b, count(*) "  # noqa: S608
             f"FROM {valid} GROUP BY 1",
-            parameters=[low, width, bins - 1],
+            parameters=[low, width, bins - 1, *filter_parameters],
             max_rows=bins,
             timeout_seconds=timeout_seconds,
         )

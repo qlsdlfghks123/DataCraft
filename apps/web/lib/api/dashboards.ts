@@ -1,9 +1,13 @@
 import { apiFetch } from "@/lib/api/client";
 import type {
   Dashboard,
+  DashboardFilter,
   DashboardList,
   DashboardWidgetInput,
+  FilterSelection,
+  FilterValues,
   LatestVersionsResult,
+  WidgetData,
 } from "@/lib/types/api";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -38,7 +42,7 @@ export function createDashboard(name: string): Promise<Dashboard> {
 /** Changes only what is given. `widgets` replaces the whole layout. */
 export function updateDashboard(
   dashboardId: string,
-  changes: { name?: string; widgets?: DashboardWidgetInput[] },
+  changes: { name?: string; widgets?: DashboardWidgetInput[]; filters?: DashboardFilter[] },
 ): Promise<Dashboard> {
   return apiFetch<Dashboard>(dashboardPath(dashboardId), {
     method: "PUT",
@@ -60,4 +64,38 @@ export function moveChartsToLatest(dashboardId: string): Promise<LatestVersionsR
   return apiFetch<LatestVersionsResult>(`${dashboardPath(dashboardId)}/use-latest-versions`, {
     method: "POST",
   });
+}
+
+/**
+ * A chart's data on this dashboard, narrowed by the chosen shared filters
+ * (T43). The filters themselves are the saved ones; `filters` in the answer
+ * says which applied to this chart and why the others did not.
+ */
+export function getWidgetData(
+  dashboardId: string,
+  chartId: string,
+  selections: readonly FilterSelection[],
+  signal?: AbortSignal,
+): Promise<WidgetData> {
+  return apiFetch<WidgetData>(
+    `${dashboardPath(dashboardId)}/charts/${encodeURIComponent(chartId)}/data`,
+    {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ selections }),
+      signal,
+    },
+  );
+}
+
+/** Values to choose from for a `values` filter, across the dashboard's charts. */
+export function getFilterValues(
+  dashboardId: string,
+  filterId: string,
+  signal?: AbortSignal,
+): Promise<FilterValues> {
+  return apiFetch<FilterValues>(
+    `${dashboardPath(dashboardId)}/filters/${encodeURIComponent(filterId)}/values`,
+    { signal },
+  );
 }

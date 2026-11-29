@@ -95,7 +95,16 @@ def test_several_charts_are_saved_and_come_back_in_the_same_places(
 
     assert response.status_code == 201, response.text
     dashboard = response.json()
-    assert set(dashboard) == {"id", "name", "grid_columns", "widgets", "created_at", "updated_at"}
+    assert set(dashboard) == {
+        "id",
+        "name",
+        "grid_columns",
+        "widgets",
+        "filters",
+        "created_at",
+        "updated_at",
+    }
+    assert dashboard["filters"] == []
     assert (dashboard["name"], dashboard["grid_columns"]) == ("매출 현황", 12)
     # Widgets come back in reading order with their exact rectangles.
     assert placed(dashboard) == [
@@ -105,7 +114,8 @@ def test_several_charts_are_saved_and_come_back_in_the_same_places(
         (scatter, 0, 7, 4, 5),
     ]
     first = dashboard["widgets"][0]
-    assert set(first) == {"id", "chart", "x", "y", "w", "h"}
+    assert set(first) == {"id", "chart", "x", "y", "w", "h", "display"}
+    assert first["display"] == "chart"
     # Each widget carries the chart it shows, so the screen can draw it.
     assert (first["chart"]["name"], first["chart"]["chart_type"]) == ("지역별 매출", "bar")
     assert first["chart"]["source"]["dataset_name"] == "shop"

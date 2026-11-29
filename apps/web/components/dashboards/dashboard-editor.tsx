@@ -20,7 +20,8 @@ import {
   X,
 } from "lucide-react";
 
-import { ChartView } from "@/components/charts/chart-view";
+import { ChartDataTable, ChartView } from "@/components/charts/chart-view";
+import { FilterBar, FilterSettings } from "@/components/dashboards/dashboard-filters";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorNotice } from "@/components/error-notice";
 import { PageHeader } from "@/components/page-header";
@@ -30,7 +31,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getChartData, listCharts } from "@/lib/api/charts";
 import { ApiError, toApiError } from "@/lib/api/client";
-import { getDashboard, moveChartsToLatest, updateDashboard } from "@/lib/api/dashboards";
+import {
+  getDashboard,
+  getWidgetData,
+  moveChartsToLatest,
+  updateDashboard,
+} from "@/lib/api/dashboards";
 import { useApiQuery } from "@/lib/api/use-api-query";
 import { draftKey } from "@/lib/drafts";
 import { useDraft } from "@/lib/use-draft";
@@ -46,7 +52,20 @@ import {
   settle,
   type Tile,
 } from "@/lib/dashboard/layout";
-import type { Chart, Dashboard, LatestVersionsResult } from "@/lib/types/api";
+import {
+  type SelectionDraft,
+  filterColumns,
+  filterName,
+  selectionsOf,
+} from "@/lib/dashboard/filters";
+import type {
+  Chart,
+  Dashboard,
+  DashboardFilter,
+  FilterSelection,
+  LatestVersionsResult,
+  WidgetDisplay,
+} from "@/lib/types/api";
 import { cn } from "@/lib/utils";
 import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
@@ -56,10 +75,14 @@ const GAP = 12;
 
 const SELECT_CLASS = NATIVE_SELECT_CLASS;
 
-type EditorTile = Tile & { chart: Chart };
+type EditorTile = Tile & { chart: Chart; display?: WidgetDisplay };
 
 /** What an unsaved dashboard draft keeps (`lib/drafts.ts`). */
-type DashboardEdits = { name: string; tiles: EditorTile[] };
+type DashboardEdits = {
+  name: string;
+  tiles: EditorTile[];
+  filters?: DashboardFilter[];
+};
 
 /** The largest number used in the keys of tiles added in the editor ("new-3"). */
 function lastNewKey(tiles: readonly EditorTile[]): number {
@@ -74,6 +97,7 @@ function tilesOf(dashboard: Dashboard): EditorTile[] {
     y: widget.y,
     w: widget.w,
     h: widget.h,
+    display: widget.display,
   }));
 }
 
@@ -81,7 +105,10 @@ function tilesOf(dashboard: Dashboard): EditorTile[] {
 function signature(tiles: readonly EditorTile[]): string {
   return [...tiles]
     .sort((a, b) => a.y - b.y || a.x - b.x)
-    .map((tile) => `${tile.chart.id}@${tile.x},${tile.y},${tile.w},${tile.h}`)
+    .map(
+      (tile) =>
+        `${tile.chart.id}@${tile.x},${tile.y},${tile.w},${tile.h}:${tile.display ?? "chart"}`,
+    )
     .join("|");
 }
 
@@ -98,12 +125,42 @@ function BackLink() {
   );
 }
 
-/** The chart of one widget: loads its data and draws it to fill the tile. */
-function WidgetChart({ chart }: { chart: Chart }) {
+/**
+ * The chart of one widget: loads its data and draws it to fill the tile, or
+ * shows its numbers as a table. With shared filters chosen (T43) the data
+ * comes narrowed from the dashboard, with a note for each filter that did not
+ * fit this chart.
+ */
+function WidgetChart({
+  dashboardId,
+  chart,
+  display = "chart",
+  selections,
+  filters,
+}: {
+  dashboardId: string;
+  chart: Chart;
+  display?: WidgetDisplay;
+  selections: readonly FilterSelection[];
+  filters: readonly DashboardFilter[];
+}) {
+  const filtered = selections.length > 0;
   // Paired with the configuration it was computed for, so a changed chart is
   // never drawn with the previous data under its new settings (T27).
-  const data = useApiQuery(`chart-data:${chart.id}:${chart.updated_at}`, (signal) =>
-    getChartData(chart.id, signal).then((values) => ({ config: chart.config, values })),
+  const data = useApiQuery(
+    `chart-data:${chart.id}:${chart.updated_at}:${JSON.stringify(selections)}`,
+    (signal) =>
+      filtered
+        ? getWidgetData(dashboardId, chart.id, selections, signal).then((answer) => ({
+            config: chart.config,
+            values: answer.data,
+            statuses: answer.filters,
+          }))
+        : getChartData(chart.id, signal).then((values) => ({
+            config: chart.config,
+            values,
+            statuses: [],
+          })),
   );
   if (data.error) {
     return (
@@ -121,14 +178,40 @@ function WidgetChart({ chart }: { chart: Chart }) {
       </p>
     );
   }
+  const skipped = data.data.statuses.filter(
+    (status) => status.state !== "applied" && status.state !== "not_set",
+  );
   return (
-    <ChartView
-      config={data.data.config}
-      data={data.data.values}
-      // While the table view is open the chart keeps a readable height and
-      // the tile body scrolls to the table, instead of squeezing the chart.
-      canvasClassName="min-h-24 w-full flex-1 [:has(>details[open])>&]:min-h-48"
-    />
+    <>
+      {skipped.length > 0 ? (
+        <ul className="mb-1 flex flex-col gap-0.5 text-xs text-warning">
+          {skipped.map((status) => {
+            const filter = filters.find((item) => item.id === status.filter_id);
+            return (
+              <li key={status.filter_id}>
+                ‘{filter ? filterName(filter) : status.filter_id}’ 필터는 적용하지
+                않았습니다. {status.message}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {display === "table" ? (
+        <ChartDataTable
+          config={data.data.config}
+          data={data.data.values}
+          className="min-h-0 flex-1"
+        />
+      ) : (
+        <ChartView
+          config={data.data.config}
+          data={data.data.values}
+          // While the table view is open the chart keeps a readable height and
+          // the tile body scrolls to the table, instead of squeezing the chart.
+          canvasClassName="min-h-24 w-full flex-1 [:has(>details[open])>&]:min-h-48"
+        />
+      )}
+    </>
   );
 }
 
@@ -145,11 +228,12 @@ type ToolbarProps = {
   tile: EditorTile;
   onMove: (dx: number, dy: number) => void;
   onResize: (dw: number, dh: number) => void;
+  onToggleDisplay: () => void;
   onRemove: () => void;
 };
 
 /** Keyboard path for everything the mouse can do with a tile. */
-function TileToolbar({ tile, onMove, onResize, onRemove }: ToolbarProps) {
+function TileToolbar({ tile, onMove, onResize, onToggleDisplay, onRemove }: ToolbarProps) {
   const name = tile.chart.name;
   const icon = (label: string, Icon: typeof ArrowUp, action: () => void) => (
     <Button variant="ghost" size="icon-xs" aria-label={`${name} ${label}`} onClick={action}>
@@ -177,6 +261,16 @@ function TileToolbar({ tile, onMove, onResize, onRemove }: ToolbarProps) {
       {text("너비 늘리기", "너비 +", () => onResize(1, 0))}
       {text("높이 줄이기", "높이 −", () => onResize(0, -1))}
       {text("높이 늘리기", "높이 +", () => onResize(0, 1))}
+      <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+      <Button
+        variant="outline"
+        size="xs"
+        aria-pressed={tile.display === "table"}
+        aria-label={`${name} 표로 보이기`}
+        onClick={onToggleDisplay}
+      >
+        표
+      </Button>
       <span className="ml-auto text-xs text-muted-foreground tabular-nums">
         {tile.w}×{tile.h}칸
       </span>
@@ -201,6 +295,9 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
   const [saved, setSaved] = useState(dashboard);
   const [name, setName] = useState(dashboard.name);
   const [tiles, setTiles] = useState<EditorTile[]>(() => tilesOf(dashboard));
+  const [filters, setFilters] = useState<DashboardFilter[]>(() => dashboard.filters);
+  const [choices, setChoices] = useState<Record<string, SelectionDraft>>({});
+  const [applied, setApplied] = useState<FilterSelection[]>([]);
   const [editing, setEditing] = useState(dashboard.widgets.length === 0);
   const [pickedChart, setPickedChart] = useState("");
   const [saving, setSaving] = useState(false);
@@ -210,11 +307,13 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
   const chartItems = charts.data?.items ?? [];
 
   const isDirty =
-    name.trim() !== saved.name || signature(tiles) !== signature(tilesOf(saved));
+    name.trim() !== saved.name ||
+    signature(tiles) !== signature(tilesOf(saved)) ||
+    JSON.stringify(filters) !== JSON.stringify(saved.filters);
   const canSave = isDirty && name.trim().length > 0 && !saving;
   const drafts = useDraft<DashboardEdits>({
     storageKey: draftKey("dashboard", dashboard.id),
-    payload: { name, tiles },
+    payload: { name, tiles, filters },
     dirty: isDirty,
     base: saved.updated_at,
   });
@@ -227,6 +326,7 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
     nextKey.current = Math.max(nextKey.current, lastNewKey(restored.tiles));
     setName(restored.name);
     setTiles(restored.tiles);
+    setFilters(restored.filters ?? saved.filters);
     setEditing(true);
   }
   const isFull = tiles.length >= MAX_WIDGETS;
@@ -245,6 +345,7 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
   function reset() {
     setName(saved.name);
     setTiles(tilesOf(saved));
+    setFilters(saved.filters);
     setSaveError(null);
   }
 
@@ -264,11 +365,17 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
           y: tile.y,
           w: tile.w,
           h: tile.h,
+          display: tile.display ?? "chart",
+        })),
+        filters: filters.map((filter) => ({
+          ...filter,
+          label: filter.label.trim(),
         })),
       });
       setSaved(updated);
       setName(updated.name);
       setTiles(tilesOf(updated));
+      setFilters(updated.filters);
       setSaving(false);
       return true;
     } catch (error) {
@@ -313,7 +420,10 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
     }
     setTiles(
       current.mode === "move"
-        ? changeTile(current.origin, current.key, { x: start.x + dx, y: start.y + dy })
+        ? changeTile(current.origin, current.key, {
+            x: start.x + dx,
+            y: start.y + dy,
+          })
         : resizeTile(current.origin, current.key, dx, dy),
     );
   }
@@ -394,6 +504,23 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
             setSaved(updated);
             setName(updated.name);
             setTiles(tilesOf(updated));
+            setFilters(updated.filters);
+          }}
+        />
+      ) : null}
+      {!editing && saved.filters.length > 0 ? (
+        <FilterBar
+          dashboardId={saved.id}
+          filters={saved.filters}
+          drafts={choices}
+          hasApplied={applied.length > 0}
+          onChange={(filterId, draft) =>
+            setChoices((current) => ({ ...current, [filterId]: draft }))
+          }
+          onApply={() => setApplied(selectionsOf(saved.filters, choices))}
+          onClear={() => {
+            setChoices({});
+            setApplied([]);
           }}
         />
       ) : null}
@@ -448,6 +575,13 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
                   ? `대시보드 하나에 차트를 ${MAX_WIDGETS}개까지 배치할 수 있습니다.`
                   : `격자는 ${GRID_COLUMNS}칸입니다. 차트는 겹치지 않게 자동으로 정렬됩니다.`}
           </p>
+          <div className="basis-full border-t border-border pt-3">
+            <FilterSettings
+              filters={filters}
+              columns={filterColumns(tiles.map((tile) => tile.chart))}
+              onChange={setFilters}
+            />
+          </div>
         </section>
       ) : null}
 
@@ -517,7 +651,14 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
                 </p>
               </header>
               <div className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-2">
-                <WidgetChart chart={tile.chart} />
+                <WidgetChart
+                  dashboardId={saved.id}
+                  chart={tile.chart}
+                  display={tile.display}
+                  // While editing, a tile may not be saved on the dashboard yet.
+                  selections={editing ? [] : applied}
+                  filters={saved.filters}
+                />
               </div>
               {editing ? (
                 <>
@@ -528,6 +669,18 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
                     }
                     onResize={(dw, dh) =>
                       setTiles((current) => resizeTile(current, tile.key, dw, dh))
+                    }
+                    onToggleDisplay={() =>
+                      setTiles((current) =>
+                        current.map((item) =>
+                          item.key === tile.key
+                            ? {
+                                ...item,
+                                display: item.display === "table" ? "chart" : "table",
+                              }
+                            : item,
+                        ),
+                      )
                     }
                     onRemove={() =>
                       setTiles((current) =>

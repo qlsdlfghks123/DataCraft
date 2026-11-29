@@ -11,14 +11,29 @@ from __future__ import annotations
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
+from app.db.analytics_store import AnalyticsStore, QueryInterrupted
 from app.db.models import AuditEvent, Chart, Dashboard, DashboardWidget
 from app.db.types import new_id, utcnow
+from app.domain.dashboard_filters import (
+    FILTER_TYPES,
+    MAX_FILTER_VALUES,
+    DashboardFilter,
+    FilterSelection,
+    FilterStatus,
+    check_filters,
+    conditions_for_chart,
+)
 from app.schemas.common import ErrorDetail
+from app.services import charts
+from app.services.charts import ChartData
+from app.services.datasets import to_json_cell
 
 GRID_COLUMNS = 12
 MIN_WIDTH = 2
@@ -27,17 +42,22 @@ MAX_HEIGHT = 12
 #: Rows a layout may reach down to; far more than a screen of widgets needs.
 MAX_ROW = 1000
 MAX_WIDGETS = 24
+#: Version of the stored filters document.
+FILTERS_SCHEMA_VERSION = 1
+
+WidgetDisplay = Literal["chart", "table"]
 
 
 @dataclass(frozen=True)
 class WidgetSpec:
-    """A widget as a client describes it: which chart, and where."""
+    """A widget as a client describes it: which chart, where, and drawn or as a table."""
 
     chart_id: str
     x: int
     y: int
     w: int
     h: int
+    display: WidgetDisplay = "chart"
 
 
 def _not_found() -> AppError:
@@ -142,9 +162,31 @@ def _rows(dashboard_id: str, widgets: Sequence[WidgetSpec]) -> list[DashboardWid
             y=widget.y,
             w=widget.w,
             h=widget.h,
+            display=widget.display,
         )
         for widget in widgets
     ]
+
+
+def filters_of(dashboard: Dashboard) -> list[DashboardFilter]:
+    """The shared filters a dashboard offers, in its order (T43)."""
+    document = dashboard.filters_json or {}
+    return [DashboardFilter.model_validate(item) for item in document.get("filters", [])]
+
+
+def _filters_document(filters: Sequence[DashboardFilter]) -> dict[str, object]:
+    problems = check_filters(filters)
+    if problems:
+        raise AppError(
+            ErrorCode.VALIDATION_ERROR,
+            "대시보드 필터가 올바르지 않습니다.",
+            status_code=422,
+            details=[ErrorDetail(field=field, message=message) for field, message in problems],
+        )
+    return {
+        "schema_version": FILTERS_SCHEMA_VERSION,
+        "filters": [item.model_dump(mode="json") for item in filters],
+    }
 
 
 def get_dashboard(session: Session, dashboard_id: str) -> Dashboard:
@@ -185,9 +227,17 @@ def list_dashboards(
     return [(dashboard, int(count)) for dashboard, count in rows], total
 
 
-def create_dashboard(session: Session, *, name: str, widgets: Sequence[WidgetSpec]) -> Dashboard:
+def create_dashboard(
+    session: Session,
+    *,
+    name: str,
+    widgets: Sequence[WidgetSpec],
+    filters: Sequence[DashboardFilter] = (),
+) -> Dashboard:
     _check(session, widgets)
-    dashboard = Dashboard(id=new_id(), name=_clean_name(name))
+    dashboard = Dashboard(
+        id=new_id(), name=_clean_name(name), filters_json=_filters_document(filters)
+    )
     session.add(dashboard)
     session.flush()
     session.add_all(_rows(dashboard.id, widgets))
@@ -202,10 +252,13 @@ def update_dashboard(
     *,
     name: str | None,
     widgets: Sequence[WidgetSpec] | None,
+    filters: Sequence[DashboardFilter] | None = None,
 ) -> Dashboard:
-    """Rename and/or replace the whole layout. Either all of it is saved or none."""
+    """Rename, replace the whole layout and/or the filters. Either all of it is saved or none."""
     if name is not None:
         dashboard.name = _clean_name(name)
+    if filters is not None:
+        dashboard.filters_json = _filters_document(filters)
     if widgets is not None:
         _check(session, widgets)
         for existing in widgets_of(session, dashboard):
@@ -242,3 +295,88 @@ def dashboards_showing(session: Session, chart_id: str) -> list[Dashboard]:
             .order_by(Dashboard.name, Dashboard.id)
         ).scalars()
     )
+
+
+# --- shared filters (T43) ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FilteredData:
+    data: ChartData
+    statuses: list[FilterStatus]
+
+
+def chart_on(session: Session, dashboard: Dashboard, chart_id: str) -> Chart:
+    """A chart this dashboard shows, or a 404."""
+    shown = session.execute(
+        select(DashboardWidget.id).where(
+            DashboardWidget.dashboard_id == dashboard.id, DashboardWidget.chart_id == chart_id
+        )
+    ).first()
+    chart = session.get(Chart, chart_id) if shown is not None else None
+    if chart is None:
+        raise AppError(ErrorCode.NOT_FOUND, "이 대시보드에 그 차트가 없습니다.", status_code=404)
+    return chart
+
+
+def filtered_chart_data(
+    session: Session,
+    store: AnalyticsStore,
+    settings: Settings,
+    dashboard: Dashboard,
+    chart: Chart,
+    selections: Sequence[FilterSelection],
+) -> FilteredData:
+    """The chart's data with every chosen filter that fits its columns applied."""
+    source = charts.chart_source(session, chart)
+    conditions, statuses = conditions_for_chart(
+        filters_of(dashboard), selections, charts.column_types(source.version)
+    )
+    data = charts.compute_chart(
+        store, settings, source.version, charts.load_config(chart), conditions
+    )
+    return FilteredData(data=data, statuses=statuses)
+
+
+def filter_values(
+    session: Session,
+    store: AnalyticsStore,
+    settings: Settings,
+    dashboard: Dashboard,
+    filter_id: str,
+) -> tuple[list[Any], bool]:
+    """Distinct values of a ``values`` filter's column over the charts that have it."""
+    item = next((f for f in filters_of(dashboard) if f.id == filter_id), None)
+    if item is None or item.kind != "values":
+        raise AppError(ErrorCode.NOT_FOUND, "대시보드 필터를 찾을 수 없습니다.", status_code=404)
+    seen_versions: set[str] = set()
+    values: set[Any] = set()
+    truncated = False
+    timeout = settings.sql_timeout_seconds
+    for widget in widgets_of(session, dashboard):
+        chart = session.get(Chart, widget.chart_id)
+        if chart is None or chart.dataset_version_id in seen_versions:
+            continue
+        seen_versions.add(chart.dataset_version_id)
+        version = charts.chart_source(session, chart).version
+        if charts.column_types(version).get(item.column) not in FILTER_TYPES["values"]:
+            continue
+        try:
+            found, more = store.distinct_values(
+                version.physical_table,
+                column=item.column,
+                limit=MAX_FILTER_VALUES,
+                timeout_seconds=timeout,
+            )
+        except QueryInterrupted as interrupted:
+            raise AppError(
+                ErrorCode.RESOURCE_LIMIT,
+                f"필터 값을 {timeout:g}초 안에 찾지 못해 중단했습니다.",
+                status_code=408,
+            ) from interrupted
+        values.update(found)
+        truncated = truncated or more
+    ordered = sorted(values, key=lambda value: (type(value).__name__, value))
+    if len(ordered) > MAX_FILTER_VALUES:
+        ordered, truncated = ordered[:MAX_FILTER_VALUES], True
+    return [to_json_cell(value) for value in ordered], truncated

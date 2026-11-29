@@ -273,6 +273,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboards/{dashboard_id}/charts/{chart_id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Widget Data
+         * @description The data of a chart on this dashboard, narrowed by the chosen shared filters (T43).
+         *
+         *     Each filter applies when the chart's data has its column with a fitting
+         *     type; otherwise the chart is drawn without it and ``filters`` says why.
+         *     The filters themselves come from the saved dashboard, never the request.
+         */
+        post: operations["widget_data_api_v1_dashboards__dashboard_id__charts__chart_id__data_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dashboards/{dashboard_id}/filters/{filter_id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Filter Values
+         * @description Values to choose from for a ``values`` filter: distinct values of its column
+         *     across the dashboard's charts, smallest first (at most 200).
+         */
+        get: operations["filter_values_api_v1_dashboards__dashboard_id__filters__filter_id__values_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboards/{dashboard_id}/use-latest-versions": {
         parameters: {
             query?: never;
@@ -1456,6 +1501,16 @@ export interface components {
             /** To */
             to?: ("integer" | "float" | "decimal" | "string" | "boolean" | "date" | "datetime") | null;
         };
+        /** ChartColumnOut */
+        ChartColumnOut: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time";
+        };
         /** ChartCreate */
         ChartCreate: {
             /** Config */
@@ -1516,6 +1571,8 @@ export interface components {
          * @description The dataset version a chart reads. A chart stays on the version it was saved with.
          */
         ChartSourceOut: {
+            /** Columns */
+            columns: components["schemas"]["ChartColumnOut"][];
             /** Dataset Id */
             dataset_id: string;
             /** Dataset Name */
@@ -1755,10 +1812,32 @@ export interface components {
         };
         /** DashboardCreate */
         DashboardCreate: {
+            /** Filters */
+            filters?: components["schemas"]["DashboardFilter"][];
             /** Name */
             name: string;
             /** Widgets */
             widgets?: components["schemas"]["WidgetIn"][];
+        };
+        /**
+         * DashboardFilter
+         * @description A filter the dashboard offers: which column, and how it is chosen.
+         */
+        DashboardFilter: {
+            /** Column */
+            column: string;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "date_range" | "number_range" | "values";
+            /**
+             * Label
+             * @default
+             */
+            label: string;
         };
         /** DashboardListOut */
         DashboardListOut: {
@@ -1781,6 +1860,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Filters */
+            filters: components["schemas"]["DashboardFilter"][];
             /** Grid Columns */
             grid_columns: number;
             /** Id */
@@ -1816,9 +1897,11 @@ export interface components {
         };
         /**
          * DashboardUpdate
-         * @description Fields left out are not changed. ``widgets`` replaces the whole layout.
+         * @description Fields left out are not changed. ``widgets`` and ``filters`` replace the whole list.
          */
         DashboardUpdate: {
+            /** Filters */
+            filters?: components["schemas"]["DashboardFilter"][] | null;
             /** Name */
             name?: string | null;
             /** Widgets */
@@ -2159,6 +2242,44 @@ export interface components {
             operator: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "in" | "is_null" | "not_null";
             /** Value */
             value?: boolean | number | string | (boolean | number | string)[] | null;
+        };
+        /**
+         * FilterSelection
+         * @description What a viewer chose for one filter. Nothing chosen leaves the charts as they are.
+         */
+        FilterSelection: {
+            /** Filter Id */
+            filter_id: string;
+            /** Max */
+            max?: boolean | number | string | null;
+            /** Min */
+            min?: boolean | number | string | null;
+            /** Values */
+            values?: (boolean | number | string)[];
+        };
+        /** FilterStatusOut */
+        FilterStatusOut: {
+            /** Filter Id */
+            filter_id: string;
+            /** Message */
+            message: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "applied" | "not_set" | "no_column" | "wrong_type" | "invalid";
+        };
+        /**
+         * FilterValuesOut
+         * @description Distinct values of a filter's column across the dashboard's charts, smallest first.
+         */
+        FilterValuesOut: {
+            /** Filter Id */
+            filter_id: string;
+            /** Truncated */
+            truncated: boolean;
+            /** Values */
+            values: unknown[];
         };
         /** FindingOut */
         FindingOut: {
@@ -3835,12 +3956,36 @@ export interface components {
             version_number: number;
         };
         /**
+         * WidgetDataOut
+         * @description A chart's data on a dashboard, narrowed by the filters that fit it.
+         */
+        WidgetDataOut: {
+            /** Data */
+            data: components["schemas"]["SeriesDataOut"] | components["schemas"]["PointsDataOut"] | components["schemas"]["BinsDataOut"];
+            /** Filters */
+            filters: components["schemas"]["FilterStatusOut"][];
+        };
+        /**
+         * WidgetDataRequest
+         * @description What the viewer chose for the dashboard's filters; nothing chosen draws everything.
+         */
+        WidgetDataRequest: {
+            /** Selections */
+            selections?: components["schemas"]["FilterSelection"][];
+        };
+        /**
          * WidgetIn
          * @description One chart on the grid. ``x`` and ``w`` count columns, ``y`` and ``h`` rows.
          */
         WidgetIn: {
             /** Chart Id */
             chart_id: string;
+            /**
+             * Display
+             * @default chart
+             * @enum {string}
+             */
+            display: "chart" | "table";
             /** H */
             h: number;
             /** W */
@@ -3853,6 +3998,11 @@ export interface components {
         /** WidgetOut */
         WidgetOut: {
             chart: components["schemas"]["ChartOut"];
+            /**
+             * Display
+             * @enum {string}
+             */
+            display: "chart" | "table";
             /** H */
             h: number;
             /** Id */
@@ -4789,6 +4939,146 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    widget_data_api_v1_dashboards__dashboard_id__charts__chart_id__data_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                chart_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WidgetDataRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetDataOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    filter_values_api_v1_dashboards__dashboard_id__filters__filter_id__values_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+                filter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterValuesOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Timeout */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Content Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

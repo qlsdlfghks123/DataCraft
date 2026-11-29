@@ -10,6 +10,7 @@ from pydantic import Field
 from app.db.models import Chart
 from app.domain.charts import ChartConfig, ChartType
 from app.schemas.common import UUID_PATTERN, ApiModel
+from app.schemas.datasets import ColumnType
 from app.services.charts import BinsData, ChartData, ChartSource, PointsData, SeriesData
 
 ChartName = Annotated[str, Field(min_length=1, max_length=200)]
@@ -37,6 +38,11 @@ class ChartUpdate(ApiModel):
     config: ChartConfig | None = None
 
 
+class ChartColumnOut(ApiModel):
+    name: str
+    type: ColumnType
+
+
 class ChartSourceOut(ApiModel):
     """The dataset version a chart reads. A chart stays on the version it was saved with."""
 
@@ -48,6 +54,8 @@ class ChartSourceOut(ApiModel):
     #: The newest published version of the dataset, which may be a later one.
     latest_version_id: str
     latest_version_number: int
+    #: Columns of the version read, for choosing shared dashboard filters (T43).
+    columns: list[ChartColumnOut]
 
 
 class ChartOut(ApiModel):
@@ -141,6 +149,10 @@ def source_out(source: ChartSource) -> ChartSourceOut:
         row_count=source.version.row_count,
         latest_version_id=source.latest_version.id,
         latest_version_number=source.latest_version.version_number,
+        columns=[
+            ChartColumnOut(name=column["name"], type=column["type"])
+            for column in (source.version.schema_json or {}).get("columns", [])
+        ],
     )
 
 

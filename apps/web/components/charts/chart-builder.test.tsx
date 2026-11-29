@@ -132,6 +132,7 @@ function savedChart(overrides: Partial<Chart> = {}): Chart {
       row_count: 6,
       latest_version_id: "v2",
       latest_version_number: 2,
+      columns: [],
     },
     created_at: "2026-11-13T00:00:00Z",
     updated_at: "2026-11-13T00:00:00Z",

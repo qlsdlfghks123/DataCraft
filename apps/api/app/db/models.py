@@ -287,6 +287,10 @@ class Dashboard(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(200))
+    # ``{"schema_version": 1, "filters": [...]}`` (app.domain.dashboard_filters, T43).
+    filters_json: Mapped[Any] = mapped_column(
+        JSONText, default=lambda: {"schema_version": 1, "filters": []}
+    )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
@@ -311,6 +315,8 @@ class DashboardWidget(Base):
     y: Mapped[int] = mapped_column(Integer)
     w: Mapped[int] = mapped_column(Integer)
     h: Mapped[int] = mapped_column(Integer)
+    # ``chart`` draws the chart; ``table`` shows its numbers as a table (T43).
+    display: Mapped[str] = mapped_column(String(8), default="chart")
 
 
 class QualityReport(Base):

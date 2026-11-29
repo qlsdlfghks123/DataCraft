@@ -16,6 +16,7 @@ import { CHART_TYPE_LABELS, describeChart } from "@/lib/charts/model";
 import { buildOption, buildTable, dataNotes, isEmptyData } from "@/lib/charts/option";
 import { formatNumber } from "@/lib/format";
 import type { ChartConfig, ChartData } from "@/lib/types/api";
+import { cn } from "@/lib/utils";
 
 /** Rows of the table view shown at once; the chart itself is not affected. */
 const TABLE_ROWS = 200;
@@ -34,11 +35,9 @@ type ChartViewProps = {
  */
 export function ChartView({ config, data, canvasClassName }: ChartViewProps) {
   const option = useMemo(() => buildOption(config, data), [config, data]);
-  const table = useMemo(() => buildTable(config, data), [config, data]);
   const notes = dataNotes(data);
   const summary = describeChart(config);
   const label = `${CHART_TYPE_LABELS[config.chart_type]} 차트: ${summary}`;
-  const shownRows = table.rows.slice(0, TABLE_ROWS);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -64,41 +63,64 @@ export function ChartView({ config, data, canvasClassName }: ChartViewProps) {
           />
           표로 보기
         </summary>
-        <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-border">
-          <Table>
-            <caption className="sr-only">{summary} 값 표</caption>
-            <TableHeader>
-              <TableRow>
-                {table.headers.map((header, index) => (
-                  <TableHead key={index} scope="col" className={index > 0 ? "text-right" : undefined}>
-                    {header}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shownRows.map((row, rowIndex) => (
-                <TableRow key={rowIndex}>
-                  {row.map((cell, cellIndex) => (
-                    <TableCell
-                      key={cellIndex}
-                      className={cellIndex > 0 ? "text-right tabular-nums" : "max-w-80 truncate"}
-                    >
-                      {cell}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-        {table.rows.length > shownRows.length ? (
-          <p className="mt-1 text-xs text-muted-foreground">
-            표에는 {formatNumber(table.rows.length)}개 중 처음{" "}
-            {formatNumber(shownRows.length)}개만 표시했습니다.
-          </p>
-        ) : null}
+        <ChartDataTable config={config} data={data} className="mt-2 max-h-72" />
       </details>
     </div>
+  );
+}
+
+/**
+ * The numbers of a chart as a table: the table view under a chart, and a
+ * dashboard widget shown as a table (T43).
+ */
+export function ChartDataTable({
+  config,
+  data,
+  className,
+}: {
+  config: ChartConfig;
+  data: ChartData;
+  className?: string;
+}) {
+  const table = useMemo(() => buildTable(config, data), [config, data]);
+  const summary = describeChart(config);
+  const shownRows = table.rows.slice(0, TABLE_ROWS);
+  return (
+    <>
+      <div className={cn("overflow-auto rounded-lg border border-border", className)}>
+        <Table>
+          <caption className="sr-only">{summary} 값 표</caption>
+          <TableHeader>
+            <TableRow>
+              {table.headers.map((header, index) => (
+                <TableHead key={index} scope="col" className={index > 0 ? "text-right" : undefined}>
+                  {header}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {shownRows.map((row, rowIndex) => (
+              <TableRow key={rowIndex}>
+                {row.map((cell, cellIndex) => (
+                  <TableCell
+                    key={cellIndex}
+                    className={cellIndex > 0 ? "text-right tabular-nums" : "max-w-80 truncate"}
+                  >
+                    {cell}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      {table.rows.length > shownRows.length ? (
+        <p className="mt-1 text-xs text-muted-foreground">
+          표에는 {formatNumber(table.rows.length)}개 중 처음 {formatNumber(shownRows.length)}개만
+          표시했습니다.
+        </p>
+      ) : null}
+    </>
   );
 }
