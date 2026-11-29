@@ -5,7 +5,7 @@ import { Ban, CircleCheck, LoaderCircle, TriangleAlert } from "lucide-react";
 
 import { ErrorNotice } from "@/components/error-notice";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -47,14 +47,21 @@ const ENDED_TITLES: Record<"failed" | "interrupted" | "cancelled", string> = {
 };
 
 export function RunStatusBadge({ run }: { run: PipelineRun }) {
-  const variant = isActiveRun(run)
-    ? "outline"
-    : run.status === "succeeded"
-      ? "secondary"
-      : run.status === "cancelled"
-        ? "outline"
-        : "destructive";
-  return <Badge variant={variant}>{RUN_STATUS_LABELS[run.status]}</Badge>;
+  const label = RUN_STATUS_LABELS[run.status];
+  if (isActiveRun(run)) {
+    return <StatusBadge tone="running">{label}</StatusBadge>;
+  }
+  if (run.status === "succeeded") {
+    return <StatusBadge tone="success">{label}</StatusBadge>;
+  }
+  if (run.status === "cancelled") {
+    return (
+      <StatusBadge tone="muted" icon={Ban}>
+        {label}
+      </StatusBadge>
+    );
+  }
+  return <StatusBadge tone="destructive">{label}</StatusBadge>;
 }
 
 function resultHref(run: PipelineRun): string | null {

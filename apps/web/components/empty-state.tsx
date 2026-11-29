@@ -8,7 +8,10 @@ type EmptyStateProps = {
   children?: ReactNode;
 };
 
-/** Placeholder shown when a screen has nothing to list yet. */
+/**
+ * Shown when a screen has nothing to list yet: a quiet panel with the icon of
+ * the thing that is missing, what it is, and how to make the first one.
+ */
 export function EmptyState({
   icon: Icon,
   title,
@@ -16,11 +19,9 @@ export function EmptyState({
   children,
 }: EmptyStateProps) {
   return (
-    <section className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 py-16 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-muted">
-        <Icon aria-hidden="true" className="size-6 text-muted-foreground" />
-      </span>
-      <h2 className="mt-4 text-base font-medium">{title}</h2>
+    <section className="flex flex-col items-center justify-center rounded-xl border border-border bg-muted/50 px-6 py-12 text-center">
+      <Icon aria-hidden="true" className="size-6 text-muted-foreground" />
+      <h2 className="mt-3 text-base font-medium">{title}</h2>
       <p className="mt-1 max-w-md text-sm leading-relaxed text-muted-foreground">
         {description}
       </p>
