@@ -723,7 +723,7 @@ export function AssistantPanel({
         tabIndex={-1}
         data-assistant-panel=""
         className={cn(
-          "sticky top-8 flex h-[calc(100dvh-4rem)] w-96 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-background outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
+          "sticky top-8 flex h-[calc(100dvh-4rem-var(--title-bar-height))] w-96 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-background outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
           className,
         )}
       >

@@ -157,6 +157,64 @@
   }
 }
 /*
+ * Title bar and side menu (T49, ADR-034). In the installed window with the
+ * operating system's title bar hidden ("window controls overlay"), Edge
+ * reports the free part of the title bar through the titlebar-area-*
+ * variables and draws its window buttons to the right of it. Elsewhere the
+ * fallbacks make the bar an ordinary 40px toolbar.
+ */
+:root {
+  --title-bar-height: env(titlebar-area-height, 2.5rem);
+}
+
+.title-bar {
+  height: var(--title-bar-height);
+  /* Empty parts of the bar move the window (double-click maximizes). */
+  app-region: drag;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.title-bar-area {
+  height: 100%;
+  margin-left: env(titlebar-area-x, 0);
+  width: env(titlebar-area-width, 100%);
+}
+
+.title-bar :is(button, a, input, [role="button"]) {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+.app-sidebar {
+  transition:
+    width 180ms ease,
+    border-color 180ms ease;
+}
+
+/* Hidden menu: no width, and `visibility` takes its links out of the tab order. */
+html[data-sidebar="collapsed"] .app-sidebar {
+  width: 0;
+  border-right-color: transparent;
+  visibility: hidden;
+  transition:
+    width 180ms ease,
+    border-color 180ms ease,
+    visibility 0s 180ms;
+}
+
+html[data-sidebar="collapsed"] .title-bar-brand {
+  display: flex;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar,
+  html[data-sidebar="collapsed"] .app-sidebar {
+    transition: none;
+  }
+}
+
+/*
  * Printing (T44, ADR-030). A dashboard prints on landscape A4 pages; the
  * browser's "PDF로 저장" destination turns it into a PDF without any network.
  * App chrome is hidden with `print:hidden` in the components themselves.

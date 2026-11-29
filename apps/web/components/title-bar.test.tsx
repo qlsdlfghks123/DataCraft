@@ -1,0 +1,78 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { TitleBar } from "@/components/title-bar";
+import { SIDEBAR_BOOT_SCRIPT, SIDEBAR_STORAGE_KEY } from "@/lib/sidebar";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/datasets/abc",
+}));
+
+afterEach(() => {
+  delete document.documentElement.dataset.sidebar;
+  delete (window as unknown as { navigation?: unknown }).navigation;
+  vi.restoreAllMocks();
+});
+
+describe("TitleBar", () => {
+  it("hides and shows the side menu and remembers the choice", async () => {
+    const user = userEvent.setup();
+    render(<TitleBar />);
+
+    const hide = screen.getByRole("button", { name: "사이드바 숨기기" });
+    expect(hide.getAttribute("aria-expanded")).toBe("true");
+    expect(hide.getAttribute("aria-controls")).toBe("app-sidebar");
+
+    await user.click(hide);
+    expect(document.documentElement.dataset.sidebar).toBe("collapsed");
+    expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe("collapsed");
+    const show = screen.getByRole("button", { name: "사이드바 보이기" });
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+
+    await user.click(show);
+    expect(document.documentElement.dataset.sidebar).toBeUndefined();
+    expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBeNull();
+  });
+
+  it("applies the saved choice before the first paint", () => {
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, "collapsed");
+    new Function(SIDEBAR_BOOT_SCRIPT)();
+    expect(document.documentElement.dataset.sidebar).toBe("collapsed");
+    render(<TitleBar />);
+    expect(screen.getByRole("button", { name: "사이드바 보이기" })).toBeTruthy();
+  });
+
+  it("goes back and forward through the window's history", async () => {
+    const user = userEvent.setup();
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    const forward = vi.spyOn(window.history, "forward").mockImplementation(() => {});
+    render(<TitleBar />);
+
+    // Without the Navigation API both buttons stay usable.
+    await user.click(screen.getByRole("button", { name: "뒤로" }));
+    await user.click(screen.getByRole("button", { name: "앞으로" }));
+    expect(back).toHaveBeenCalledOnce();
+    expect(forward).toHaveBeenCalledOnce();
+  });
+
+  it("disables a direction the history does not have", async () => {
+    const navigation = Object.assign(new EventTarget(), { canGoBack: true, canGoForward: false });
+    (window as unknown as { navigation: unknown }).navigation = navigation;
+    render(<TitleBar />);
+    expect(screen.getByRole("button", { name: "뒤로" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "앞으로" })).toHaveProperty("disabled", true);
+
+    await act(async () => {
+      navigation.canGoForward = true;
+      navigation.dispatchEvent(new Event("currententrychange"));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(screen.getByRole("button", { name: "앞으로" })).toHaveProperty("disabled", false);
+  });
+
+  it("names the current section", () => {
+    render(<TitleBar />);
+    expect(screen.getByText("데이터셋")).toBeTruthy();
+  });
+});

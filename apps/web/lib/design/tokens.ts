@@ -13,6 +13,9 @@ export const COLOR_TOKENS = {
   border: { oklch: "oklch(0.91 0.008 200)", hex: "#dbe3e3" },
   primary: { oklch: "oklch(0.46 0.085 200)", hex: "#00666b" },
   accent: { oklch: "oklch(0.95 0.015 195)", hex: "#e4f2f1" },
+  // The title bar and sidebar background; also the manifest's theme color, so
+  // the window buttons Edge draws over the title bar sit on the same tone.
+  sidebar: { oklch: "oklch(0.975 0.005 195)", hex: "#f3f8f8" },
   destructive: { oklch: "oklch(0.52 0.19 27)", hex: "#be2323" },
   success: { oklch: "oklch(0.5 0.11 150)", hex: "#2b7440" },
   warning: { oklch: "oklch(0.5 0.1 70)", hex: "#875814" },
