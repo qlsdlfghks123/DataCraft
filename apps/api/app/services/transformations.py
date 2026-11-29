@@ -320,6 +320,126 @@ def validate_revision(session: Session, revision: PipelineRevision) -> Validatio
     return validate_graph(session, PipelineGraph.model_validate(revision.graph_json))
 
 
+# --- source versions (T40) --------------------------------------------------
+
+SourceState = Literal["unset", "current", "outdated", "unavailable"]
+ColumnChangeKind = Literal["added", "removed", "type_changed"]
+
+
+@dataclass(frozen=True)
+class ColumnChange:
+    """How one column differs between the version a source reads and the latest one."""
+
+    name: str
+    change: ColumnChangeKind
+    #: Type in the version the source reads (null for an added column).
+    before_type: str | None
+    #: Type in the latest version (null for a removed column).
+    after_type: str | None
+
+
+@dataclass(frozen=True)
+class SourceVersion:
+    """The version one source node reads, and whether a newer one exists."""
+
+    node_id: str
+    version_id: str | None
+    #: ``unset``: no version chosen. ``current``: it reads the latest published
+    #: version. ``outdated``: a newer published version exists. ``unavailable``:
+    #: the version is unknown, unpublished or its dataset is archived.
+    state: SourceState
+    dataset_id: str | None
+    dataset_name: str | None
+    version_number: int | None
+    latest_version_id: str | None
+    latest_version_number: int | None
+    column_changes: tuple[ColumnChange, ...]
+
+
+def _columns_of(version: DatasetVersion) -> dict[str, str]:
+    return {c["name"]: c["type"] for c in (version.schema_json or {}).get("columns", [])}
+
+
+def column_changes(before: DatasetVersion, after: DatasetVersion) -> tuple[ColumnChange, ...]:
+    """Columns added, removed or retyped from ``before`` to ``after``, in a stable order."""
+    old, new = _columns_of(before), _columns_of(after)
+    changes = [ColumnChange(name, "removed", old[name], None) for name in old if name not in new]
+    changes += [
+        ColumnChange(name, "type_changed", old[name], new[name])
+        for name in old
+        if name in new and old[name] != new[name]
+    ]
+    changes += [ColumnChange(name, "added", None, new[name]) for name in new if name not in old]
+    return tuple(changes)
+
+
+def latest_ready_version(session: Session, dataset_id: str) -> DatasetVersion | None:
+    """The newest published version of a dataset."""
+    return session.execute(
+        select(DatasetVersion)
+        .where(
+            DatasetVersion.dataset_id == dataset_id,
+            DatasetVersion.status == VersionStatus.READY.value,
+        )
+        .order_by(DatasetVersion.version_number.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+
+
+def source_versions(session: Session, graph: PipelineGraph) -> list[SourceVersion]:
+    """For every source node of the graph, in graph order: its version and the latest one.
+
+    Nothing is changed. Moving a source to the latest version is an edit the
+    editor makes; the graph is then validated like any other edit.
+    """
+    items: list[SourceVersion] = []
+    for node in graph.nodes:
+        if not isinstance(node, SourceNode):
+            continue
+        version_id = node.params.dataset_version_id
+        version = session.get(DatasetVersion, version_id) if version_id else None
+        if version_id is None:
+            items.append(SourceVersion(node.id, None, "unset", None, None, None, None, None, ()))
+            continue
+        if version is None or version.status != VersionStatus.READY.value:
+            items.append(
+                SourceVersion(node.id, version_id, "unavailable", None, None, None, None, None, ())
+            )
+            continue
+        dataset = version.dataset
+        latest = latest_ready_version(session, dataset.id)
+        if dataset.archived_at is not None or latest is None:
+            items.append(
+                SourceVersion(
+                    node.id,
+                    version_id,
+                    "unavailable",
+                    dataset.id,
+                    dataset.name,
+                    version.version_number,
+                    None,
+                    None,
+                    (),
+                )
+            )
+            continue
+        outdated = latest.id != version.id
+        items.append(
+            SourceVersion(
+                node_id=node.id,
+                version_id=version_id,
+                state="outdated" if outdated else "current",
+                dataset_id=dataset.id,
+                dataset_name=dataset.name,
+                version_number=version.version_number,
+                latest_version_id=latest.id,
+                latest_version_number=latest.version_number,
+                column_changes=column_changes(version, latest) if outdated else (),
+            )
+        )
+    return items
+
+
 # --- row counts of one node (T30) -------------------------------------------
 
 

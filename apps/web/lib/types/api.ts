@@ -52,6 +52,9 @@ export type GraphIssue = Schemas["GraphIssueOut"];
 export type SchemaColumn = Schemas["SchemaColumnOut"];
 export type GraphValidation = Schemas["ValidationOut"];
 export type NodeRowCounts = Schemas["RowCountsOut"];
+export type SourceVersion = Schemas["SourceVersionOut"];
+export type SourceVersionList = Schemas["SourceVersionsOut"];
+export type ColumnChange = Schemas["SourceColumnChangeOut"];
 
 export type SqlTable = Schemas["SqlTableOut"];
 export type SqlTables = Schemas["SqlTablesOut"];
@@ -90,6 +93,7 @@ export type DashboardWidget = Schemas["WidgetOut"];
 export type DashboardWidgetInput = Schemas["WidgetIn"];
 export type DashboardSummary = Schemas["DashboardSummaryOut"];
 export type DashboardList = Schemas["DashboardListOut"];
+export type LatestVersionsResult = Schemas["LatestVersionsOut"];
 
 export type QualityRules = Schemas["QualityRules"];
 export type OutlierMethod = QualityRules["outlier_method"];

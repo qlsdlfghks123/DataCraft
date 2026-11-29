@@ -270,6 +270,66 @@ def update_chart(
     return chart
 
 
+@dataclass(frozen=True)
+class SkippedChart:
+    """A chart left on its version: the latest version does not fit its settings."""
+
+    chart: Chart
+    message: str
+    details: tuple[ErrorDetail, ...]
+
+
+@dataclass(frozen=True)
+class LatestVersionsOutcome:
+    updated: tuple[Chart, ...]
+    skipped: tuple[SkippedChart, ...]
+
+
+def use_latest_versions(session: Session, charts: list[Chart]) -> LatestVersionsOutcome:
+    """Move every chart that reads an older version to the latest version of its dataset (T40).
+
+    A chart moves only when its saved settings fit the latest version's
+    columns (the same check as saving it); the others stay where they are and
+    are reported with the reason. Charts already on the latest version are
+    left alone. Everything is written in one transaction.
+    """
+    updated: list[Chart] = []
+    skipped: list[SkippedChart] = []
+    seen: set[str] = set()
+    for chart in charts:
+        if chart.id in seen:
+            continue
+        seen.add(chart.id)
+        source = chart_source(session, chart)
+        if source.latest_version.id == source.version.id:
+            continue
+        if source.dataset.archived_at is not None:
+            skipped.append(SkippedChart(chart, "데이터셋이 보관되어 있습니다.", ()))
+            continue
+        problems = check_config(load_config(chart), column_types(source.latest_version))
+        if problems:
+            skipped.append(
+                SkippedChart(
+                    chart,
+                    "최신 버전의 열이 차트 설정과 맞지 않습니다.",
+                    tuple(ErrorDetail(field=p.field, message=p.message) for p in problems),
+                )
+            )
+            continue
+        chart.dataset_version_id = source.latest_version.id
+        chart.updated_at = utcnow()
+        session.add(
+            AuditEvent(
+                event_type="chart.updated",
+                target_id=chart.id,
+                metadata_json={"reason": "latest_version"},
+            )
+        )
+        updated.append(chart)
+    session.commit()
+    return LatestVersionsOutcome(tuple(updated), tuple(skipped))
+
+
 def delete_chart(session: Session, chart: Chart) -> None:
     """Remove a saved chart. The dataset it shows is not touched.
 

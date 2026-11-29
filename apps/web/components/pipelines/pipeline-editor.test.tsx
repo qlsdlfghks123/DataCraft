@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   listRuns: vi.fn(),
   validateGraph: vi.fn(),
   countNodeRows: vi.fn(),
+  getSourceVersions: vi.fn(),
   updatePipeline: vi.fn(),
   runPipeline: vi.fn(),
   cancelRun: vi.fn(),
@@ -39,6 +40,7 @@ vi.mock("@/lib/api/pipelines", () => ({
   listRuns: api.listRuns,
   validateGraph: api.validateGraph,
   countNodeRows: api.countNodeRows,
+  getSourceVersions: api.getSourceVersions,
   updatePipeline: api.updatePipeline,
   runPipeline: api.runPipeline,
   cancelRun: api.cancelRun,
@@ -261,6 +263,7 @@ beforeEach(() => {
   api.getPipeline.mockResolvedValue(PIPELINE);
   api.listRuns.mockResolvedValue({ items: [] });
   api.validateGraph.mockResolvedValue(VALID);
+  api.getSourceVersions.mockResolvedValue({ items: [] });
   api.listDatasets.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 1000 });
   api.getAssistantStatus.mockResolvedValue({ state: "ready", model: "gpt-5.4-mini" });
   api.askPipeline.mockResolvedValue(answer());
@@ -636,5 +639,65 @@ describe("PipelineEditor start guidance (T30)", () => {
     expect(within(settings).getAllByRole("alert").map((item) => item.textContent)).toEqual([
       "‘역’ 열이 입력 데이터에 없습니다.",
     ]);
+  });
+});
+describe("PipelineEditor newer source versions (T40)", () => {
+  const OUTDATED = {
+    node_id: "source_1",
+    version_id: "v1",
+    state: "outdated" as const,
+    dataset_id: "d1",
+    dataset_name: "승객",
+    version_number: 1,
+    latest_version_id: "v2",
+    latest_version_number: 2,
+    column_changes: [
+      { name: "노선", change: "added" as const, before_type: null, after_type: "string" as const },
+    ],
+  };
+
+  it("names an older source, offers its latest version, and one undo puts the old one back", async () => {
+    api.getSourceVersions.mockImplementation(async (_id: string, graph: PipelineGraph) => {
+      const node = graph.nodes.find((item) => item.id === "source_1");
+      const version = node?.type === "source" ? node.params.dataset_version_id : null;
+      return {
+        items: [
+          version === "v2"
+            ? { ...OUTDATED, version_id: "v2", state: "current", column_changes: [] }
+            : OUTDATED,
+        ],
+      };
+    });
+    await renderEditor();
+
+    const notice = await screen.findByRole("region", { name: "원본 1개에 새 버전이 있습니다" });
+    expect(within(notice).getByText(/버전 1 → 버전 2/).textContent).toContain(
+      "‘노선’ 추가(문자열)",
+    );
+
+    fireEvent.click(within(notice).getByRole("button", { name: "모든 원본을 최신 버전으로" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: /새 버전이 있습니다/ })).toBeNull(),
+    );
+    expect(screen.getByText(/저장하지 않은 변경 있음/)).toBeTruthy();
+    expect(screen.getByText("원본을 최신 버전으로 바꿨습니다.")).toBeTruthy();
+    const moved = api.getSourceVersions.mock.calls.at(-1)?.[1] as PipelineGraph;
+    expect(moved.nodes[0].params).toEqual({ dataset_version_id: "v2" });
+
+    pressCtrlZ();
+
+    expect(await screen.findByRole("region", { name: "원본 1개에 새 버전이 있습니다" })).toBeTruthy();
+    expect(screen.getByText(/· 저장됨/)).toBeTruthy();
+  });
+
+  it("shows no notice while every source reads its latest version", async () => {
+    api.getSourceVersions.mockResolvedValue({
+      items: [{ ...OUTDATED, state: "current", latest_version_id: "v1", column_changes: [] }],
+    });
+    await renderEditor();
+    await waitFor(() => expect(api.getSourceVersions).toHaveBeenCalled());
+
+    expect(screen.queryByRole("region", { name: /새 버전이 있습니다/ })).toBeNull();
   });
 });

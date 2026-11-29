@@ -42,6 +42,7 @@ import type {
   SchemaColumn,
   SortKey,
   TextCase,
+  SourceVersion,
 } from "@/lib/types/api";
 import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
 
@@ -217,8 +218,12 @@ function LiteralInput({
 
 export function SourceForm({
   node,
+  sourceVersion = null,
   onChange,
-}: FormProps<Extract<GraphNode, { type: "source" }>>) {
+}: FormProps<Extract<GraphNode, { type: "source" }>> & {
+  /** The version this source reads and the latest one, when known (T40). */
+  sourceVersion?: SourceVersion | null;
+}) {
   const datasetSelectId = useId();
   const versionSelectId = useId();
   const versionId = node.params.dataset_version_id ?? "";
@@ -226,7 +231,13 @@ export function SourceForm({
     listDatasets({ limit: 1000 }, signal),
   );
   const items = datasets.data?.items ?? [];
-  const owner = items.find((item) => item.latest_version?.id === versionId);
+  // The dataset of the chosen version: found by its latest version, or, for
+  // an older version, from what the server reported about this source.
+  const owner =
+    items.find((item) => item.latest_version?.id === versionId) ??
+    (sourceVersion?.version_id === versionId
+      ? items.find((item) => item.id === sourceVersion.dataset_id)
+      : undefined);
   const [pickedDatasetId, setPickedDatasetId] = useState<string | null>(null);
   const datasetId = pickedDatasetId ?? owner?.id ?? "";
   const detail = useApiQuery(`pipeline-source-dataset:${datasetId}`, (signal) =>
@@ -288,6 +299,22 @@ export function SourceForm({
               </option>
             ))}
           </select>
+          {sourceVersion?.state === "outdated" &&
+          sourceVersion.version_id === versionId &&
+          sourceVersion.latest_version_id !== null ? (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-warning">
+              <span>더 새로운 버전(버전 {sourceVersion.latest_version_number})이 있습니다.</span>
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() =>
+                  onChange({ dataset_version_id: sourceVersion.latest_version_id })
+                }
+              >
+                최신 버전 사용
+              </Button>
+            </p>
+          ) : null}
           <p className="text-xs text-muted-foreground">
             선택한 버전은 바뀌지 않으므로 다시 실행해도 같은 데이터를 읽습니다.
           </p>

@@ -3,6 +3,7 @@ import type {
   Dashboard,
   DashboardList,
   DashboardWidgetInput,
+  LatestVersionsResult,
 } from "@/lib/types/api";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
@@ -48,4 +49,15 @@ export function updateDashboard(
 
 export function deleteDashboard(dashboardId: string): Promise<void> {
   return apiFetch<void>(dashboardPath(dashboardId), { method: "DELETE" });
+}
+
+/**
+ * Moves the dashboard's charts to the latest version of their dataset. A
+ * chart whose settings do not fit the latest version stays and is listed in
+ * `skipped`. Charts are shared, so other dashboards showing them change too.
+ */
+export function moveChartsToLatest(dashboardId: string): Promise<LatestVersionsResult> {
+  return apiFetch<LatestVersionsResult>(`${dashboardPath(dashboardId)}/use-latest-versions`, {
+    method: "POST",
+  });
 }

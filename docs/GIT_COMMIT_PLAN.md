@@ -54,6 +54,12 @@
 | T37 | AI 도우미 | `feat(web): add the AI assistant panel to SQL Studio` | web unit tests, lint/typecheck/build |
 | T38 | AI 도우미 | `feat(web): apply AI pipeline proposals with undo` | web unit tests, lint/typecheck/build |
 | T39 | AI 도우미 | `test(e2e): verify the assistant with a fake OpenAI server` + `chore(release): set version 1.1.0` | release-check (offline + AI profile), full suite, tag `v1.1.0` |
+| T40 | 반복 보고 | `feat(pipeline): offer newer source and chart versions` | source version pytest, web unit tests |
+| T41 | 반복 보고 | `feat(pipeline): add a node that stacks rows` | node golden tests, graph validation, web unit tests |
+| T42 | 반복 보고 | `feat(quality): save expectations and check them in pipelines` | rule pytest, migration test, web unit tests |
+| T43 | 반복 보고 | `feat(dashboards): add shared filters and table widgets` | chart data pytest, migration test, web unit tests |
+| T44 | 반복 보고 | `feat(dashboards): print dashboards and save chart images` | web unit tests |
+| T45 | 반복 보고 | `feat(pipeline): add pivot and window calculation nodes` | node golden tests, web unit tests |
 
 실제 파일 분포에 따라 `feat`, `fix`, `test`, `chore`, `docs` 등의 접두어를 조정할 수 있지만, 목적과 순서는 유지한다.
 

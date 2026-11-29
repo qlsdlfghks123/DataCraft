@@ -273,6 +273,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboards/{dashboard_id}/use-latest-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use Latest Versions
+         * @description Move the charts of this dashboard to the latest version of their dataset.
+         *
+         *     A chart moves only when its settings fit the latest version; the others
+         *     are listed in ``skipped`` with the reason. A chart is one saved object, so
+         *     other dashboards that show it change too. The layout is not touched.
+         */
+        post: operations["use_latest_versions_api_v1_dashboards__dashboard_id__use_latest_versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/datasets": {
         parameters: {
             query?: never;
@@ -812,6 +836,30 @@ export interface paths {
         get: operations["list_pipeline_runs_api_v1_pipelines__pipeline_id__runs_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pipelines/{pipeline_id}/source-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Source Versions
+         * @description The dataset version every source node of the given graph reads.
+         *
+         *     Says whether a newer published version exists and how its columns differ.
+         *     Nothing is changed: moving a source to the latest version is an edit of
+         *     the graph, validated and saved like any other.
+         */
+        post: operations["source_versions_api_v1_pipelines__pipeline_id__source_versions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2318,6 +2366,17 @@ export interface components {
             /** Size Bytes */
             size_bytes: number;
         };
+        /**
+         * LatestVersionsOut
+         * @description Charts moved to the latest version of their dataset, and those that could not be.
+         */
+        LatestVersionsOut: {
+            dashboard: components["schemas"]["DashboardOut"];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedChartOut"][];
+            /** Updated Chart Ids */
+            updated_chart_ids: string[];
+        };
         /** LimitsOut */
         LimitsOut: {
             /** Allowed Extensions */
@@ -3149,6 +3208,20 @@ export interface components {
             /** Values */
             values: (number | null)[];
         };
+        /**
+         * SkippedChartOut
+         * @description A chart that stayed on its version, with the reason.
+         */
+        SkippedChartOut: {
+            /** Chart Id */
+            chart_id: string;
+            /** Chart Name */
+            chart_name: string;
+            /** Details */
+            details: components["schemas"]["ErrorDetail"][];
+            /** Message */
+            message: string;
+        };
         /** SortKey */
         SortKey: {
             /**
@@ -3185,6 +3258,20 @@ export interface components {
              */
             nulls: "first" | "last";
         };
+        /** SourceColumnChangeOut */
+        SourceColumnChangeOut: {
+            /** After Type */
+            after_type: ("integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time") | null;
+            /** Before Type */
+            before_type: ("integer" | "float" | "decimal" | "boolean" | "string" | "date" | "datetime" | "time") | null;
+            /**
+             * Change
+             * @enum {string}
+             */
+            change: "added" | "removed" | "type_changed";
+            /** Name */
+            name: string;
+        };
         /** SourceNode */
         SourceNode: {
             /** Id */
@@ -3201,6 +3288,45 @@ export interface components {
         SourceParams: {
             /** Dataset Version Id */
             dataset_version_id?: string | null;
+        };
+        /**
+         * SourceVersionOut
+         * @description The version a source node reads and the latest published version of its dataset.
+         */
+        SourceVersionOut: {
+            /** Column Changes */
+            column_changes: components["schemas"]["SourceColumnChangeOut"][];
+            /** Dataset Id */
+            dataset_id: string | null;
+            /** Dataset Name */
+            dataset_name: string | null;
+            /** Latest Version Id */
+            latest_version_id: string | null;
+            /** Latest Version Number */
+            latest_version_number: number | null;
+            /** Node Id */
+            node_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "unset" | "current" | "outdated" | "unavailable";
+            /** Version Id */
+            version_id: string | null;
+            /** Version Number */
+            version_number: number | null;
+        };
+        /** SourceVersionsOut */
+        SourceVersionsOut: {
+            /** Items */
+            items: components["schemas"]["SourceVersionOut"][];
+        };
+        /**
+         * SourceVersionsRequest
+         * @description Report the source versions of this (possibly unsaved) graph.
+         */
+        SourceVersionsRequest: {
+            graph: components["schemas"]["PipelineGraph"];
         };
         /** SqlAssistantOut */
         SqlAssistantOut: {
@@ -4446,6 +4572,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    use_latest_versions_api_v1_dashboards__dashboard_id__use_latest_versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dashboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LatestVersionsOut"];
+                };
             };
             /** @description Not Found */
             404: {
@@ -6078,6 +6253,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunListOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    source_versions_api_v1_pipelines__pipeline_id__source_versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pipeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceVersionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceVersionsOut"];
                 };
             };
             /** @description Not Found */

@@ -3155,6 +3155,36 @@
         "title": "LastBackupOut",
         "type": "object"
       },
+      "LatestVersionsOut": {
+        "additionalProperties": false,
+        "description": "Charts moved to the latest version of their dataset, and those that could not be.",
+        "properties": {
+          "dashboard": {
+            "$ref": "#/components/schemas/DashboardOut"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedChartOut"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "updated_chart_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Updated Chart Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "updated_chart_ids",
+          "skipped",
+          "dashboard"
+        ],
+        "title": "LatestVersionsOut",
+        "type": "object"
+      },
       "LimitsOut": {
         "additionalProperties": false,
         "properties": {
@@ -5478,6 +5508,39 @@
         "title": "SeriesDataOut",
         "type": "object"
       },
+      "SkippedChartOut": {
+        "additionalProperties": false,
+        "description": "A chart that stayed on its version, with the reason.",
+        "properties": {
+          "chart_id": {
+            "title": "Chart Id",
+            "type": "string"
+          },
+          "chart_name": {
+            "title": "Chart Name",
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "title": "Details",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chart_id",
+          "chart_name",
+          "message",
+          "details"
+        ],
+        "title": "SkippedChartOut",
+        "type": "object"
+      },
       "SortKey": {
         "additionalProperties": false,
         "properties": {
@@ -5555,6 +5618,74 @@
         "title": "SortParams",
         "type": "object"
       },
+      "SourceColumnChangeOut": {
+        "additionalProperties": false,
+        "properties": {
+          "after_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "integer",
+                  "float",
+                  "decimal",
+                  "boolean",
+                  "string",
+                  "date",
+                  "datetime",
+                  "time"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Type"
+          },
+          "before_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "integer",
+                  "float",
+                  "decimal",
+                  "boolean",
+                  "string",
+                  "date",
+                  "datetime",
+                  "time"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Type"
+          },
+          "change": {
+            "enum": [
+              "added",
+              "removed",
+              "type_changed"
+            ],
+            "title": "Change",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "change",
+          "before_type",
+          "after_type"
+        ],
+        "title": "SourceColumnChangeOut",
+        "type": "object"
+      },
       "SourceNode": {
         "additionalProperties": false,
         "properties": {
@@ -5607,6 +5738,143 @@
           }
         },
         "title": "SourceParams",
+        "type": "object"
+      },
+      "SourceVersionOut": {
+        "additionalProperties": false,
+        "description": "The version a source node reads and the latest published version of its dataset.",
+        "properties": {
+          "column_changes": {
+            "items": {
+              "$ref": "#/components/schemas/SourceColumnChangeOut"
+            },
+            "title": "Column Changes",
+            "type": "array"
+          },
+          "dataset_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Id"
+          },
+          "dataset_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Name"
+          },
+          "latest_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Version Id"
+          },
+          "latest_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Version Number"
+          },
+          "node_id": {
+            "title": "Node Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "unset",
+              "current",
+              "outdated",
+              "unavailable"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id"
+          },
+          "version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Number"
+          }
+        },
+        "required": [
+          "node_id",
+          "version_id",
+          "state",
+          "dataset_id",
+          "dataset_name",
+          "version_number",
+          "latest_version_id",
+          "latest_version_number",
+          "column_changes"
+        ],
+        "title": "SourceVersionOut",
+        "type": "object"
+      },
+      "SourceVersionsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SourceVersionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SourceVersionsOut",
+        "type": "object"
+      },
+      "SourceVersionsRequest": {
+        "additionalProperties": false,
+        "description": "Report the source versions of this (possibly unsaved) graph.",
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/PipelineGraph"
+          }
+        },
+        "required": [
+          "graph"
+        ],
+        "title": "SourceVersionsRequest",
         "type": "object"
       },
       "SqlAssistantOut": {
@@ -7755,6 +8023,72 @@
           }
         },
         "summary": "Update",
+        "tags": [
+          "dashboards"
+        ]
+      }
+    },
+    "/api/v1/dashboards/{dashboard_id}/use-latest-versions": {
+      "post": {
+        "description": "Move the charts of this dashboard to the latest version of their dataset.\n\nA chart moves only when its settings fit the latest version; the others\nare listed in ``skipped`` with the reason. A chart is one saved object, so\nother dashboards that show it change too. The layout is not touched.",
+        "operationId": "use_latest_versions_api_v1_dashboards__dashboard_id__use_latest_versions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dashboard_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Dashboard Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestVersionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Use Latest Versions",
         "tags": [
           "dashboards"
         ]
@@ -10059,6 +10393,82 @@
           }
         },
         "summary": "List Pipeline Runs",
+        "tags": [
+          "pipelines"
+        ]
+      }
+    },
+    "/api/v1/pipelines/{pipeline_id}/source-versions": {
+      "post": {
+        "description": "The dataset version every source node of the given graph reads.\n\nSays whether a newer published version exists and how its columns differ.\nNothing is changed: moving a source to the latest version is an edit of\nthe graph, validated and saved like any other.",
+        "operationId": "source_versions_api_v1_pipelines__pipeline_id__source_versions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pipeline_id",
+            "required": true,
+            "schema": {
+              "maxLength": 36,
+              "minLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "title": "Pipeline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceVersionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceVersionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Source Versions",
         "tags": [
           "pipelines"
         ]
