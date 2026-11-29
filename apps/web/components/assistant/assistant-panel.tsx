@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { Dialog } from "@base-ui/react/dialog";
-import { Check, LoaderCircle, Lock, Sparkles } from "lucide-react";
+import { Check, CircleOff, LoaderCircle, Lock, Sparkles, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 
 import { ASSISTANT_TOGGLE_SELECTOR } from "@/components/assistant/assistant-toggle";
@@ -557,12 +557,20 @@ export function AssistantPanel({
       <p className="text-sm text-muted-foreground">AI 도우미 상태를 확인하는 중…</p>
     );
   } else if (state === "off") {
-    footer = <p className="text-sm leading-relaxed">{OFF_TEXT}</p>;
+    footer = (
+      <p className="flex items-start gap-2 text-sm leading-relaxed text-muted-foreground">
+        <CircleOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <span>{OFF_TEXT}</span>
+      </p>
+    );
   } else if (state === "not_configured") {
     footer = (
       <div className="flex flex-col gap-1">
-        <p className="text-sm leading-relaxed">{NO_KEY_TEXT}</p>
-        <p className="text-xs text-muted-foreground">
+        <p className="flex items-start gap-2 text-sm leading-relaxed">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+          <span>{NO_KEY_TEXT}</span>
+        </p>
+        <p className="pl-6 text-xs text-muted-foreground">
           키를 넣는 방법은 README의 &apos;AI 도우미&apos; 절을 보세요.
         </p>
       </div>

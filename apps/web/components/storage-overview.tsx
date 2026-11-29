@@ -54,7 +54,7 @@ export function StorageOverview() {
   const last = data.last_backup;
   return (
     <div className="flex flex-col gap-4 text-sm">
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full text-left">
           <caption className="sr-only">항목별 사용 용량</caption>
           <thead className="bg-muted/50 text-xs text-muted-foreground">

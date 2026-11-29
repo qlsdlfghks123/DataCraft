@@ -138,7 +138,7 @@ export function PipelinesScreen() {
       </Card>
 
       <section aria-labelledby="pipeline-list-heading" className="flex flex-col gap-3">
-        <h2 id="pipeline-list-heading" className="text-lg font-semibold">
+        <h2 id="pipeline-list-heading" className="text-base font-semibold">
           파이프라인 목록
         </h2>
         {archiveError ? (
@@ -161,7 +161,7 @@ export function PipelinesScreen() {
             description="위에서 이름을 입력해 첫 파이프라인을 만들어 보세요."
           />
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <Table>
               <caption className="sr-only">파이프라인 목록</caption>
               <TableHeader>

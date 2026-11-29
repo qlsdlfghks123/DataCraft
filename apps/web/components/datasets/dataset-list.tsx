@@ -53,7 +53,7 @@ export function DatasetList({ query, onPageChange }: DatasetListProps) {
   const { items, offset, limit, total } = query.data;
   return (
     <div className="flex flex-col gap-3" aria-busy={query.isLoading}>
-      <div className="overflow-x-auto rounded-lg border border-border">
+      <div className="overflow-x-auto rounded-xl border border-border bg-card">
         <Table>
           <caption className="sr-only">데이터셋 목록</caption>
           <TableHeader>
@@ -86,7 +86,7 @@ export function DatasetList({ query, onPageChange }: DatasetListProps) {
                       {item.name}
                     </Link>
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="text-muted-foreground tabular-nums">
                     {format ? (FORMAT_LABELS[format] ?? format) : "—"}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
@@ -98,7 +98,7 @@ export function DatasetList({ query, onPageChange }: DatasetListProps) {
                   <TableCell className="text-right tabular-nums">
                     {formatNumber(item.version_count)}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="text-muted-foreground tabular-nums">
                     {formatDateTime(item.created_at)}
                   </TableCell>
                 </TableRow>

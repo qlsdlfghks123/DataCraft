@@ -79,7 +79,7 @@ export function ArchiveList() {
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">보관한 데이터셋이나 파이프라인이 없습니다.</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
           {items.map((item) => (
             <li key={`${item.kind}-${item.id}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
               <div className="flex flex-col">

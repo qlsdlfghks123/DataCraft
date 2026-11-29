@@ -32,7 +32,7 @@ export function SqlProposalCard({ proposal, onInsert }: SqlProposalCardProps) {
       </pre>
       {proposal.valid ? (
         <p className="flex items-start gap-1.5 text-xs">
-          <CircleCheck aria-hidden="true" className="mt-px size-3.5 shrink-0 text-emerald-600" />
+          <CircleCheck aria-hidden="true" className="mt-px size-3.5 shrink-0 text-success" />
           <span>
             실행할 수 있는 쿼리입니다.
             {tables ? ` 읽는 데이터셋: ${tables}` : ""}

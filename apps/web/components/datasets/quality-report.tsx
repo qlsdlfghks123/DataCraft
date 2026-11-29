@@ -189,7 +189,7 @@ export function QualityReportPanel({ versionId, timeoutSeconds }: QualityReportP
       ) : report ? (
         <ReportView key={report.id} report={report} />
       ) : reports.data !== null && items.length === 0 && !running ? (
-        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
           아직 이 버전의 진단 결과가 없습니다. 기준을 확인하고 ‘진단 실행’을 눌러 주세요.
         </p>
       ) : reportId !== null ? (

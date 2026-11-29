@@ -1,6 +1,8 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { CircleOff } from "lucide-react";
+
+import { StatusBadge } from "@/components/status-badge";
 import { getAssistantStatus } from "@/lib/api/assistant";
 import { useApiQuery } from "@/lib/api/use-api-query";
 
@@ -16,16 +18,16 @@ export function AssistantStatus() {
   let value;
   if (data === null) {
     value = status.error ? (
-      <Badge variant="outline">알 수 없음</Badge>
+      <StatusBadge tone="muted">알 수 없음</StatusBadge>
     ) : (
-      <Badge variant="outline">확인 중</Badge>
+      <StatusBadge tone="running">확인 중</StatusBadge>
     );
   } else if (data.state === "ready") {
-    value = <Badge variant="secondary">{data.model ? `연결됨 (${data.model})` : "연결됨"}</Badge>;
+    value = <StatusBadge tone="success">{data.model ? `연결됨 (${data.model})` : "연결됨"}</StatusBadge>;
   } else if (data.state === "not_configured") {
-    value = <Badge variant="destructive">API 키 없음</Badge>;
+    value = <StatusBadge tone="warning">API 키 없음</StatusBadge>;
   } else {
-    value = <Badge variant="outline">꺼짐</Badge>;
+    value = <StatusBadge tone="muted" icon={CircleOff}>꺼짐</StatusBadge>;
   }
 
   return (
