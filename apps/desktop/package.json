@@ -1,6 +1,6 @@
 {
   "name": "datacraft-desktop",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "DataCraft Studio desktop app (ADR-035, ADR-036)",
   "main": "dist/main.js",
@@ -36,24 +36,6 @@
       {
         "from": "../web/app/favicon.ico",
         "to": "icon.ico"
-      },
-      {
-        "from": "build/runtime/backend",
-        "to": "backend",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "build/runtime/web",
-        "to": "web",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "build/runtime/runtime.json",
-        "to": "runtime.json"
       }
     ],
     "electronLanguages": [
