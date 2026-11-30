@@ -196,6 +196,9 @@ async function start(): Promise<void> {
   try {
     await mainWindow.loadURL(`${appOrigin()}/`);
   } catch (error) {
+    // The start page still loading when the app replaces it rejects with
+    // ERR_ABORTED (-3); the app itself loads fine, so that is not a failure.
+    if ((error as { code?: string }).code === "ERR_ABORTED") return;
     log(`loading the app failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
