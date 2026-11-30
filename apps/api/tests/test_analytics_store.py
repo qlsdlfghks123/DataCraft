@@ -260,6 +260,32 @@ def test_database_file_has_a_single_owner(store: AnalyticsStore, tmp_path: Path)
         duckdb.connect(str(tmp_path / "analytics.duckdb"))
 
 
+def test_frozen_file_releases_the_database_and_reopens(store: AnalyticsStore) -> None:
+    """The copy before a storage reset reads the file through its own handle.
+
+    Windows refuses that while DuckDB holds the file, so the store lets go of it
+    for the duration and readers wait (ADR-036).
+    """
+    table = new_physical_table_name()
+    store.create_table(table, FRAME, COLUMN_TYPES)
+    seen: list[list[str]] = []
+
+    with store.frozen_file() as path:
+        other = duckdb.connect(str(path), read_only=True)
+        try:
+            assert other.execute("SELECT count(*) FROM duckdb_tables()").fetchone() == (1,)
+        finally:
+            other.close()
+        reader = threading.Thread(target=lambda: seen.append(store.list_tables()))
+        reader.start()
+        reader.join(timeout=0.2)
+        assert reader.is_alive(), "a reader waits while the file is frozen"
+
+    reader.join(timeout=5)
+    assert seen == [[table]]
+    assert store.read_frame(table).equals(FRAME)
+
+
 # --- locked-down configuration ----------------------------------------------
 
 

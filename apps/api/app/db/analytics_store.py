@@ -74,6 +74,23 @@ _INTERRUPT_INTERVAL_SECONDS = 0.02
 logger = get_logger("analytics")
 
 
+def _wait_until_readable(path: Path, timeout_seconds: float = 10.0) -> None:
+    """Wait until the database file can be opened by another handle.
+
+    A cursor that was still running when the connection closed keeps the
+    database open until it finishes; on Windows the file stays locked so long.
+    """
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        try:
+            with path.open("rb"):
+                return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
 class AnalyticsStoreError(Exception):
     """An analytics operation was refused or failed."""
 
@@ -349,9 +366,11 @@ class AnalyticsStore:
     @contextmanager
     def _cursor(self) -> Iterator[duckdb.DuckDBPyConnection]:
         """A short-lived cursor; DuckDB cursors of one database are independent."""
-        if self._closed:
-            raise AnalyticsStoreError("store is closed")
+        # Checked under the lock: while the file is frozen (closed for a copy) a
+        # new cursor waits for it to reopen instead of failing.
         with self._write_lock:
+            if self._closed:
+                raise AnalyticsStoreError("store is closed")
             cursor = self._conn.cursor()
         try:
             yield cursor
@@ -370,10 +389,21 @@ class AnalyticsStore:
 
         While the context is open the file is complete and does not change, so
         it can be copied as it is (the backup before a storage reset, ADR-032).
+        The connection is closed meanwhile: on Windows the open database file
+        cannot be read through another handle (ADR-036). New cursors wait for
+        it to reopen.
         """
-        with self._write_lock, self._cursor() as cursor:
-            cursor.execute("CHECKPOINT")
-            yield self._db_path
+        with self._write_lock:
+            with self._cursor() as cursor:
+                cursor.execute("CHECKPOINT")
+            self._closed = True
+            self._conn.close()
+            try:
+                _wait_until_readable(self._db_path)
+                yield self._db_path
+            finally:
+                self._conn = self._connect()
+                self._closed = False
 
     def recreate(self) -> None:
         """Replace the database with a new, empty one (storage reset, ADR-032).
