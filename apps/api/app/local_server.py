@@ -57,8 +57,29 @@ class ConfigError(Exception):
 
 
 def _kernel32() -> Any:
-    """Windows only: the kernel32 functions the runner calls."""
-    return ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
+    """Windows only: the kernel32 functions the runner calls, with their C types.
+
+    Without ``argtypes`` ctypes passes a Python int as a C int, which a 64-bit
+    handle (such as GetCurrentProcess's pseudo handle -1) does not fit.
+    """
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
+    handle, dword, boolean = wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL
+    signatures: dict[str, tuple[list[Any], Any]] = {
+        "OpenProcess": ([dword, boolean, dword], handle),
+        "WaitForSingleObject": ([handle, dword], dword),
+        "CloseHandle": ([handle], boolean),
+        "GetCurrentProcess": ([], handle),
+        "CreateJobObjectW": ([ctypes.c_void_p, wintypes.LPCWSTR], handle),
+        "SetInformationJobObject": ([handle, ctypes.c_int, ctypes.c_void_p, dword], boolean),
+        "AssignProcessToJobObject": ([handle, handle], boolean),
+    }
+    for name, (argtypes, restype) in signatures.items():
+        function = getattr(kernel32, name)
+        function.argtypes = argtypes
+        function.restype = restype
+    return kernel32
 
 
 # --- shutdown request ----------------------------------------------------------
@@ -195,8 +216,6 @@ def limit_memory(limit_mb: int) -> bool:
     job_object_limit_process_memory = 0x00000100
     job_object_extended_limit_information = 9
     kernel32 = _kernel32()
-    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
-    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     job = kernel32.CreateJobObjectW(None, None)
     if not job:
         return False
@@ -315,8 +334,14 @@ def run(role: str, env: dict[str, str] | None = None) -> int:
         print(f"datacraft local server: {error}", file=sys.stderr)
         return EXIT_BAD_CONFIG
 
-    if config.memory_limit_mb and not limit_memory(config.memory_limit_mb):
-        print("datacraft local server: the memory limit could not be set", file=sys.stderr)
+    if config.memory_limit_mb:
+        try:
+            limited = limit_memory(config.memory_limit_mb)
+        except (OSError, ctypes.ArgumentError, AttributeError) as error:
+            limited = False
+            print(f"datacraft local server: {error!r}", file=sys.stderr)
+        if not limited and sys.platform == "win32":
+            print("datacraft local server: the memory limit could not be set", file=sys.stderr)
 
     lock = None
     if config.storage_dir is not None:
