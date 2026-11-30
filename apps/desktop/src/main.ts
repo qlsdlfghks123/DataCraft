@@ -427,6 +427,7 @@ async function moveData(): Promise<boolean> {
   // Docker is put back the way the close mode says, moved or not.
   if (projectEnv.closeMode !== "none") {
     setStatus({ kind: "progress", text: MOVED_STOPPING_TEXT });
+    log("moving finished; putting Docker back as the close mode says");
     try {
       await stopStack(deps, stackOptions(), projectEnv.closeMode, askStopDocker);
     } catch (error) {
@@ -767,6 +768,7 @@ async function stopApp(): Promise<void> {
   if (mode === "none") {
     log("app window closed; close mode 'none'");
   } else {
+    log("app window closed");
     setStatus({ kind: "closing", text: relaunchAfterStop ? CLOSING_RELAUNCH_TEXT : CLOSING_TEXT });
     statusWindow = createStatusWindow();
     try {

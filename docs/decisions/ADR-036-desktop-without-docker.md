@@ -55,7 +55,7 @@
 
 ## 결과
 
-- 앱이 열린 동안 VmmemWSL이 없다. 대신 Python API와 Node 웹 프로세스가 생긴다(측정값은 PC 확인 뒤 TASKS.md T51에 적는다).
+- 앱이 열린 동안 VmmemWSL이 없다. 대신 Python API와 Node 웹 프로세스가 생긴다. PC 측정(2026-11-30)에서 앱 전체가 작업 집합 673MB였고 VmmemWSL은 없었다(1단계는 VmmemWSL만 2.5~3.1GB, 자세한 값은 TASKS.md T51).
   켤 때 Docker Desktop 기동(1~2분)을 기다리지 않는다. 설치 파일은 Python과 Polars·DuckDB·PyArrow를 담아 커진다.
 - 남는 차이: 운영체제가 API의 바깥 연결을 막아 주지는 않는다(코드와 시작 검사로만 막는다. 막으려면 관리자 권한의 방화벽
   규칙이 필요하다). 메모리를 넘으면 컨테이너처럼 재시작되는 대신 할당 실패로 끝나고 앱이 다시 띄운다. 권한 없는 사용자와
