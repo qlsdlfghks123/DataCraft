@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 import time
 import uuid
@@ -16,6 +17,7 @@ from fastapi.responses import JSONResponse
 from app.ai_relay.config import DEFAULT_BASE_URL, RelaySettings
 from app.ai_relay.openai_client import UpstreamError, call_responses
 from app.ai_relay.schemas import (
+    RELAY_TOKEN_HEADER,
     GenerateRequest,
     GenerateResult,
     RelayErrorOut,
@@ -38,6 +40,7 @@ def create_relay_app(
     cfg = settings or RelaySettings()
     client = httpx2.Client(transport=transport, timeout=cfg.upstream_timeout_seconds)
     allowed_hosts = cfg.allowed_host_set
+    relay_token = cfg.relay_token.get_secret_value().encode() if cfg.relay_token else None
 
     if cfg.base_url.rstrip("/") != DEFAULT_BASE_URL:
         logger.warning("ai relay upstream base_url differs from the default: %s", cfg.base_url)
@@ -61,6 +64,12 @@ def create_relay_app(
         host = request.headers.get("host", "").strip().lower()
         if host not in allowed_hosts:
             return JSONResponse(RelayErrorOut(code="FORBIDDEN_HOST").model_dump(), status_code=403)
+        if relay_token is not None:
+            given = request.headers.get(RELAY_TOKEN_HEADER, "").encode()
+            if not hmac.compare_digest(given, relay_token):
+                return JSONResponse(
+                    RelayErrorOut(code="FORBIDDEN_HOST").model_dump(), status_code=403
+                )
         return await call_next(request)
 
     @app.get("/v1/status", response_model=RelayStatus)

@@ -302,6 +302,11 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
   - 수용 기준: 설치 파일로 설치한 아이콘을 누르면 Windows 제목 표시줄 없는 창이 열리고 창 단추 세 개가 동작한다. 빈 곳을 끌어 옮기고 두 번 눌러 최대화한다. 창을 닫으면 ADR-033과 같은 순서로 정리되고 `launcher.log`에 `[desktop]`으로 남는다. 아이콘을 다시 누르면 열린 창이 앞으로 온다. 다른 주소로 이동하거나 새 창을 열 수 없다.
   - 테스트: `apps/desktop` `npm test`(22개), `scripts/smoke.mjs`(xvfb의 실제 Electron 창), `apps/web` `npm test`(title-bar 9개 포함 644개), lint·typecheck, 사용자 PC 설치·실행.
 
+- [ ] **T51 — 데스크톱 앱을 Docker 없이 실행 (2단계)**
+  - 설치 파일이 Python 3.14 실행 환경과 API 패키지(uv.lock), 웹 standalone 서버를 담고, 앱이 API·웹(·AI 중계)을 직접 띄우고 끈다. 루프백 전용, 종료 토큰, 부모 감시, Job Object 메모리 상한, storage 잠금, 중계 토큰으로 Docker 격리를 대신한다. 처음 켤 때 Docker 볼륨의 데이터를 storage 폴더로 옮길지 묻는다(볼륨은 남김). storage 폴더용 백업·복원 스크립트(ADR-036).
+  - 수용 기준: Docker Desktop이 꺼진 PC에서 아이콘을 누르면 앱이 열리고 VmmemWSL이 없다. 옮긴 뒤 데이터셋·파이프라인·차트·대시보드 개수가 같고, 가져오기·파이프라인 실행·SQL·내보내기가 된다. 창을 닫으면 python.exe와 웹 프로세스가 남지 않는다.
+  - 테스트: API pytest 전체(Linux), `tests/test_local_server.py`, `apps/desktop` `npm test`, `scripts/smoke.mjs --local`, Windows PC에서 API pytest 전체, PC 설치·옮기기·기능 확인·메모리 측정.
+
 ## 작업별 기록 템플릿
 
 ```text

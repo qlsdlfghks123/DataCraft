@@ -4,23 +4,21 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
-import { isProjectDir, loadSettings, parseProjectEnv, sanitizeWindowState, saveSettings } from "./settings";
+import { isProjectDir, loadSettings, parseEnvFile, parseProjectEnv, sanitizeWindowState, saveSettings } from "./settings";
 import { countActiveWork } from "./work";
 
 describe("parseProjectEnv", () => {
   it("reads WEB_PORT and DATACRAFT_CLOSE_MODE like open-app.ps1", () => {
-    assert.deepEqual(parseProjectEnv("WEB_PORT=3100\r\nDATACRAFT_CLOSE_MODE=Docker\r\nOPENAI_API_KEY=x\r\n"), {
-      webPort: 3100,
-      closeMode: "docker",
-    });
+    const env = parseProjectEnv("WEB_PORT=3100\r\nDATACRAFT_CLOSE_MODE=Docker\r\nOPENAI_API_KEY=x\r\n");
+    assert.equal(env.webPort, 3100);
+    assert.equal(env.closeMode, "docker");
+    assert.equal(env.values.OPENAI_API_KEY, "x");
   });
 
   it("keeps the defaults for missing or invalid values", () => {
-    assert.deepEqual(parseProjectEnv("WEB_PORT=abc\nDATACRAFT_CLOSE_MODE=everything\n"), {
-      webPort: 3000,
-      closeMode: "ask",
-    });
-    assert.deepEqual(parseProjectEnv("WEB_PORT=70000\n"), { webPort: 3000, closeMode: "ask" });
+    const invalid = parseProjectEnv("WEB_PORT=abc\nDATACRAFT_CLOSE_MODE=everything\n");
+    assert.deepEqual([invalid.webPort, invalid.closeMode], [3000, "ask"]);
+    assert.equal(parseProjectEnv("WEB_PORT=70000\n").webPort, 3000);
   });
 });
 
@@ -73,5 +71,27 @@ describe("countActiveWork", () => {
       0,
     );
     assert.equal(await countActiveWork(async () => ({ unexpected: true })), 0);
+  });
+});
+
+describe("parseEnvFile", () => {
+  it("reads values as Compose does: quotes, comments, CRLF", () => {
+    const text = [
+      "# a comment",
+      "",
+      "WEB_PORT=3001\r",
+      'OPENAI_API_KEY="sk-quoted"',
+      "COMPOSE_PROFILES=ai # the assistant",
+      "export DATACRAFT_SQL_MAX_ROWS = 500",
+      "DATACRAFT_AI_MODEL='gpt # not a comment'",
+      "not a line",
+    ].join("\n");
+    assert.deepEqual(parseEnvFile(text), {
+      WEB_PORT: "3001",
+      OPENAI_API_KEY: "sk-quoted",
+      COMPOSE_PROFILES: "ai",
+      DATACRAFT_SQL_MAX_ROWS: "500",
+      DATACRAFT_AI_MODEL: "gpt # not a comment",
+    });
   });
 });

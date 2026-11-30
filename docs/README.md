@@ -131,6 +131,29 @@ docker compose logs --tail=100 api    # API 로그(데이터 값·쿼리 문장�
 `docker compose up --build -d`로 다시 만들어야 보입니다. 설치 파일은 `apps/desktop`에서 `npm run dist`로 만듭니다
 (`apps/desktop/README.md`). 제거는 Windows 설정의 '앱'에서 하며, 데이터와 이 폴더는 지우지 않습니다.
 
+### Docker 없이 실행 (ADR-036)
+
+설치 파일에 실행 환경(Python과 API 패키지, 웹 서버)이 들어 있으면 데스크톱 앱은 Docker 없이 실행됩니다. 아이콘을
+누르면 앱이 API와 웹 서버를 직접 띄우고(`127.0.0.1:3210`, `8210`), 창을 닫으면 둘 다 끕니다. Docker Desktop과 WSL을
+켜지 않으므로 VmmemWSL이 생기지 않고, 켜는 데 몇 초면 됩니다. 데이터는 `%LOCALAPPDATA%\DataCraftStudio\storage`,
+각 서버의 기록은 같은 폴더의 `logs`에 있습니다.
+
+처음 켤 때 storage 폴더가 비어 있으면 Docker에 있는 데이터를 옮길지 묻습니다. '옮기기'를 고르면 Docker Desktop을 한 번
+켜서 `scripts/backup.ps1`로 볼륨을 복사하고(`%LOCALAPPDATA%\DataCraftStudio\backups`에 .tar.gz와 .sha256이 남음),
+체크섬을 확인한 뒤 storage 폴더에 풀고, Docker를 닫기 방식대로 끕니다. Docker 볼륨은 지우지 않습니다. 'Docker 방식으로
+계속'을 고르거나 `%LOCALAPPDATA%\DataCraftStudio\desktop\settings.json`의 `backend`를 `"docker"`로 바꾸면 위의 Docker
+방식으로 돌아갑니다. 옮긴 뒤 두 방식을 번갈아 쓰면 데이터가 갈라집니다.
+
+백업과 복원은 storage 폴더용 스크립트를 씁니다(앱을 닫은 뒤).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/desktop-backup.ps1
+powershell -ExecutionPolicy Bypass -File scripts/desktop-restore.ps1 -Archive <파일>.tar.gz
+```
+
+`.env`의 API 설정과 AI 도우미(`COMPOSE_PROFILES=ai`와 `OPENAI_API_KEY`)는 프로젝트 폴더의 것을 그대로 읽습니다.
+새 버전은 새 설치 파일을 덮어 설치하며, `docker compose up --build -d`는 필요 없습니다.
+
 ### 바탕화면 아이콘으로 열기
 
 한 번만 실행하면 바탕화면과 시작 메뉴에 "DataCraft Studio" 아이콘이 생깁니다.

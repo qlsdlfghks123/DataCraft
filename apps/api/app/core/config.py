@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, Request
-from pydantic import Field
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.storage import StorageLayout
@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # Optional AI assistant (ADR-020): the only address the API may call out to.
     ai_relay_url: str = "http://ai-relay:8100"
+    # Set by the desktop app when the relay runs without Docker (ADR-036): sent
+    # with every relay call. Never logged or returned.
+    ai_relay_token: SecretStr | None = None
 
     max_upload_bytes: int = Field(default=50 * MIB, gt=0)
     max_parquet_upload_bytes: int = Field(default=100 * MIB, gt=0)
@@ -82,6 +85,13 @@ class Settings(BaseSettings):
     ai_max_context_chars: int = Field(default=60_000, gt=0)
     # Assistant questions handled at the same time; more are refused.
     ai_max_concurrent: int = Field(default=2, gt=0)
+
+    @field_validator("ai_relay_token", mode="before")
+    @classmethod
+    def _blank_token_is_unset(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     @property
     def allowed_host_list(self) -> list[str]:

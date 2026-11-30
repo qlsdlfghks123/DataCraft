@@ -4,8 +4,8 @@
 ; %LOCALAPPDATA%\Programs\DataCraft Studio, and puts "DataCraft Studio"
 ; shortcuts on the desktop and in the Start menu (replacing the ones
 ; scripts/create-shortcut.ps1 made). It never touches the app's data: the
-; Docker volume, the project folder and %LOCALAPPDATA%\DataCraftStudio stay as
-; they are, also when uninstalling.
+; Docker volume, the project folder and %LOCALAPPDATA%\DataCraftStudio (with
+; the storage folder of ADR-036) stay as they are, also when uninstalling.
 ;
 ; Built by scripts/make-installer.mjs from electron-builder's unpacked app:
 ;   makensis -DVERSION=1.1.0 -DSOURCE_DIR=... -DOUT_FILE=... -DICON=... installer.nsi
@@ -46,12 +46,18 @@ VIAddVersionKey /LANG=1042 "LegalCopyright" "${APP_NAME}"
 !insertmacro MUI_LANGUAGE "Korean"
 
 ; The app's files cannot be replaced while its window is open. Ask to close it
-; rather than ending it here: ending it would skip its own shutdown.
+; rather than ending it here: ending it would skip its own shutdown. The app's
+; Python runtime (ADR-036) is checked too: it ends shortly after the window.
 !macro WaitUntilClosed
+  !insertmacro WaitUntilFree "$INSTDIR\${APP_EXE}"
+  !insertmacro WaitUntilFree "$INSTDIR\resources\backend\python\python.exe"
+!macroend
+
+!macro WaitUntilFree FILE
   ${Do}
     ClearErrors
-    ${If} ${FileExists} "$INSTDIR\${APP_EXE}"
-      FileOpen $0 "$INSTDIR\${APP_EXE}" a
+    ${If} ${FileExists} "${FILE}"
+      FileOpen $0 "${FILE}" a
       ${IfNot} ${Errors}
         FileClose $0
         ${Break}

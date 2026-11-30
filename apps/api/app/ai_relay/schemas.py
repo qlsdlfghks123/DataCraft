@@ -6,6 +6,9 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+#: Carries the per-run token when the relay runs without Docker (ADR-036).
+RELAY_TOKEN_HEADER = "x-datacraft-relay-token"  # noqa: S105 - a header name
+
 RelayErrorCode = Literal[
     "NOT_CONFIGURED",
     "AUTH_FAILED",

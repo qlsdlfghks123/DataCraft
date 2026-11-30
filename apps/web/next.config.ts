@@ -39,6 +39,9 @@ const nextConfig: NextConfig = {
   // The Docker image sets NEXT_OUTPUT=standalone. It stays off for local
   // Windows builds, where standalone output needs symlink privileges.
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+  // The desktop runtime (ADR-036) builds into its own folder so that a build
+  // for it never replaces the one `next dev` or the Docker image uses.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   turbopack: {
     rules: {
       "*.css": {

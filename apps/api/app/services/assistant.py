@@ -34,7 +34,7 @@ import httpx2
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from app.ai_relay.schemas import GenerateResult, RelayErrorOut, RelayStatus
+from app.ai_relay.schemas import RELAY_TOKEN_HEADER, GenerateResult, RelayErrorOut, RelayStatus
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
 from app.domain.nodes import NODE_INPUT_PORTS
@@ -122,10 +122,13 @@ class RelayClient:
         base_url: str,
         timeout_seconds: float,
         transport: httpx2.BaseTransport | None = None,
+        token: str | None = None,
     ) -> None:
         self.base_url = base_url
         self.timeout_seconds = timeout_seconds
         self._transport = transport
+        # The relay's per-run token when it runs without Docker (ADR-036).
+        self._headers = {RELAY_TOKEN_HEADER: token} if token else {}
 
     def _client(self, timeout_seconds: float) -> httpx2.Client:
         return httpx2.Client(
@@ -133,6 +136,7 @@ class RelayClient:
             timeout=timeout_seconds,
             transport=self._transport,
             trust_env=False,
+            headers=self._headers,
         )
 
     def status(self) -> AssistantStatusOut:
