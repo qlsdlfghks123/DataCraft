@@ -174,7 +174,8 @@ export type StopOutcome =
   | "wslShutDown";
 
 /**
- * Stops what the app started, after its window closed (ADR-033 step 2).
+ * Stops what the app started, after its window closed (ADR-033 step 2) or
+ * after the data moved out of Docker (ADR-036).
  * `confirmStopDocker` is asked only in "ask" mode and only when other
  * containers are running.
  */
@@ -184,7 +185,7 @@ export async function stopStack(
   mode: Exclude<CloseMode, "none">,
   confirmStopDocker: (others: Container[]) => Promise<boolean>,
 ): Promise<StopOutcome> {
-  deps.log(`app window closed; close mode '${mode}'`);
+  deps.log(`stopping Docker; close mode '${mode}'`);
   if (!(await dockerRunning(deps))) {
     deps.log("Docker is not running; nothing to stop");
     return "dockerNotRunning";

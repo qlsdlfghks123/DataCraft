@@ -339,7 +339,7 @@ export async function stopLocal(deps: LocalDeps, run: LocalRun, timeoutMs: numbe
         deps.log(`${name} did not stop in time; ending it`);
       }
       service.child.kill();
-      await ended(deps, service.child, 5000);
+      deps.log((await ended(deps, service.child, 5000)) ? `${name} ended` : `${name} did not end`);
     }
   }
 }
