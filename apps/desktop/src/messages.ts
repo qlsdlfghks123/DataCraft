@@ -1,3 +1,5 @@
+import type { LocalError, LocalStep } from "./local";
+import type { MigrateError } from "./migrate";
 import type { Container, StartError, StartStep } from "./stack";
 
 /** The window's Korean texts (UI language, AGENTS.md section 2). */
@@ -56,3 +58,62 @@ export function activeWorkText(count: number): string {
 
 export const UNSAVED_TITLE = "저장하지 않은 변경 내용이 있습니다";
 export const UNSAVED_DETAIL = "이 화면을 떠나면 저장하지 않은 편집 내용이 사라질 수 있습니다.";
+
+// --- without Docker (ADR-036) ---------------------------------------------------
+
+export const LOCAL_STEP_TEXT: Record<LocalStep, string> = {
+  startingApi: "데이터를 확인하고 앱을 시작하는 중입니다…",
+  startingWeb: "화면을 준비하는 중입니다…",
+};
+
+export function localErrorText(error: LocalError): string {
+  switch (error.kind) {
+    case "missingRuntime":
+      return "앱 실행 파일 일부가 없습니다. 설치 파일로 DataCraft Studio를 다시 설치하세요.";
+    case "portInUse":
+      return `${error.port}번 포트를 다른 프로그램이 쓰고 있어 앱을 시작하지 못했습니다. 그 프로그램을 끈 뒤 다시 시도하세요.`;
+    case "storageInUse":
+      return "저장 폴더를 다른 DataCraft Studio가 쓰고 있습니다. 작업 관리자에서 python.exe가 남아 있는지 확인한 뒤 다시 시도하세요.";
+    case "apiFailed":
+      return `앱 서버가 시작 중에 멈췄습니다(종료 코드 ${error.code ?? "없음"}). 기록 폴더의 api.log를 확인하세요.`;
+    case "apiTimeout":
+      return `앱 서버가 ${error.seconds}초 안에 준비되지 않았습니다. 기록 폴더의 api.log를 확인한 뒤 다시 시도하세요.`;
+    case "webFailed":
+      return `화면 서버가 시작 중에 멈췄습니다(종료 코드 ${error.code ?? "없음"}). 기록 폴더의 web.log를 확인하세요.`;
+    case "webTimeout":
+      return `화면 서버가 ${error.seconds}초 안에 준비되지 않았습니다. 기록 폴더의 web.log를 확인한 뒤 다시 시도하세요.`;
+  }
+}
+
+export const LOCAL_LOG_HINT = "기록: %LOCALAPPDATA%\\DataCraftStudio\\launcher.log, logs 폴더";
+
+export const RESTARTING_TEXT = "앱 서버가 예기치 않게 멈춰 다시 시작하는 중입니다…";
+
+export const MOVE_QUESTION = "Docker에 저장된 데이터를 옮길까요?";
+export const MOVE_DETAIL =
+  "이제 DataCraft Studio는 Docker 없이 실행됩니다. Docker에 있는 데이터(데이터셋, 파이프라인, 차트, 대시보드 등)를 이 앱으로 옮기려면 Docker Desktop을 한 번 켜서 복사한 뒤 다시 끕니다. 몇 분 걸릴 수 있습니다.\n\n" +
+  "원래 데이터는 Docker에 그대로 남고, 복사본(.tar.gz)도 %LOCALAPPDATA%\\DataCraftStudio\\backups에 남깁니다.";
+export const MOVE_BUTTONS = ["옮기기", "빈 상태로 시작", "Docker 방식으로 계속"];
+
+export const MOVING_TEXT = "Docker의 데이터를 옮기는 중입니다. Docker Desktop을 켜고 복사합니다. 몇 분 걸릴 수 있습니다…";
+export const MOVED_STOPPING_TEXT = "데이터를 옮겼습니다. Docker를 정리하는 중입니다…";
+
+export function moveErrorText(error: MigrateError): string {
+  switch (error.kind) {
+    case "hasData":
+      return "저장 폴더에 이미 데이터가 있어 옮기지 않았습니다.";
+    case "noVolume":
+      return "Docker에 DataCraft Studio 데이터가 없습니다.";
+    case "backupFailed":
+      return "Docker 데이터를 복사하지 못했습니다. 기록을 확인한 뒤 다시 시도하세요. Docker의 데이터는 그대로입니다.";
+    case "checksum":
+      return "복사한 파일의 체크섬이 맞지 않아 옮기지 않았습니다. 다시 시도하세요. Docker의 데이터는 그대로입니다.";
+    case "unpackFailed":
+      return "복사한 파일을 풀지 못했습니다. 디스크 공간을 확인한 뒤 다시 시도하세요. Docker의 데이터는 그대로입니다.";
+    case "incomplete":
+      return "복사한 파일에 카탈로그나 분석 데이터베이스가 없어 옮기지 않았습니다. Docker의 데이터는 그대로입니다.";
+  }
+}
+
+export const DOCKER_AFTER_MOVE_TEXT =
+  "데이터를 이미 Docker 없이 실행하는 앱으로 옮겼습니다. Docker 방식에서 바꾼 내용은 Docker 없이 실행할 때 보이지 않으니 주의하세요.";

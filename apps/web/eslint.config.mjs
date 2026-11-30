@@ -9,6 +9,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // The desktop runtime's build (ADR-036, NEXT_DIST_DIR).
+    ".next-desktop/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

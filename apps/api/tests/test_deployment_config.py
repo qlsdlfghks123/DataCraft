@@ -28,6 +28,8 @@ FIXED = {
     "DATACRAFT_INTERNAL_HOSTS",
     "DATACRAFT_AI_RELAY_URL",
 }
+# Read by the desktop launcher on this computer (ADR-033/035), not by any service.
+LAUNCHER = {"DATACRAFT_CLOSE_MODE"}
 REFERENCE = re.compile(r'"?\$\{([A-Z][A-Z0-9_]*):-([^}]*)\}"?')
 
 
@@ -100,7 +102,9 @@ def test_every_documented_setting_is_forwarded_with_its_documented_default() -> 
     documented = {
         name: value
         for name, value in example_values().items()
-        if name.startswith("DATACRAFT_") and name not in FIXED and not is_relay_variable(name)
+        if name.startswith("DATACRAFT_")
+        and name not in FIXED | LAUNCHER
+        and not is_relay_variable(name)
     }
     assert documented, ".env.example lists no settings"
     for name, example in documented.items():

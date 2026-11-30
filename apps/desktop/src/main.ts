@@ -1,12 +1,17 @@
 /**
  * DataCraft Studio desktop window (ADR-035). It replaces the Edge app window
- * and the PowerShell launcher (ADR-033, ADR-034): it starts the Docker stack
- * when needed, shows the app in a frameless window whose title bar the app
- * draws itself (window buttons included), and stops what the app started
- * when the window closes.
+ * and the PowerShell launcher (ADR-033, ADR-034): it starts the app, shows it
+ * in a frameless window whose title bar the app draws itself (window buttons
+ * included), and stops what it started when the window closes.
+ *
+ * An installer that carries the runtime runs the API and the web server as
+ * child processes, without Docker (ADR-036, local.ts); otherwise, or when the
+ * settings say "docker", it starts the Docker stack (stack.ts).
  */
 import { execFile, spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -21,6 +26,16 @@ import {
   type IpcMainInvokeEvent,
 } from "electron";
 
+import {
+  LOCAL_PORTS,
+  settingsFromEnv,
+  startLocal,
+  stopLocal,
+  type Child,
+  type LocalDeps,
+  type LocalLayout,
+  type LocalRun,
+} from "./local";
 import { createLogger } from "./log";
 import {
   activeWorkText,
@@ -28,17 +43,30 @@ import {
   CHOOSE_PROJECT_TEXT,
   CLOSING_RELAUNCH_TEXT,
   CLOSING_TEXT,
+  DOCKER_AFTER_MOVE_TEXT,
+  LOCAL_LOG_HINT,
+  LOCAL_STEP_TEXT,
+  localErrorText,
   LOG_HINT,
+  MOVE_BUTTONS,
+  MOVE_DETAIL,
+  MOVE_QUESTION,
+  MOVED_STOPPING_TEXT,
+  moveErrorText,
+  MOVING_TEXT,
   NOT_A_PROJECT_TEXT,
+  RESTARTING_TEXT,
   startErrorText,
   STEP_TEXT,
   TITLE,
   UNSAVED_DETAIL,
   UNSAVED_TITLE,
 } from "./messages";
+import { hasData, migrateFromDocker, type MigrateDeps } from "./migrate";
 import {
   isProjectDir,
   loadSettings,
+  parseProjectEnv,
   readProjectEnv,
   sanitizeWindowState,
   saveSettings,
@@ -79,12 +107,48 @@ let status: StartStatus = { kind: "progress", text: STEP_TEXT.checking };
 let mainWindow: BrowserWindow | null = null;
 let statusWindow: BrowserWindow | null = null;
 let projectDir = "";
-let projectEnv: ProjectEnv = { webPort: 3000, closeMode: "ask" };
+let projectEnv: ProjectEnv = parseProjectEnv("");
 let allowClose = false;
 let relaunchAfterStop = false;
+/** How this run serves the app; decided in start(). */
+let backend: "local" | "docker" = "docker";
+let localRun: LocalRun | null = null;
+let restarts: number[] = [];
+
+const storageDir = path.join(dataDir, "storage");
+const logsDir = path.join(dataDir, "logs");
+const backupsDir = path.join(dataDir, "backups");
+
+function webPort(): number {
+  return backend === "local" ? LOCAL_PORTS.web : projectEnv.webPort;
+}
 
 function appOrigin(): string {
-  return `http://localhost:${projectEnv.webPort}`;
+  return `http://localhost:${webPort()}`;
+}
+
+/**
+ * The runtime the installer carries (ADR-036): resources/backend/python,
+ * resources/backend/api and resources/web. From a checkout, a runtime built
+ * by `npm run runtime` (build/runtime) or DATACRAFT_DESKTOP_RUNTIME is used.
+ */
+function runtimeLayout(): LocalLayout | null {
+  const root = app.isPackaged
+    ? process.resourcesPath
+    : (process.env.DATACRAFT_DESKTOP_RUNTIME ?? path.join(__dirname, "..", "build", "runtime"));
+  const python =
+    process.platform === "win32"
+      ? path.join(root, "backend", "python", "python.exe")
+      : path.join(root, "backend", "python", "bin", "python3");
+  if (!fs.existsSync(python)) return null;
+  return {
+    python,
+    apiDir: path.join(root, "backend", "api"),
+    webDir: path.join(root, "web"),
+    node: process.execPath,
+    storageDir,
+    logsDir,
+  };
 }
 
 // --- system access ---------------------------------------------------------------
@@ -117,14 +181,16 @@ function run(file: string, args: string[], timeoutMs: number): Promise<RunResult
 
 async function fetchLocal(route: string): Promise<Response> {
   // 127.0.0.1, not localhost: the port is published on IPv4 loopback only.
-  return fetch(`http://127.0.0.1:${projectEnv.webPort}${route}`, { signal: AbortSignal.timeout(3000) });
+  return fetch(`http://127.0.0.1:${webPort()}${route}`, { signal: AbortSignal.timeout(3000) });
 }
 
 const deps: StackDeps = {
   run,
   appHealthy: async () => {
     try {
-      return (await fetchLocal("/backend/health")).status === 200;
+      // The Docker stack's own port, also while moving data in local mode.
+      const url = `http://127.0.0.1:${projectEnv.webPort}/backend/health`;
+      return (await fetch(url, { signal: AbortSignal.timeout(3000) })).status === 200;
     } catch {
       return false;
     }
@@ -136,6 +202,106 @@ const deps: StackDeps = {
   launch: (file) => {
     spawn(file, [], { detached: true, stdio: "ignore", windowsHide: false }).unref();
   },
+};
+
+async function httpStatus(url: string, init: RequestInit = {}): Promise<number | null> {
+  try {
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(3000) });
+    await response.arrayBuffer().catch(() => undefined);
+    return response.status;
+  } catch {
+    return null;
+  }
+}
+
+/** The variables a child needs from this environment; nothing else is passed on. */
+function baseEnv(): Record<string, string> {
+  const names = [
+    "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "Path", "PATH", "TEMP", "TMP",
+    "USERPROFILE", "LOCALAPPDATA", "APPDATA", "HOMEDRIVE", "HOMEPATH", "USERNAME", "COMPUTERNAME",
+    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "HOME", "LANG",
+  ];
+  const env: Record<string, string> = {};
+  for (const name of names) {
+    const value = process.env[name];
+    if (value !== undefined) env[name] = value;
+  }
+  return env;
+}
+
+function rotate(file: string, limit: number): void {
+  try {
+    if (fs.statSync(file).size > limit) fs.renameSync(file, `${file}.1`);
+  } catch {
+    // No file yet.
+  }
+}
+
+const localDeps: LocalDeps = {
+  spawn: (file, args, options): Child => {
+    fs.mkdirSync(path.dirname(options.logFile), { recursive: true });
+    rotate(options.logFile, 5 * 1024 * 1024);
+    const output = fs.openSync(options.logFile, "a");
+    const child = spawn(file, args, {
+      cwd: options.cwd,
+      env: options.env,
+      windowsHide: true,
+      stdio: ["ignore", output, output],
+    });
+    fs.closeSync(output);
+    const exited = new Promise<number | null>((resolve) => {
+      child.once("exit", (code) => resolve(code));
+      child.once("error", () => resolve(-1));
+    });
+    return {
+      pid: child.pid,
+      exited,
+      kill: () => {
+        child.kill();
+      },
+    };
+  },
+  get: (url) => httpStatus(url),
+  post: (url, headers) => httpStatus(url, { method: "POST", headers }),
+  portFree: (port) =>
+    new Promise((resolve) => {
+      const server = net.createServer();
+      server.once("error", () => resolve(false));
+      server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+    }),
+  fileExists: (file) => fs.existsSync(file),
+  token: () => randomBytes(32).toString("hex"),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
+  log,
+  parentPid: process.pid,
+  baseEnv: baseEnv(),
+};
+
+const migrateDeps: MigrateDeps = {
+  run: (file, args, timeoutMs) => run(file, args, timeoutMs),
+  exists: (file) => fs.existsSync(file),
+  readText: (file) => fs.readFileSync(file, "utf8"),
+  sha256: (file) =>
+    new Promise((resolve, reject) => {
+      const hash = createHash("sha256");
+      fs.createReadStream(file)
+        .on("data", (chunk) => hash.update(chunk))
+        .on("end", () => resolve(hash.digest("hex")))
+        .on("error", reject);
+    }),
+  mkdir: (dir) => fs.mkdirSync(dir, { recursive: true }),
+  remove: (target) => fs.rmSync(target, { recursive: true, force: true }),
+  rename: (from, to) => fs.renameSync(from, to),
+  list: (dir) => {
+    try {
+      return fs.readdirSync(dir);
+    } catch {
+      return [];
+    }
+  },
+  stamp: () => new Date().toISOString().replace(/[-:]/g, "").replace(/\..*$/, ""),
+  log,
 };
 
 function stackOptions(): StackOptions {
@@ -175,6 +341,12 @@ function resolveProjectDir(): string | undefined {
 async function start(): Promise<void> {
   phase = "starting";
   setStatus({ kind: "progress", text: STEP_TEXT.checking });
+  const layout = runtimeLayout();
+  if (layout && settings.backend !== "docker") {
+    await startWithoutDocker(layout);
+    return;
+  }
+  backend = "docker";
   const dir = resolveProjectDir();
   if (!dir) {
     phase = "failed";
@@ -184,6 +356,9 @@ async function start(): Promise<void> {
   projectDir = dir;
   projectEnv = readProjectEnv(dir);
   log(`opening the app window (desktop ${app.getVersion()}, port ${projectEnv.webPort})`);
+  if (settings.migratedAt && mainWindow) {
+    void dialog.showMessageBox(mainWindow, { type: "warning", title: TITLE, message: DOCKER_AFTER_MOVE_TEXT, noLink: true });
+  }
   const result = await startStack(deps, stackOptions(), (step) => setStatus({ kind: "progress", text: STEP_TEXT[step] }));
   if (!result.ok) {
     phase = "failed";
@@ -191,12 +366,155 @@ async function start(): Promise<void> {
     setStatus({ kind: "error", text: startErrorText(result.error), detail: LOG_HINT });
     return;
   }
+  await showApp();
+}
+
+/** The start page is replaced by the app's own address. */
+async function showApp(): Promise<void> {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   phase = "running";
   try {
     await mainWindow.loadURL(`${appOrigin()}/`);
   } catch (error) {
+    // The start page still loading when the app replaces it rejects with
+    // ERR_ABORTED (-3); the app itself loads fine, so that is not a failure.
+    if ((error as { code?: string }).code === "ERR_ABORTED") return;
     log(`loading the app failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** Asks once, on the first start without Docker, what to do with the data in Docker. */
+async function firstStartChoice(dir: string | undefined): Promise<"move" | "empty" | "docker"> {
+  if (!dir || !mainWindow) return "empty";
+  // Without the Docker CLI there is no Docker data to move.
+  if ((await run("docker", ["--version"], 15_000)).code !== 0) return "empty";
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: "question",
+    title: TITLE,
+    message: MOVE_QUESTION,
+    detail: MOVE_DETAIL,
+    buttons: MOVE_BUTTONS,
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
+  return response === 0 ? "move" : response === 2 ? "docker" : "empty";
+}
+
+/** Copies the Docker volume into the storage folder; Docker is started and stopped again. */
+async function moveData(): Promise<boolean> {
+  setStatus({ kind: "progress", text: MOVING_TEXT });
+  log("moving the data from Docker to the storage folder");
+  const up = await startStack(deps, stackOptions(), () => setStatus({ kind: "progress", text: MOVING_TEXT }));
+  if (!up.ok) {
+    log(`moving the data: Docker did not start (${up.error.kind})`);
+    setStatus({ kind: "error", text: startErrorText(up.error), detail: LOG_HINT });
+    return false;
+  }
+  const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
+  const result = await migrateFromDocker(migrateDeps, {
+    projectDir,
+    project: PROJECT,
+    storageDir,
+    backupDir: backupsDir,
+    powershell: path.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+    tar: path.join(systemRoot, "System32", "tar.exe"),
+  });
+  if (result.ok) {
+    settings.migratedAt = new Date().toISOString();
+    saveSettings(settingsFile, settings);
+  }
+  // Docker is put back the way the close mode says, moved or not.
+  if (projectEnv.closeMode !== "none") {
+    setStatus({ kind: "progress", text: MOVED_STOPPING_TEXT });
+    try {
+      await stopStack(deps, stackOptions(), projectEnv.closeMode, askStopDocker);
+    } catch (error) {
+      log(`stopping Docker after moving failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (!result.ok && result.error.kind !== "noVolume") {
+    setStatus({ kind: "error", text: moveErrorText(result.error), detail: LOG_HINT });
+    return false;
+  }
+  if (!result.ok) log("moving the data: Docker holds no DataCraft data; starting empty");
+  return true;
+}
+
+async function startWithoutDocker(layout: LocalLayout): Promise<void> {
+  backend = "local";
+  const dir = resolveProjectDir();
+  projectDir = dir ?? "";
+  projectEnv = dir ? readProjectEnv(dir) : parseProjectEnv("");
+  log(`opening the app window without Docker (desktop ${app.getVersion()}, port ${LOCAL_PORTS.web})`);
+
+  if (settings.backend === undefined && !hasData(migrateDeps, storageDir)) {
+    const choice = await firstStartChoice(dir);
+    if (choice === "docker") {
+      settings.backend = "docker";
+      saveSettings(settingsFile, settings);
+      await start();
+      return;
+    }
+    if (choice === "move" && !(await moveData())) {
+      phase = "failed";
+      return;
+    }
+  }
+  if (settings.backend !== "local") {
+    settings.backend = "local";
+    saveSettings(settingsFile, settings);
+  }
+
+  const fromEnv = settingsFromEnv(projectEnv.values);
+  const result = await startLocal(
+    localDeps,
+    layout,
+    {
+      ports: LOCAL_PORTS,
+      apiMemoryMb: fromEnv.apiMemoryMb,
+      apiEnv: fromEnv.apiEnv,
+      ai: fromEnv.ai,
+      apiTimeoutMs: 180_000,
+      webTimeoutMs: 60_000,
+      stopTimeoutMs: 15_000,
+    },
+    (step) => setStatus({ kind: "progress", text: LOCAL_STEP_TEXT[step] }),
+  );
+  if (!result.ok) {
+    phase = "failed";
+    log(`starting without Docker failed: ${result.error.kind}`);
+    setStatus({ kind: "error", text: localErrorText(result.error), detail: LOCAL_LOG_HINT });
+    return;
+  }
+  localRun = result.run;
+  watchLocal(result.run);
+  await showApp();
+}
+
+/** A process that ends while the app runs is started again, like a container (restart: unless-stopped). */
+function watchLocal(current: LocalRun): void {
+  for (const service of current.services) {
+    void service.child.exited.then(async (code) => {
+      if (localRun !== current || phase !== "running") return;
+      log(`${service.name} ended unexpectedly (exit code ${code})`);
+      if (service.name === "relay") return; // The assistant shows "off"; the app goes on.
+      const now = Date.now();
+      restarts = restarts.filter((time) => now - time < 10 * 60_000);
+      restarts.push(now);
+      phase = "starting";
+      localRun = null;
+      await stopLocal(localDeps, current, 15_000);
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      void mainWindow.loadFile(startPage);
+      if (restarts.length > 3) {
+        phase = "failed";
+        setStatus({ kind: "error", text: localErrorText({ kind: "apiFailed", code }), detail: LOCAL_LOG_HINT });
+        return;
+      }
+      setStatus({ kind: "progress", text: RESTARTING_TEXT });
+      await start();
+    });
   }
 }
 
@@ -432,6 +750,19 @@ async function askStopDocker(others: Container[]): Promise<boolean> {
 
 async function stopApp(): Promise<void> {
   phase = "stopping";
+  if (backend === "local") {
+    const current = localRun;
+    localRun = null;
+    log("app window closed; stopping the app");
+    if (current) await stopLocal(localDeps, current, 15_000);
+    log("app stopped");
+    if (relaunchAfterStop) {
+      log("opening again after stopping");
+      app.relaunch();
+    }
+    app.exit(0);
+    return;
+  }
   const mode = projectEnv.closeMode;
   if (mode === "none") {
     log("app window closed; close mode 'none'");

@@ -18,10 +18,15 @@ class RelaySettings(BaseSettings):
     max_output_tokens: int = 4000
     upstream_timeout_seconds: float = 80.0
     allowed_hosts: str = "ai-relay:8100"
+    # Without Docker the relay listens on this computer's loopback address,
+    # where any local program could reach it. The desktop app then gives the
+    # API and the relay a shared per-run token (ADR-036); when it is set, every
+    # request must carry it. Never logged or returned.
+    relay_token: SecretStr | None = None
     # Read from the plain OPENAI_API_KEY variable (not DATACRAFT_AI_*). Never logged or returned.
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
 
-    @field_validator("openai_api_key", mode="before")
+    @field_validator("openai_api_key", "relay_token", mode="before")
     @classmethod
     def _blank_key_is_unset(cls, value: Any) -> Any:
         # Compose passes OPENAI_API_KEY="" when no key is set;

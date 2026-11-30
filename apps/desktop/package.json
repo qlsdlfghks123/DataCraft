@@ -1,15 +1,16 @@
 {
   "name": "datacraft-desktop",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "DataCraft Studio desktop window (ADR-035)",
+  "description": "DataCraft Studio desktop app (ADR-035, ADR-036)",
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "npm run build && electron .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test \"dist/**/*.test.js\"",
-    "dist": "npm run build && electron-builder --win dir --x64 --publish never && node scripts/make-installer.mjs"
+    "dist": "npm run build && node scripts/build-runtime.mjs && electron-builder --win dir --x64 --publish never && node scripts/make-installer.mjs",
+    "runtime": "node scripts/build-runtime.mjs"
   },
   "devDependencies": {
     "@types/node": "24.19.4",

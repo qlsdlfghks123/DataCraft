@@ -111,7 +111,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     # Optional AI assistant (ADR-020): the only address the API calls out to is
     # the relay on the internal network, and questions at once are capped.
-    app.state.assistant_relay = RelayClient(settings.ai_relay_url, settings.ai_timeout_seconds)
+    app.state.assistant_relay = RelayClient(
+        settings.ai_relay_url,
+        settings.ai_timeout_seconds,
+        token=settings.ai_relay_token.get_secret_value() if settings.ai_relay_token else None,
+    )
     app.state.assistant_gate = AssistantGate(settings.ai_max_concurrent)
 
     register_exception_handlers(app)

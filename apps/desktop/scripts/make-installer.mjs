@@ -1,5 +1,6 @@
 // Packs the unpacked Windows app (electron-builder's `dir` target) into the
-// per-user installer installer/installer.nsi describes (ADR-035).
+// per-user installer installer/installer.nsi describes (ADR-035), together with
+// the runtime to run without Docker (ADR-036).
 //
 //   npm run dist      (builds, packs with electron-builder, then runs this)
 //
@@ -15,6 +16,21 @@ const { version } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), 
 const source = path.join(root, "release", "win-unpacked");
 if (!fs.existsSync(path.join(source, "DataCraft Studio.exe"))) {
   throw new Error(`No unpacked app in ${source}. Run 'electron-builder --win dir' first.`);
+}
+// The runtime to run without Docker (ADR-036, scripts/build-runtime.mjs). It is
+// copied here rather than through electron-builder's extraResources, which
+// leaves out the web server's node_modules.
+const runtime = path.join(root, "build", "runtime");
+if (!fs.existsSync(path.join(runtime, "runtime.json"))) {
+  throw new Error(`No runtime in ${runtime}. Run 'node scripts/build-runtime.mjs' first.`);
+}
+const resources = path.join(source, "resources");
+for (const name of ["backend", "web", "runtime.json"]) {
+  fs.rmSync(path.join(resources, name), { recursive: true, force: true });
+  fs.cpSync(path.join(runtime, name), path.join(resources, name), { recursive: true, verbatimSymlinks: true });
+}
+for (const required of ["backend/python/python.exe", "backend/api/app/local_server.py", "web/server.js", "web/launch.js", "web/node_modules/next/package.json"]) {
+  if (!fs.existsSync(path.join(resources, required))) throw new Error(`the packed app lacks resources/${required}`);
 }
 const outFile = path.join(root, "release", `DataCraft-Studio-Setup-${version}.exe`);
 execFileSync(

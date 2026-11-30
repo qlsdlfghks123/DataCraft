@@ -3,14 +3,35 @@ import path from "node:path";
 
 import { CLOSE_MODES, type CloseMode } from "./stack";
 
-/** The two `.env` values the window needs (the same ones open-app.ps1 read). */
+/** The `.env` values the window needs (the first two are the ones open-app.ps1 read). */
 export interface ProjectEnv {
   webPort: number;
   closeMode: CloseMode;
+  /** Every `NAME=value` line, for the processes started without Docker (ADR-036). */
+  values: Record<string, string>;
+}
+
+/** `NAME=value` lines as Compose reads them: comments, blank lines, quotes, CRLF. */
+export function parseEnvFile(text: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(raw);
+    if (!match) continue;
+    let value = match[2];
+    const quoted = /^(["'])(.*)\1$/.exec(value);
+    if (quoted) {
+      value = quoted[2];
+    } else {
+      // An unquoted value ends at a ` #` comment.
+      value = value.replace(/\s+#.*$/, "");
+    }
+    values[match[1]] = value;
+  }
+  return values;
 }
 
 export function parseProjectEnv(text: string): ProjectEnv {
-  const env: ProjectEnv = { webPort: 3000, closeMode: "ask" };
+  const env: ProjectEnv = { webPort: 3000, closeMode: "ask", values: parseEnvFile(text) };
   for (const line of text.split(/\r?\n/)) {
     const port = /^\s*WEB_PORT\s*=\s*(\d+)\s*$/.exec(line);
     if (port) {
@@ -44,9 +65,19 @@ export function isProjectDir(dir: string): boolean {
   }
 }
 
+export type Backend = "local" | "docker";
+
 export interface DesktopSettings {
   /** The DataCraft checkout whose compose.yaml runs the app (chosen once). */
   projectDir?: string;
+  /**
+   * How the app runs (ADR-036): "local" without Docker, "docker" with the
+   * Compose stack. Unset until the first start of an installer that carries
+   * the runtime decides it.
+   */
+  backend?: Backend;
+  /** When the data was moved from the Docker volume (ISO time). */
+  migratedAt?: string;
   window?: WindowState;
 }
 

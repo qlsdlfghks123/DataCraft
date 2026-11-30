@@ -2,12 +2,19 @@
 //
 //   node scripts/smoke.mjs              (app answering on http://localhost:3000)
 //   xvfb-run -a node scripts/smoke.mjs  (Linux without a display)
+//   xvfb-run -a node scripts/smoke.mjs --local
+//       without Docker (ADR-036): needs `node scripts/build-runtime.mjs --linux`;
+//       the app starts its own API and web server on port 3210, with its data
+//       in a fresh temporary folder, and must stop them when the window closes.
 //
 // Opens the window from this checkout, waits for the app, then checks the
 // title bar's window buttons and that closing the window ends the app. Docker
 // is not needed: when the app already answers, the window does not touch it,
 // and stopping finds no Docker and stops nothing.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,11 +23,25 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { _electron: electron } = require("playwright");
 const here = path.dirname(fileURLToPath(import.meta.url));
+const local = process.argv.includes("--local");
+const port = local ? 3210 : 3000;
+const env = { ...process.env, ELECTRON_ENABLE_LOGGING: "1" };
+let dataRoot = "";
+if (local) {
+  // A fresh data folder, so the first start without Docker begins empty.
+  dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "datacraft-smoke-"));
+  env.LOCALAPPDATA = dataRoot;
+  // Decided already, so the first-start question (move the Docker data?) is not asked.
+  const settingsDir = path.join(dataRoot, "DataCraftStudio", "desktop");
+  fs.mkdirSync(settingsDir, { recursive: true });
+  fs.writeFileSync(path.join(settingsDir, "settings.json"), JSON.stringify({ backend: "local" }));
+  delete env.DATACRAFT_DESKTOP_RUNTIME;
+}
 const app = await electron.launch({
   // The `electron` package exports the path of its binary.
   executablePath: require("electron"),
   args: [path.join(here, ".."), "--no-sandbox"],
-  env: { ...process.env, ELECTRON_ENABLE_LOGGING: "1" },
+  env,
   timeout: 60_000,
 });
 const fail = async (message) => {
@@ -30,7 +51,7 @@ const fail = async (message) => {
 };
 
 const page = await app.firstWindow();
-await page.waitForURL(/^http:\/\/localhost:3000\//, { timeout: 120_000 });
+await page.waitForURL(new RegExp(`^http://localhost:${port}/`), { timeout: 180_000 });
 await page.getByRole("button", { name: "최소화" }).waitFor({ timeout: 60_000 });
 console.log("app loaded in the window:", page.url());
 
@@ -74,7 +95,7 @@ await page.evaluate(() => {
   window.location.href = "https://example.com/";
 });
 await page.waitForTimeout(1000);
-if (!page.url().startsWith("http://localhost:3000/")) await fail(`navigated away to ${page.url()}`);
+if (!page.url().startsWith(`http://localhost:${port}/`)) await fail(`navigated away to ${page.url()}`);
 const opened = await page.evaluate(() => window.open("https://example.com/") === null);
 if (!opened) await fail("window.open was allowed");
 console.log("navigation guard: ok");
@@ -88,4 +109,14 @@ await page.evaluate(() => document.querySelector('[data-window-controls] [aria-l
 const code = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve("timeout"), 60_000))]);
 if (code === "timeout") await fail("the app did not exit after closing");
 console.log("closed, exit code:", code);
+if (local) {
+  // The app's own servers ended with the window, and the data is in its folder.
+  const left = execFileSync("ps", ["-eo", "args"], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line.includes(dataRoot) || /app\.local_server|launch\.js/.test(line));
+  if (left.some((line) => /app\.local_server|launch\.js/.test(line))) await fail(`processes left: ${left.join(" | ")}`);
+  const storage = path.join(dataRoot, "DataCraftStudio", "storage");
+  if (!fs.existsSync(path.join(storage, "metadata.sqlite"))) await fail(`no catalog in ${storage}`);
+  console.log("servers stopped; data in", storage);
+}
 console.log("PASS");
