@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
-import { SiteFooter } from "@/components/site-footer";
+import { downloadHref } from "@/components/download-cta";
 import { SiteHeader } from "@/components/site-header";
 import { getLatestRelease } from "@/lib/release";
 
@@ -8,7 +8,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "DataCraft Studio · 내 PC 안에서 끝나는 데이터 분석",
+    default: "DataCraft Studio: 인터넷 없이 쓰는 Windows용 데이터 분석 앱",
     template: "%s · DataCraft Studio",
   },
   description:
@@ -22,7 +22,8 @@ export const viewport: Viewport = {
 /*
  * GitHub Pages cannot send headers, so the policy rides in a meta tag. It
  * keeps the page from loading anything from another origin (no analytics,
- * fonts or CDNs), the same promise the app makes. Links to GitHub are plain
+ * CDNs or font services; the fonts are files of this site), the same promise
+ * the app makes. Links to GitHub are plain
  * navigations and are not affected.
  */
 const CSP = [
@@ -46,15 +47,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <meta name="referrer" content="no-referrer" />
       </head>
       <body className="min-h-screen">
-        <a
-          href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
-        >
-          본문으로 건너뛰기
-        </a>
-        <SiteHeader />
-        <main id="main">{children}</main>
-        <SiteFooter latest={latest} />
+        <SiteHeader downloadHref={downloadHref(latest)} />
+        {children}
       </body>
     </html>
   );

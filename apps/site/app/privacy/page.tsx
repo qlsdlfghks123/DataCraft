@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
-import { PageIntro } from "@/components/page-intro";
-import { REPO_URL } from "@/lib/release";
+import { PageFooter, PageIntro } from "@/components/page-intro";
+import { getLatestRelease, REPO_URL } from "@/lib/release";
 
 export const metadata: Metadata = { title: "개인정보" };
 
@@ -36,29 +36,33 @@ const SECTIONS = [
   },
 ];
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const latest = await getLatestRelease();
   return (
     <>
-      <PageIntro title="개인정보">DataCraft Studio는 내 데이터를 내 PC 안에서만 다루도록 만들었습니다.</PageIntro>
-      <div className="mx-auto flex max-w-4xl flex-col gap-10 px-4 py-10 sm:px-6">
-        {SECTIONS.map((section) => (
-          <section key={section.title} className="flex flex-col gap-3">
-            <h2 className="text-xl font-semibold">{section.title}</h2>
-            {section.body.map((paragraph) => (
-              <p key={paragraph} className="leading-7 break-words text-muted-foreground">
-                {paragraph}
-              </p>
-            ))}
-          </section>
-        ))}
-        <p className="text-sm text-muted-foreground">
-          소스 코드는{" "}
-          <a className="font-medium text-primary underline-offset-4 hover:underline" href={REPO_URL}>
-            GitHub 저장소
-          </a>
-          에서 누구나 확인할 수 있습니다(MIT 라이선스).
-        </p>
-      </div>
+      <main id="main">
+        <PageIntro title="개인정보">DataCraft Studio는 내 데이터를 내 PC 안에서만 다루도록 만들었습니다.</PageIntro>
+        <div className="wrap flex flex-col gap-10 [&>*]:max-w-[48rem]">
+          {SECTIONS.map((section) => (
+            <section key={section.title} className="flex flex-col gap-3">
+              <h2 className="text-xl font-medium">{section.title}</h2>
+              {section.body.map((paragraph) => (
+                <p key={paragraph} className="leading-7 break-words text-muted-foreground">
+                  {paragraph}
+                </p>
+              ))}
+            </section>
+          ))}
+          <p className="text-sm text-muted-foreground">
+            소스 코드는{" "}
+            <a className="link" href={REPO_URL}>
+              GitHub 저장소
+            </a>
+            에서 누구나 확인할 수 있습니다(MIT 라이선스).
+          </p>
+        </div>
+      </main>
+      <PageFooter latest={latest} />
     </>
   );
 }

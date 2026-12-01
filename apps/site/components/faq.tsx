@@ -1,5 +1,3 @@
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-
 const ITEMS = [
   {
     q: "정말 인터넷이 필요 없나요?",
@@ -31,20 +29,16 @@ const ITEMS = [
   },
 ];
 
+/** Questions open in full, in two columns: nothing to click to read an answer. */
 export function Faq() {
   return (
-    <section id="faq" aria-labelledby="faq-title" className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-      <h2 id="faq-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
-        자주 묻는 질문
-      </h2>
-      <Accordion className="mt-6">
-        {ITEMS.map((item, index) => (
-          <AccordionItem key={item.q} value={`q${index}`}>
-            <AccordionTrigger>{item.q}</AccordionTrigger>
-            <AccordionContent>{item.a}</AccordionContent>
-          </AccordionItem>
-        ))}
-      </Accordion>
-    </section>
+    <dl className="grid gap-x-6 gap-y-7 md:grid-cols-2 lg:gap-x-12">
+      {ITEMS.map((item) => (
+        <div key={item.q} className="flex flex-col gap-2 border-t border-border pt-4">
+          <dt className="text-[17px] font-medium">{item.q}</dt>
+          <dd className="text-[15px] leading-relaxed text-muted-foreground">{item.a}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

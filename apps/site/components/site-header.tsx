@@ -1,51 +1,90 @@
-import Link from "next/link";
-import { Download } from "lucide-react";
+"use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Menu, X } from "lucide-react";
+import { useState } from "react";
+
+import { MAIN_ACTION } from "@/lib/copy";
 import { Logo } from "@/components/logo";
 import { buttonVariants } from "@/components/ui/button";
-import { REPO_URL } from "@/lib/release";
 import { cn } from "@/lib/utils";
 
+/** Nav words: one noun each, in the middle of a fixed, opaque bar. */
 const NAV = [
-  { href: "/#features", label: "기능" },
-  { href: "/#privacy", label: "개인정보" },
-  { href: "/download/", label: "설치 안내" },
+  { href: "/#tour", label: "둘러보기" },
+  { href: "/#path", label: "개인정보" },
+  { href: "/#install", label: "설치" },
   { href: "/changelog/", label: "변경 기록" },
 ];
 
-export function SiteHeader() {
+export function SiteHeader({ downloadHref }: { downloadHref: string }) {
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+
   return (
-    <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2.5 rounded-md font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <header className="nav fixed inset-x-0 top-0 z-40 h-(--nav) border-b border-border bg-background">
+      <div className="wrap relative flex h-full items-center gap-6">
+        <a
+          href="#main"
+          className="skip-link sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-0 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:text-primary-foreground"
+        >
+          본문으로 건너뛰기
+        </a>
+        <Link href="/" className="flex items-center gap-2.5 rounded-md text-[17px] font-medium tracking-tight">
           <Logo className="size-7" />
           <span>DataCraft Studio</span>
         </Link>
-        <nav aria-label="사이트 메뉴" className="ml-auto hidden items-center gap-1 md:flex">
+        <nav aria-label="사이트 메뉴" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 lg:flex">
           {NAV.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              aria-current={pathname !== "/" && item.href.startsWith(pathname) ? "page" : undefined}
+              className="navlink text-[15px] font-medium whitespace-nowrap"
             >
               {item.label}
             </Link>
           ))}
-          <a
-            href={REPO_URL}
-            className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-          >
-            GitHub
-          </a>
         </nav>
-        <Link
-          href="/download/"
-          className={cn(buttonVariants({ size: "lg" }), "ml-auto px-3.5 md:ml-0")}
-        >
-          <Download aria-hidden="true" />
-          다운로드
-        </Link>
+        <div className="ml-auto flex items-center gap-2">
+          <a href={downloadHref} className={cn(buttonVariants({ size: "site" }), "max-sm:hidden")}>
+            {MAIN_ACTION}
+          </a>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls="site-menu"
+            aria-label={open ? "메뉴 닫기" : "메뉴 열기"}
+            onClick={() => setOpen((v) => !v)}
+            className={cn(buttonVariants({ variant: "tonal", size: "icon" }), "size-11 lg:hidden")}
+          >
+            {open ? <X aria-hidden="true" className="size-5" /> : <Menu aria-hidden="true" className="size-5" />}
+          </button>
+        </div>
       </div>
+      {open && (
+        <div
+          id="site-menu"
+          className="fixed inset-x-0 top-(--nav) bottom-0 bg-background lg:hidden"
+          onClick={() => setOpen(false)}
+        >
+          <nav aria-label="사이트 메뉴" className="wrap flex flex-col pt-2">
+            {NAV.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex h-14 items-center border-b border-border text-lg font-medium"
+              >
+                {item.label}
+              </Link>
+            ))}
+            <a href={downloadHref} className={cn(buttonVariants({ size: "site" }), "mt-6 w-full sm:hidden")}>
+              {MAIN_ACTION}
+            </a>
+          </nav>
+        </div>
+      )}
     </header>
   );
 }

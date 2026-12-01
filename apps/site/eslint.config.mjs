@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The taste-skill moment kit, copied in as plain files.
+    "public/assets/**",
   ]),
 ]);
 
