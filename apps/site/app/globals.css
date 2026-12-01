@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+/*
+ * Tokens copied from apps/web/app/globals.css (docs/DESIGN_BRIEF.md section 5,
+ * ADR-025) so the site and the installed app look the same: one deep-teal
+ * accent (hue 200), neutrals tinted with it, light theme only. System fonts
+ * only: the site downloads no web fonts.
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-destructive: var(--destructive);
+  --font-sans:
+    "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR",
+    system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:
+    "Cascadia Mono", "D2Coding", Consolas, ui-monospace, "Courier New",
+    monospace;
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-2xl: calc(var(--radius) * 2);
+
+  /* Entrance motion of the hero (adapted from the 21st.dev "Hero with Mockup"). */
+  --animate-appear: appear 0.6s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  --animate-appear-zoom: appear-zoom 0.9s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+:root {
+  --background: oklch(0.99 0.003 195);
+  --foreground: oklch(0.2 0.02 220);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 220);
+  --primary: oklch(0.46 0.085 200);
+  --primary-foreground: oklch(0.99 0.003 195);
+  --secondary: oklch(0.96 0.006 195);
+  --secondary-foreground: oklch(0.2 0.02 220);
+  --muted: oklch(0.96 0.006 195);
+  --muted-foreground: oklch(0.48 0.02 215);
+  --accent: oklch(0.95 0.015 195);
+  --accent-foreground: oklch(0.2 0.02 220);
+  --destructive: oklch(0.52 0.19 27);
+  --success: oklch(0.5 0.11 150);
+  --success-soft: oklch(0.96 0.04 150);
+  --warning: oklch(0.5 0.1 70);
+  --warning-soft: oklch(0.96 0.05 75);
+  --border: oklch(0.91 0.008 200);
+  --input: oklch(0.91 0.008 200);
+  --ring: oklch(0.46 0.085 200);
+  --radius: 0.5rem;
+  color-scheme: light;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes appear-zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-appear,
+  .animate-appear-zoom {
+    animation: none;
+    opacity: 1 !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 4.5rem;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    word-break: keep-all;
+  }
+}
