@@ -327,6 +327,14 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
   - 테스트: `apps/desktop` `npm test`(`zoom.test.ts`), 웹 `display-zoom.test.tsx`, `scripts/smoke.mjs --local`, 사용자 PC 설치 확인.
   - 구현·자동 검사 완료. PC에서 새 설치 파일 확인이 남음.
 
+## 소개·배포 웹사이트 (2026-12-01 사용자 요청)
+
+- [x] **T54 — 소개·다운로드 웹사이트(`apps/site`)와 GitHub Pages 배포, MIT 라이선스**
+  - 정적 사이트 4쪽(메인·다운로드·변경 기록·개인정보)을 Next.js 정적 내보내기 + Tailwind 4 + shadcn(Base UI)로 만들고, 히어로와 FAQ는 21st.dev 컴포넌트(Hero with Mockup, Accordion)를 앱 토큰에 맞춰 쓴다. 설치 파일은 GitHub Releases, 릴리스 정보는 빌드 때 읽는다. `.github/workflows/site.yml`이 Pages에 배포한다. 루트 `LICENSE`(MIT)와 `README.md`를 둔다(ADR-038).
+  - 수용 기준: `npm run build`가 `out/`에 4쪽을 만들고, 데스크톱(1440px)·모바일(390px)에서 가로 스크롤이 없으며, 페이지가 다른 출처로 요청을 보내지 않는다. 릴리스가 없으면 다운로드 버튼이 Releases 페이지로 가고, 있으면 최신 설치 파일·버전·크기·SHA-256을 보인다.
+  - 테스트: `apps/site` `npm run lint`, `npm run typecheck`, `npm test`(릴리스 정보 변환 5개), 저장한 릴리스 응답으로 빌드한 페이지를 Playwright로 열어 외부 요청 0건·콘솔 오류 0건·가로 넘침 0 확인.
+  - 남은 것: 첫 공개 릴리스는 설치 파일의 프로젝트 폴더 의존을 없앤 뒤 낸다. Pages 소스를 'GitHub Actions'로 켜야 배포된다.
+
 ## 작업별 기록 템플릿
 
 ```text
