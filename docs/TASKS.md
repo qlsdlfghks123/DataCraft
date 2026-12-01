@@ -315,17 +315,17 @@ T25~T29는 검토 보고서의 우선 수정 항목(P1·P2)이고 이 순서로 
 
 ## 데스크톱 앱 3단계 (2026-12-01 사용자 요청)
 
-- [ ] **T52 — 데스크톱 앱을 기본 설치로: 설치 안내 개정과 예전 실행기·설치형 웹 앱 정리 (3단계)**
+- [x] **T52 — 데스크톱 앱을 기본 설치로: 설치 안내 개정과 예전 실행기·설치형 웹 앱 정리 (3단계)**
   - PowerShell 실행기(`scripts/open-app.ps1`, `open-app.messages.json`, `create-shortcut.ps1`)와 Edge 설치형 웹 앱(매니페스트·매니페스트 아이콘·"앱으로 설치" 단추·Window Controls Overlay CSS)을 지운다. ADR-033의 끄기 순서는 데스크톱 앱의 Docker 방식에 남는다. AGENTS.md·PRD·README·ARCHITECTURE·점검표를 '데스크톱 앱(Docker 없이)이 기본, Compose는 개발·점검·되돌아가기용'으로 고친다. 설정 화면의 저장 위치·백업과 복원·초기화 뒤 복원 명령은 데스크톱 창이 알려 주는 실행 방식(`backend`)에 맞춰 storage 폴더와 `desktop-*.ps1`을 보인다(ADR-037).
   - 수용 기준: 저장소에 실행기 스크립트와 매니페스트가 없고, 문서의 첫 설치 절차에 Docker가 없다. Docker 없이 실행하는 데스크톱 창의 설정 화면은 `%LOCALAPPDATA%\DataCraftStudio\storage`와 `desktop-backup.ps1`·`desktop-restore.ps1`을, 브라우저 탭은 Docker 볼륨과 `backup.ps1`·`restore.ps1`을 보인다. 초기화 뒤 데스크톱 복원 명령은 백업을 저장 폴더 밖으로 먼저 복사한다.
   - 테스트: 웹 `title-bar.test.tsx`, `storage-reset.test.tsx`(데스크톱 안내), `display-zoom.test.tsx`(저장 위치·백업 안내), lint·typecheck, API `test_deployment_config.py`, 사용자 PC 설치 확인.
-  - 구현·자동 검사 완료. PC에서 새 설치 파일 확인이 남음.
+  - PC 확인(2026-12-01, ihnotebook): 사용자가 1.3.0 설치 파일로 설치해 확인(화면 크기 괜찮음). 같은 날 사용자 요청으로 예전 방식의 흔적(Docker 볼륨과 DataCraft 컨테이너·네트워크, Edge 앱 전용 프로필 325MB)을 지움. 옮기기 백업과 Docker 이미지는 남김.
 
-- [ ] **T53 — 데스크톱 창의 기본 화면 크기 90%와 화면 크기 설정**
+- [x] **T53 — 데스크톱 창의 기본 화면 크기 90%와 화면 크기 설정**
   - 사용자 PC(Windows 배율 150%, 창 너비 약 1270px)에서 글자·여백·사이드바가 크게 보이던 문제. Windows 배율 때문에 페이지가 쓰는 너비가 약 1280 CSS px로, 설계 기준(1440px)보다 좁다. 데스크톱 창이 페이지를 기본 90%로 그리고, Ctrl + 마우스 휠·Ctrl + `+`/`-`·설정 화면의 "화면 크기"(67~150%)로 바꾸며, 값을 `settings.json`의 `zoom`에 기억한다. Ctrl + `0`은 기본 90%로 돌아간다.
   - 수용 기준: 새로 설치한 창이 90%로 열리고, 고른 크기가 창을 닫았다 다시 열어도 유지되며, 시작 화면에서 앱으로 넘어갈 때도 같은 크기다. 브라우저 탭에는 "화면 크기"가 보이지 않는다.
   - 테스트: `apps/desktop` `npm test`(`zoom.test.ts`), 웹 `display-zoom.test.tsx`, `scripts/smoke.mjs --local`, 사용자 PC 설치 확인.
-  - 구현·자동 검사 완료. PC에서 새 설치 파일 확인이 남음.
+  - PC 확인(2026-12-01, ihnotebook): 사용자가 1.3.0 설치 파일로 설치해 확인(화면 크기 괜찮음). 같은 날 사용자 요청으로 예전 방식의 흔적(Docker 볼륨과 DataCraft 컨테이너·네트워크, Edge 앱 전용 프로필 325MB)을 지움. 옮기기 백업과 Docker 이미지는 남김.
 
 ## 작업별 기록 템플릿
 
