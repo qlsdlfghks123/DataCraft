@@ -1,16 +1,31 @@
 @import "tailwindcss";
+@import "./fonts/fonts.css";
 
 /*
- * Tokens copied from apps/web/app/globals.css (docs/DESIGN_BRIEF.md section 5,
- * ADR-025) so the site and the installed app look the same: one deep-teal
- * accent (hue 200), neutrals tinted with it, light theme only. System fonts
- * only: the site downloads no web fonts.
+ * DataCraft Studio site, second design (2026-12-01).
+ *
+ * Plan (taste-skill deal, kept here so the next change starts from it):
+ *   kind      software (a Windows desktop app for data analysis)
+ *   hero      triptych: headline left, a collage of live app pieces that
+ *             changes set every 2.8 s, the download button on the right line
+ *   palette   the app's own deep teal (hue 200) on near-white neutrals, one
+ *             accent only, because the installed app uses exactly this
+ *   type      Geist for Latin and figures, Pretendard for Hangul, Geist Mono
+ *             for data; all self-hosted (the site loads nothing from another
+ *             origin)
+ *   buttons   tonal · nav centre · footer columns · close type · rhythm dark band
+ *   moments   word-highlight on the storage statement
+ *
+ * Every section is one or two screens tall from 1024px up, its h2 first and
+ * top-aligned, all content on one 1280px wrap.
  */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--card-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -23,80 +38,91 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-success: var(--success);
-  --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
-  --color-warning-soft: var(--warning-soft);
   --color-destructive: var(--destructive);
+  --color-surface: var(--surface);
+  --color-ink-dark: var(--ink-dark);
   --font-sans:
-    "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR",
-    system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono:
-    "Cascadia Mono", "D2Coding", Consolas, ui-monospace, "Courier New",
-    monospace;
+    "Geist", "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo",
+    sans-serif;
+  --font-mono: "Geist Mono", "Pretendard Variable", ui-monospace, monospace;
   --radius-sm: calc(var(--radius) * 0.5);
   --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.5);
   --radius-2xl: calc(var(--radius) * 2);
-
-  /* Entrance motion of the hero (adapted from the 21st.dev "Hero with Mockup"). */
-  --animate-appear: appear 0.6s cubic-bezier(0.23, 1, 0.32, 1) forwards;
-  --animate-appear-zoom: appear-zoom 0.9s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  --radius-3xl: calc(var(--radius) * 2.5);
+  --radius-4xl: calc(var(--radius) * 3);
 }
 
 :root {
-  --background: oklch(0.99 0.003 195);
-  --foreground: oklch(0.2 0.02 220);
+  --background: oklch(0.99 0.002 200);
+  --surface: oklch(0.965 0.005 200);
+  --foreground: oklch(0.21 0.016 220);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.02 220);
+  --card-foreground: oklch(0.21 0.016 220);
   --primary: oklch(0.46 0.085 200);
   --primary-foreground: oklch(0.99 0.003 195);
-  --secondary: oklch(0.96 0.006 195);
-  --secondary-foreground: oklch(0.2 0.02 220);
-  --muted: oklch(0.96 0.006 195);
-  --muted-foreground: oklch(0.48 0.02 215);
+  --secondary: oklch(0.94 0.02 198);
+  --secondary-foreground: oklch(0.3 0.06 205);
+  --muted: oklch(0.955 0.005 200);
+  --muted-foreground: oklch(0.42 0.018 215);
   --accent: oklch(0.95 0.015 195);
-  --accent-foreground: oklch(0.2 0.02 220);
+  --accent-foreground: oklch(0.21 0.016 220);
   --destructive: oklch(0.52 0.19 27);
   --success: oklch(0.5 0.11 150);
-  --success-soft: oklch(0.96 0.04 150);
-  --warning: oklch(0.5 0.1 70);
-  --warning-soft: oklch(0.96 0.05 75);
-  --border: oklch(0.91 0.008 200);
-  --input: oklch(0.91 0.008 200);
+  --warning: oklch(0.55 0.12 70);
+  --border: oklch(0.21 0.016 220 / 0.12);
+  --input: oklch(0.21 0.016 220 / 0.16);
   --ring: oklch(0.46 0.085 200);
-  --radius: 0.5rem;
+  --ink-dark: oklch(0.205 0.022 215);
+  --radius: 0.75rem;
+
+  /* Rhythm (desktop / tablet / phone below). */
+  --nav: 72px;
+  --padt: 120px;
+  --padb: 72px;
+  --gut: 80px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
-@keyframes appear {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+@media (max-width: 1023px) {
+  :root {
+    --gut: 48px;
   }
 }
 
-@keyframes appear-zoom {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
+@media (max-width: 639px) {
+  :root {
+    --nav: 56px;
+    --padt: 96px;
+    --padb: 48px;
+    --gut: 24px;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .animate-appear,
-  .animate-appear-zoom {
-    animation: none;
-    opacity: 1 !important;
-  }
+/* The dark band: the same tokens turned over, so shadcn parts read on it. */
+.ground-dark {
+  --background: var(--ink-dark);
+  --foreground: oklch(0.97 0.004 200);
+  --card: oklch(0.25 0.022 215);
+  --card-foreground: oklch(0.97 0.004 200);
+  --muted: oklch(0.28 0.02 215);
+  --muted-foreground: oklch(0.78 0.015 205);
+  --border: oklch(0.97 0.004 200 / 0.14);
+  --primary: oklch(0.78 0.09 195);
+  --primary-foreground: oklch(0.2 0.03 215);
+  --secondary: oklch(0.3 0.03 210);
+  --secondary-foreground: oklch(0.95 0.01 200);
+  --ring: oklch(0.78 0.09 195);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.ground-surface {
+  background: var(--surface);
 }
 
 @layer base {
@@ -104,11 +130,217 @@
     @apply border-border outline-ring/50;
   }
   html {
-    scroll-behavior: smooth;
-    scroll-padding-top: 4.5rem;
+    scroll-padding-top: 0;
+    -webkit-text-size-adjust: 100%;
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
     word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-feature-settings: "ss01" on;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  /* One focus ring everywhere, shown at once, never animated. */
+  :focus-visible {
+    outline: 2px solid var(--ring) !important;
+    outline-offset: 2px;
+    transition: none;
+  }
+}
+
+@layer components {
+  .wrap {
+    width: min(100% - 2 * var(--gut), 1280px);
+    margin-inline: auto;
+  }
+
+  /* A section: one or two screens from 1024px up, its content top-aligned. */
+  .screen {
+    position: relative;
+    padding-top: var(--padt);
+    padding-bottom: var(--padb);
+    min-height: calc(var(--h, 1) * 100svh);
+  }
+  @media (min-width: 1024px) {
+    .screen {
+      height: calc(var(--h, 1) * 100svh);
+      min-height: 0;
+    }
+  }
+  @media (max-width: 639px) {
+    .screen {
+      min-height: calc(var(--hm, 1) * 100lvh);
+    }
+  }
+
+  .t-h1 {
+    font-size: clamp(2.5rem, 1.6rem + 2.2vw, 3.25rem);
+    line-height: 1.08;
+    font-weight: 500;
+    letter-spacing: -0.035em;
+  }
+  .t-h2 {
+    font-size: clamp(1.875rem, 1.3rem + 1.6vw, 3rem);
+    line-height: 1.12;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+  }
+  .t-h3 {
+    font-size: 1.25rem;
+    line-height: 1.35;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+  .t-lead {
+    font-size: clamp(1.0625rem, 0.95rem + 0.3vw, 1.25rem);
+    line-height: 1.6;
+  }
+  .t-label {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+  }
+
+  /* Links in running text: a faint hairline, an ink line drawn on hover. */
+  .link {
+    color: var(--foreground);
+    text-decoration: none;
+    background-image:
+      linear-gradient(currentColor, currentColor),
+      linear-gradient(
+        color-mix(in oklab, currentColor 28%, transparent),
+        color-mix(in oklab, currentColor 28%, transparent)
+      );
+    background-size:
+      0% 1px,
+      100% 1px;
+    background-position:
+      0 100%,
+      0 100%;
+    background-repeat: no-repeat;
+    transition: background-size 150ms var(--ease);
+  }
+  .link:hover,
+  .link:focus-visible {
+    background-size:
+      100% 1px,
+      100% 1px;
+  }
+
+  /* Nav and footer words: bare, a 1px line drawn 4px under on hover. */
+  .navlink {
+    position: relative;
+    color: var(--muted-foreground);
+    transition: color 150ms var(--ease);
+  }
+  .navlink::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: right;
+    transition: transform 150ms var(--ease);
+  }
+  .navlink:hover,
+  .navlink:focus-visible,
+  .navlink[aria-current="page"] {
+    color: var(--foreground);
+  }
+  .navlink:hover::after,
+  .navlink:focus-visible::after {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  .navlink[aria-current="page"]::after {
+    transform: scaleX(1);
+    height: 2px;
+  }
+
+  /* A card that leads somewhere lifts 2px; one that does not stays put. */
+  .lift {
+    transition:
+      transform 180ms var(--ease),
+      border-color 180ms var(--ease),
+      box-shadow 180ms var(--ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .lift:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px -12px oklch(0.21 0.016 220 / 0.1);
+    }
+  }
+}
+
+/* The hero enters once on load: the h1 line by line, then the rest. */
+@keyframes enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes enter-settle {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.enter > * {
+  animation: enter-up 700ms var(--ease-enter) both;
+  animation-delay: calc(var(--i, 0) * 110ms);
+}
+.enter-settle {
+  animation: enter-settle 1100ms var(--ease-enter) both;
+  animation-delay: 200ms;
+}
+
+/* Tokens the moment's own CSS reads (public/assets/moments/word-highlight/moment.css). */
+[data-moment] {
+  --ink: var(--foreground);
+  --bg: var(--background);
+  --accent: var(--primary);
+  --font-display: "Geist", "Pretendard Variable", sans-serif;
+  --display-weight: 500;
+  --display-tracking: -0.03em;
+  --t-h2: clamp(1.875rem, 1.2rem + 2.1vw, 3.25rem);
+}
+.mo-wh__text {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: var(--t-h2);
+  line-height: 1.22;
+  letter-spacing: -0.03em;
+}
+.mo-wh__text strong {
+  font-weight: inherit;
+  color: var(--primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter > *,
+  .enter-settle {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
