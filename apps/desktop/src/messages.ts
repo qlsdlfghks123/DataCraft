@@ -17,13 +17,13 @@ export function startErrorText(error: StartError): string {
     case "noDocker":
       return "Docker Desktop을 찾을 수 없습니다. Docker Desktop을 설치하고 한 번 실행한 뒤 다시 시도하세요.";
     case "dockerTimeout":
-      return `Docker Desktop이 ${error.seconds}초 안에 켜지지 않았습니다. Docker Desktop 창에 오류가 있는지 확인한 뒤 다시 시도하세요. (README 7절 '흔한 문제')`;
+      return `Docker Desktop이 ${error.seconds}초 안에 켜지지 않았습니다. Docker Desktop 창에 오류가 있는지 확인한 뒤 다시 시도하세요. (README 8절 '흔한 문제')`;
     case "notInstalled":
       return "앱 이미지가 없습니다. 프로젝트 폴더의 PowerShell에서 'docker compose up --build -d'로 먼저 설치하세요. (README 2절)";
     case "startFailed":
-      return "앱 컨테이너를 시작하지 못했습니다. 프로젝트 폴더에서 'docker compose logs --tail=100 api'로 원인을 확인하세요. (README 7절)";
+      return "앱 컨테이너를 시작하지 못했습니다. 프로젝트 폴더에서 'docker compose logs --tail=100 api'로 원인을 확인하세요. (README 8절)";
     case "appTimeout":
-      return `앱이 ${error.seconds}초 안에 응답하지 않았습니다. 프로젝트 폴더에서 'docker compose ps'와 'docker compose logs --tail=100 api'로 확인하세요. (README 7절)`;
+      return `앱이 ${error.seconds}초 안에 응답하지 않았습니다. 프로젝트 폴더에서 'docker compose ps'와 'docker compose logs --tail=100 api'로 확인하세요. (README 8절)`;
   }
 }
 

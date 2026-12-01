@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StorageReset, restoreCommands } from "@/components/storage-reset";
 import { ApiError } from "@/lib/api/client";
@@ -39,6 +39,10 @@ beforeEach(() => {
   api.getStorageResetPreview.mockReset();
   api.resetStorage.mockReset();
   api.getStorageResetPreview.mockResolvedValue({ counts: COUNTS, confirmation: "데이터 초기화" });
+});
+
+afterEach(() => {
+  delete (window as unknown as { datacraftDesktop?: unknown }).datacraftDesktop;
 });
 
 async function openDialog() {
@@ -132,5 +136,31 @@ describe("StorageReset (ADR-032)", () => {
       (within(dialog).getByRole("button", { name: "백업하고 초기화" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("gives the desktop app's folders and scripts when it runs without Docker", async () => {
+    (window as unknown as { datacraftDesktop?: unknown }).datacraftDesktop = {
+      minimize: vi.fn(),
+      toggleMaximize: vi.fn(),
+      close: vi.fn(),
+      isMaximized: vi.fn(() => Promise.resolve(false)),
+      onMaximizedChange: vi.fn(() => () => {}),
+      backend: "local",
+    };
+    api.resetStorage.mockResolvedValue(DONE);
+    render(<StorageReset />);
+
+    const dialog = await openDialog();
+    expect(within(dialog).getByText(/저장 폴더\(storage\)의 backups\\before-reset/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText(/확인하려면/), { target: { value: "데이터 초기화" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "백업하고 초기화" }));
+
+    await screen.findByText("저장 데이터를 초기화했습니다");
+    const [copy, restore] = restoreCommands(DONE.backup!.file_name, "local");
+    expect(copy).toContain("storage\\backups\\before-reset\\datacraft-before-reset-20261129-120000.tar.gz*");
+    expect(restore).toContain("scripts/desktop-restore.ps1");
+    expect(restore).not.toContain("docker");
+    expect(screen.getByText(copy)).toBeTruthy();
+    expect(screen.getByText(restore)).toBeTruthy();
   });
 });

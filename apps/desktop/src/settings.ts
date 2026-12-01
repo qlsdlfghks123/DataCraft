@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { CLOSE_MODES, type CloseMode } from "./stack";
 
-/** The `.env` values the window needs (the first two are the ones open-app.ps1 read). */
+/** The `.env` values the window needs (the port and close mode are for the Docker mode). */
 export interface ProjectEnv {
   webPort: number;
   closeMode: CloseMode;
@@ -79,6 +79,8 @@ export interface DesktopSettings {
   /** When the data was moved from the Docker volume (ISO time). */
   migratedAt?: string;
   window?: WindowState;
+  /** The page zoom factor the person chose (T53); unset means the default. */
+  zoom?: number;
 }
 
 export interface WindowState {

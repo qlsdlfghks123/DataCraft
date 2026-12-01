@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck, TriangleAlert } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 
 import { ErrorNotice } from "@/components/error-notice";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,11 +19,14 @@ import { Input } from "@/components/ui/input";
 import { type ApiError, toApiError } from "@/lib/api/client";
 import { getStorageResetPreview, resetStorage } from "@/lib/api/storage";
 import { useApiQuery } from "@/lib/api/use-api-query";
+import { storageKind, subscribeDesktop, type StorageKind } from "@/lib/desktop";
 import { formatBytes, formatNumber } from "@/lib/format";
 import type { StorageResetCounts, StorageResetResult } from "@/lib/types/api";
 
 /** Where the API writes the archive, inside the Docker volume. */
 const BACKUP_FOLDER = "/app/storage/backups/before-reset";
+/** The same folder and the backups folder of the desktop app run without Docker (ADR-036). */
+const LOCAL_DATA = "$env:LOCALAPPDATA\\DataCraftStudio";
 
 const COUNT_LABELS: [keyof StorageResetCounts, string, string][] = [
   ["datasets", "데이터셋", "개"],
@@ -36,12 +39,26 @@ const COUNT_LABELS: [keyof StorageResetCounts, string, string][] = [
   ["exports", "내보낸 파일", "개"],
 ];
 
-/** The PowerShell commands that bring a reset's archive back (run in the project folder). */
-export function restoreCommands(fileName: string): [string, string] {
+/**
+ * The PowerShell commands that bring a reset's archive back (run in the
+ * project folder). The archive is first copied out of the storage it would
+ * replace: out of the Docker volume, or out of the desktop app's storage folder.
+ */
+export function restoreCommands(fileName: string, kind: StorageKind = "docker"): [string, string] {
+  if (kind === "local") {
+    return [
+      `New-Item -ItemType Directory -Force "${LOCAL_DATA}\\backups" | Out-Null; Copy-Item "${LOCAL_DATA}\\storage\\backups\\before-reset\\${fileName}*" "${LOCAL_DATA}\\backups"`,
+      `powershell -ExecutionPolicy Bypass -File scripts/desktop-restore.ps1 -Archive "${LOCAL_DATA}\\backups\\${fileName}" -Replace`,
+    ];
+  }
   return [
     `New-Item -ItemType Directory -Force backups | Out-Null; docker compose cp api:${BACKUP_FOLDER}/. backups`,
     `powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\\${fileName} -Replace`,
   ];
+}
+
+function useStorageKind(): StorageKind {
+  return useSyncExternalStore(subscribeDesktop, storageKind, () => "docker");
 }
 
 function CountList({ counts }: { counts: StorageResetCounts }) {
@@ -61,6 +78,7 @@ function CountList({ counts }: { counts: StorageResetCounts }) {
 }
 
 function ResetDone({ result }: { result: StorageResetResult }) {
+  const kind = useStorageKind();
   const removed = result.removed;
   const backup = result.backup;
   return (
@@ -78,10 +96,12 @@ function ResetDone({ result }: { result: StorageResetResult }) {
           <>
             <p>
               지우기 전의 데이터는 <code className="font-mono text-xs">{backup.file_name}</code>(
-              {formatBytes(backup.size_bytes)})에 백업했습니다. 되돌리려면 프로젝트 폴더의 PowerShell에서
-              백업 파일을 PC로 꺼낸 뒤 복원합니다.
+              {formatBytes(backup.size_bytes)})에 백업했습니다.{" "}
+              {kind === "local"
+                ? "되돌리려면 앱 창을 닫은 뒤 프로젝트 폴더의 PowerShell에서 백업 파일을 저장 폴더 밖으로 복사하고 복원합니다."
+                : "되돌리려면 프로젝트 폴더의 PowerShell에서 백업 파일을 PC로 꺼낸 뒤 복원합니다."}
             </p>
-            {restoreCommands(backup.file_name).map((command) => (
+            {restoreCommands(backup.file_name, kind).map((command) => (
               <pre
                 key={command}
                 className="overflow-x-auto rounded-lg bg-muted px-3 py-2 font-mono text-xs text-foreground"
@@ -109,6 +129,7 @@ type StorageResetProps = {
  * a backup first (on by default) and needs the confirmation text typed out.
  */
 export function StorageReset({ onReset }: StorageResetProps) {
+  const kind = useStorageKind();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [backup, setBackup] = useState(true);
@@ -215,8 +236,9 @@ export function StorageReset({ onReset }: StorageResetProps) {
                 <span>
                   <span className="font-medium">초기화 전에 백업 만들기(권장)</span>
                   <span className="block text-xs text-muted-foreground">
-                    지울 데이터 전체를 Docker 볼륨의 backups/before-reset 폴더에 복원할 수 있는 파일로
-                    남깁니다. 지울 데이터만큼 디스크 공간이 필요합니다.
+                    지울 데이터 전체를{" "}
+                    {kind === "local" ? "저장 폴더(storage)의 backups\\before-reset" : "Docker 볼륨의 backups/before-reset"}{" "}
+                    폴더에 복원할 수 있는 파일로 남깁니다. 지울 데이터만큼 디스크 공간이 필요합니다.
                   </span>
                 </span>
               </label>

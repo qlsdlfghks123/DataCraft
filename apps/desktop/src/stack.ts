@@ -1,6 +1,6 @@
 /**
- * Starting and stopping the app's Docker stack (ADR-033, ported from
- * scripts/open-app.ps1 by ADR-035). Everything that touches the system goes
+ * Starting and stopping the app's Docker stack (ADR-033, ported from the
+ * retired PowerShell launcher by ADR-035). Everything that touches the system goes
  * through `StackDeps`, so the order of steps can be tested without Docker.
  *
  * Stopping keeps the rules of ADR-033: the app's own containers are stopped

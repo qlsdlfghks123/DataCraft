@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, ArrowRight, Copy, Download, Minus, PanelLeft, Square, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeft, Square, X } from "lucide-react";
 
 import { AppLogo } from "@/components/app-logo";
 import { Button } from "@/components/ui/button";
@@ -11,14 +11,10 @@ import { NAV_ITEMS, isActivePath } from "@/lib/navigation";
 import { isSidebarCollapsed, setSidebarCollapsed, subscribeSidebar } from "@/lib/sidebar";
 
 /**
- * The app's own title bar (ADR-034). In the installed app window with the
- * operating system's title bar hidden (window controls overlay) it takes that
- * bar's place: it fills the area Edge reports through the titlebar-area-*
- * environment variables, the empty parts drag the window, and Edge draws the
- * minimize, maximize and close buttons to its right. In the desktop window
- * (Electron, ADR-035) the window has no frame at all and the bar draws those
- * three buttons itself. Everywhere else (a browser tab, the window before
- * installing) it is the app's top toolbar.
+ * The app's own title bar (T49). The desktop window (Electron, ADR-035) has no
+ * frame: there the bar is the window's title bar, its empty parts drag the
+ * window, and it draws the minimize, maximize and close buttons itself. In a
+ * browser tab it is the app's top toolbar.
  */
 export function TitleBar() {
   return (
@@ -43,7 +39,6 @@ export function TitleBar() {
           </Suspense>
         </div>
         <div className="flex-1" />
-        <InstallControl />
         <WindowControls />
       </div>
     </header>
@@ -145,104 +140,6 @@ function CurrentSection() {
     return null;
   }
   return <span className="truncate text-muted-foreground">{item.label}</span>;
-}
-
-/** Chromium's install prompt event (not in the DOM typings). */
-type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<unknown> };
-
-const HINT_DISMISSED_KEY = "datacraft.titlebar-hint";
-
-/**
- * Before installing: an "install" button (the installed window is the one
- * that can hide the operating system's title bar). Installed but with that
- * bar still showing: a one-line pointer to Edge's "hide title bar" button,
- * which a page cannot press itself.
- */
-export function InstallControl() {
-  const desktop = useSyncExternalStore(subscribeDesktop, isDesktopWindow, () => false);
-  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
-  const [hint, setHint] = useState(false);
-
-  useEffect(() => {
-    const onPrompt = (event: Event) => {
-      event.preventDefault();
-      setPrompt(event as InstallPromptEvent);
-      setHint(false);
-    };
-    const onInstalled = () => setPrompt(null);
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    window.addEventListener("appinstalled", onInstalled);
-
-    const overlay = (
-      navigator as Navigator & { windowControlsOverlay?: EventTarget & { visible: boolean } }
-    ).windowControlsOverlay;
-    const standalone = window.matchMedia?.("(display-mode: standalone)");
-    const update = () => {
-      let dismissed = false;
-      try {
-        dismissed = localStorage.getItem(HINT_DISMISSED_KEY) === "1";
-      } catch {
-        // Without storage the hint simply shows again next time.
-      }
-      setHint(Boolean(overlay) && Boolean(standalone?.matches) && !overlay?.visible && !dismissed);
-    };
-    // The install prompt, when there is one, arrives shortly after loading.
-    const timer = window.setTimeout(update, 1500);
-    overlay?.addEventListener("geometrychange", update);
-    return () => {
-      window.clearTimeout(timer);
-      overlay?.removeEventListener("geometrychange", update);
-      window.removeEventListener("beforeinstallprompt", onPrompt);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
-  }, []);
-
-  // The desktop window is the installed app already.
-  if (desktop) {
-    return null;
-  }
-  if (prompt) {
-    return (
-      <Button
-        variant="ghost"
-        size="xs"
-        className="mr-1 text-muted-foreground hover:text-foreground"
-        title="설치하면 운영체제 제목 표시줄 대신 이 제목 표시줄만 남길 수 있습니다."
-        onClick={async () => {
-          await prompt.prompt();
-          await prompt.userChoice;
-          setPrompt(null);
-        }}
-      >
-        <Download data-icon="inline-start" />
-        앱으로 설치
-      </Button>
-    );
-  }
-  if (hint) {
-    return (
-      <p className="mr-1 flex items-center gap-1 text-xs text-muted-foreground">
-        위쪽 제목 표시줄의 ˄ 버튼(제목 표시줄 숨기기)을 누르면 이 줄과 합쳐집니다.
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={iconButton}
-          aria-label="안내 닫기"
-          onClick={() => {
-            try {
-              localStorage.setItem(HINT_DISMISSED_KEY, "1");
-            } catch {
-              // Not remembered; it hides for now.
-            }
-            setHint(false);
-          }}
-        >
-          <X />
-        </Button>
-      </p>
-    );
-  }
-  return null;
 }
 
 // Windows' own caption buttons are 46px wide and as tall as the bar.

@@ -1,6 +1,6 @@
 # ADR-034 — 로고와 앱 자체 제목 표시줄(설치형 앱 + Window Controls Overlay)
 
-- 상태: 채택 (T49)
+- 상태: 일부 대체됨(ADR-035, ADR-037). 로고와 제목 표시줄은 남고, 설치형 웹 앱·Window Controls Overlay는 없앰
 - 관련: ADR-025(디자인 토큰), ADR-033(앱 창과 실행기), `docs/DESIGN_BRIEF.md`
 - 계기: 2026-11-29 사용자 요청 "DataCraft 로고를 만들고, OS 기본 제목 표시줄을 숨기고, ChatGPT 데스크톱 앱처럼 커스텀 타이틀 바를 만들기(사이드 메뉴 숨기기 버튼 필수)"
 

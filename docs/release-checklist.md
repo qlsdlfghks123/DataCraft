@@ -114,12 +114,10 @@ docker compose -p datacraft-e2e down -v
 4. **설정 화면:** "서비스 상태"가 `정상 · v<릴리스 버전>`이고 "사용 제한" 값(가져오기 최대 처리 시간·동시에
    불러올 수 있는 파일 수 포함)이 `.env`에 적은 값과 같은지.
 5. **홈 화면:** 최근 데이터셋·최근 실행·저장된 대시보드가 실제 항목을 보여 주는지.
-6. **바탕화면 아이콘(`scripts/open-app.ps1`):** Docker Desktop을 끈 뒤 아이콘을 누르면 진행 창이 뜨고 앱 창이
-   열리는지. 스크립트 동작은 창 없이도 확인한다:
-   `powershell -ExecutionPolicy Bypass -File scripts/open-app.ps1 -Project datacraft-e2e -Port 3100 -NoWindow`
-   (컨테이너 없음·실행 중·멈춤에서 `READY`, 끝나면 `docker compose -p datacraft-e2e down -v`).
-   앱 창을 닫으면 앱 컨테이너가 멈추고, 다른 컨테이너가 없으면 Docker Desktop이 꺼지고 1분 안에 작업 관리자에서
-   VmmemWSL이 사라지는지, 다른 컨테이너가 있으면 끌지 묻는지(ADR-033, `%LOCALAPPDATA%\DataCraftStudio\launcher.log`).
+6. **데스크톱 앱(ADR-036·037):** 새 설치 파일로 덮어 설치하고 Docker Desktop이 꺼진 채 아이콘을 누르면 몇 초 안에
+   창이 열리고 작업 관리자에 VmmemWSL이 없는지. 설정 화면의 저장 위치·백업 안내가 `%LOCALAPPDATA%\DataCraftStudio\storage`와
+   `desktop-backup.ps1`을 가리키는지. "화면 크기"가 기본 90%이고, 다른 값을 고르거나 Ctrl + 휠로 바꾼 뒤 창을 닫았다
+   다시 열어도 유지되는지. 창을 닫으면 python·웹 프로세스와 3210·8210 포트가 남지 않는지(`launcher.log`의 `[desktop]`).
 7. **편집 보호:** 차트 이름을 고친 뒤 왼쪽 메뉴를 누르면 "저장하고 이동 / 변경 버리고 이동 / 계속 편집"을 묻고,
    새로고침하면 "이 브라우저에 저장하지 않은 편집 내용이 있습니다"와 복구·버리기가 나오는지.
 8. **숫자 정밀도:** `amount` 열에 `12345678901234567.89`가 있는 CSV를 불러오면 자료형이 "정밀 소수"이고

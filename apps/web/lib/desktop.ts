@@ -1,7 +1,7 @@
 /**
  * The desktop window's bridge (ADR-035). The Electron window's preload script
- * puts these functions on `window.datacraftDesktop`; in a browser tab or the
- * installed Edge app there is no bridge and the app works as before.
+ * puts these functions on `window.datacraftDesktop`; in a browser tab there is
+ * no bridge and the app works as before.
  */
 export type DesktopBridge = {
   minimize: () => void;
@@ -10,6 +10,14 @@ export type DesktopBridge = {
   isMaximized: () => Promise<boolean>;
   /** Calls back with the new state; returns a function that stops listening. */
   onMaximizedChange: (listener: (maximized: boolean) => void) => () => void;
+  /** How the desktop app runs: "local" without Docker (ADR-036) or "docker". Older windows omit it. */
+  backend?: "local" | "docker" | null;
+  /** Page zoom (T53). Older windows omit these. */
+  zoomSteps?: number[];
+  defaultZoom?: number;
+  getZoom?: () => number;
+  setZoom?: (factor: number) => void;
+  onZoomChange?: (listener: (factor: number) => void) => () => void;
 };
 
 export function desktopBridge(): DesktopBridge | null {
@@ -30,3 +38,17 @@ export function subscribeDesktop(): () => void {
 export function isDesktopWindow(): boolean {
   return desktopBridge() !== null;
 }
+
+/**
+ * Where the app's data lives, as the screens describe it: "local" is the
+ * desktop app's storage folder (ADR-036), "docker" the Compose volume (also a
+ * browser tab, which only the Docker stack serves on port 3000).
+ */
+export type StorageKind = "local" | "docker";
+
+export function storageKind(): StorageKind {
+  return desktopBridge()?.backend === "local" ? "local" : "docker";
+}
+
+/** The desktop app's folder under %LOCALAPPDATA% (apps/desktop/src/main.ts). */
+export const DESKTOP_DATA_DIR = "%LOCALAPPDATA%\\DataCraftStudio";

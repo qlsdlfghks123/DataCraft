@@ -1,6 +1,6 @@
 /**
- * DataCraft Studio desktop window (ADR-035). It replaces the Edge app window
- * and the PowerShell launcher (ADR-033, ADR-034): it starts the app, shows it
+ * DataCraft Studio desktop window (ADR-035). It replaced the Edge app window
+ * and the PowerShell launcher (ADR-033, ADR-034; both retired by ADR-037): it starts the app, shows it
  * in a frameless window whose title bar the app draws itself (window buttons
  * included), and stops what it started when the window closes.
  *
@@ -75,6 +75,7 @@ import {
 } from "./settings";
 import { startStack, stopStack, type Container, type RunResult, type StackDeps, type StackOptions } from "./stack";
 import { countActiveWork } from "./work";
+import { DEFAULT_ZOOM, sanitizeZoom, stepZoom, ZOOM_STEPS } from "./zoom";
 
 const PROJECT = "datacraft-studio";
 /** `--sidebar` (tokens.ts): the title bar's tone, shown before the first paint. */
@@ -114,6 +115,8 @@ let relaunchAfterStop = false;
 let backend: "local" | "docker" = "docker";
 let localRun: LocalRun | null = null;
 let restarts: number[] = [];
+/** How large the page is drawn (T53, zoom.ts); remembered in the settings. */
+let zoom = DEFAULT_ZOOM;
 
 const storageDir = path.join(dataDir, "storage");
 const logsDir = path.join(dataDir, "logs");
@@ -582,11 +585,11 @@ function keyboardShortcuts(window: BrowserWindow): void {
     } else if (input.alt && !input.control && input.key === "ArrowRight") {
       if (history.canGoForward()) history.goForward();
     } else if (ctrl && (input.key === "=" || input.key === "+")) {
-      contents.setZoomLevel(Math.min(contents.getZoomLevel() + 0.5, 5));
+      setZoom(window, stepZoom(zoom, 1));
     } else if (ctrl && input.key === "-") {
-      contents.setZoomLevel(Math.max(contents.getZoomLevel() - 0.5, -3));
+      setZoom(window, stepZoom(zoom, -1));
     } else if (ctrl && input.key === "0") {
-      contents.setZoomLevel(0);
+      setZoom(window, DEFAULT_ZOOM);
     } else if (input.key === "F5" || (ctrl && input.key.toLowerCase() === "r")) {
       if (phase === "running") contents.reload();
     } else if (input.key === "F12" && !app.isPackaged) {
@@ -596,12 +599,24 @@ function keyboardShortcuts(window: BrowserWindow): void {
     }
     event.preventDefault();
   });
+  // Ctrl + mouse wheel.
+  contents.on("zoom-changed", (_event, direction) => setZoom(window, stepZoom(zoom, direction === "in" ? 1 : -1)));
+  // Chromium keeps a zoom per address; the start screen and the app share one.
+  contents.on("did-navigate", () => contents.setZoomFactor(zoom));
   // The mouse's back and forward buttons.
   window.on("app-command", (_event, command) => {
     const history = contents.navigationHistory;
     if (command === "browser-backward" && history.canGoBack()) history.goBack();
     if (command === "browser-forward" && history.canGoForward()) history.goForward();
   });
+}
+
+function setZoom(window: BrowserWindow, factor: number): void {
+  zoom = sanitizeZoom(factor);
+  window.webContents.setZoomFactor(zoom);
+  settings.zoom = zoom;
+  saveSettings(settingsFile, settings);
+  window.webContents.send("window:zoom", zoom);
 }
 
 function saveWindowState(window: BrowserWindow): void {
@@ -631,6 +646,7 @@ function createMainWindow(): BrowserWindow {
       nodeIntegration: false,
       webSecurity: true,
       spellcheck: false,
+      zoomFactor: zoom,
     },
   });
   if (state.maximized) window.maximize();
@@ -804,6 +820,17 @@ ipcMain.on("window:close", (event) => {
   if (trusted(event)) senderWindow(event)?.close();
 });
 ipcMain.handle("window:is-maximized", (event) => (trusted(event) ? Boolean(senderWindow(event)?.isMaximized()) : false));
+// Read once by the preload script as each page loads (synchronously, so the
+// page knows at its first paint how the app runs).
+ipcMain.on("window:info", (event) => {
+  event.returnValue = trusted(event)
+    ? { backend: backend === "local" ? "local" : "docker", zoom, zoomSteps: [...ZOOM_STEPS], defaultZoom: DEFAULT_ZOOM }
+    : null;
+});
+ipcMain.on("window:set-zoom", (event, value: unknown) => {
+  const window = senderWindow(event);
+  if (trusted(event) && window && typeof value === "number") setZoom(window, value);
+});
 ipcMain.handle("start:get-status", (event) => (trusted(event) ? status : null));
 ipcMain.on("start:retry", (event) => {
   if (trusted(event) && phase === "failed") void start();
@@ -843,6 +870,7 @@ if (!app.requestSingleInstanceLock()) {
     );
     session.defaultSession.setPermissionCheckHandler((_contents, permission) => permission === "clipboard-sanitized-write");
     settings = loadSettings(settingsFile);
+    zoom = sanitizeZoom(settings.zoom ?? DEFAULT_ZOOM);
     mainWindow = createMainWindow();
     void start();
   });

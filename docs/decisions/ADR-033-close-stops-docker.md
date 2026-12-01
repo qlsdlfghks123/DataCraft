@@ -1,6 +1,6 @@
 # ADR-033 — 앱 창을 닫으면 Docker Desktop과 WSL까지 끄기
 
-- 상태: 채택 (T48)
+- 상태: 일부 대체됨(ADR-037). PowerShell 실행기는 없앴고, 끄기 순서와 `DATACRAFT_CLOSE_MODE`는 데스크톱 앱의 Docker 방식(`apps/desktop/src/stack.ts`)에 남음
 - 관련: T24 (바탕화면 바로 가기, `scripts/open-app.ps1`), AGENTS.md 4절 (위험한 작업은 명시적 동의)
 - 계기: 2026-11-29 사용자 요청 "DataCraft를 끄면 VmmemWSL도 같이 꺼지게"
 

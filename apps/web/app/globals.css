@@ -157,14 +157,12 @@
   }
 }
 /*
- * Title bar and side menu (T49, ADR-034). In the installed window with the
- * operating system's title bar hidden ("window controls overlay"), Edge
- * reports the free part of the title bar through the titlebar-area-*
- * variables and draws its window buttons to the right of it. Elsewhere the
- * fallbacks make the bar an ordinary 40px toolbar.
+ * Title bar and side menu (T49). In the desktop window (ADR-035), which has
+ * no frame, the bar is the window's title bar and draws the window buttons
+ * itself; in a browser tab it is the app's top toolbar.
  */
 :root {
-  --title-bar-height: env(titlebar-area-height, 2.5rem);
+  --title-bar-height: 2.5rem;
 }
 
 .title-bar {
@@ -177,8 +175,6 @@
 
 .title-bar-area {
   height: 100%;
-  margin-left: env(titlebar-area-x, 0);
-  width: env(titlebar-area-width, 100%);
 }
 
 .title-bar :is(button, a, input, [role="button"]) {

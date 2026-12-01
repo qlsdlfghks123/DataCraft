@@ -2,7 +2,7 @@
 
 ## 1. 핵심 설계 결정(ADR)
 
-- **ADR-001 / Local-only:** Windows Docker Compose 기반. 외부 공개 포트는 `127.0.0.1:3000` 하나뿐이다. 모바일/원격 클라이언트와 클라우드 서비스는 범위 밖.
+- **ADR-001 / Local-only:** Windows 한 대에서만 돈다. 처음에는 Docker Compose 기반이었고(외부 공개 포트 `127.0.0.1:3000` 하나), 지금 기본 설치는 Docker 없이 도는 데스크톱 앱이다(ADR-036·037, 모든 포트가 `127.0.0.1`). Compose는 개발·점검·되돌아가기용으로 남는다. 모바일/원격 클라이언트와 클라우드 서비스는 범위 밖.
 - **ADR-002 / No runtime LLM — 대체됨(ADR-020):** 분석과 진단은 SQL, Polars, DuckDB, 검증 규칙 및 통계 알고리즘으로 구현한다. 모델 SDK·API 키·모델 서버를 런타임에 넣지 않는다. 핵심 기능에는 이 원칙이 그대로 남고, 선택 기능인 AI 도우미만 ADR-020이 예외로 허용한다.
 - **ADR-003 / Split storage:** SQLite는 메타데이터와 작업 상태, DuckDB는 실제 데이터셋 행을 보관하며 원본과 내보내기는 볼륨 파일로 보관한다.
 - **ADR-004 / Single DuckDB owner:** 단일 API 프로세스가 내장 DuckDB 파일을 관리한다. 파일을 복수 프로세스에서 동시 read/write하지 않는다. 모든 연결과 쓰기 트랜잭션은 AnalyticsStore를 통해 관리하고 쓰기는 직렬화한다. Uvicorn worker=1. 자동 재시작/별도 CLI가 DB 파일을 동시에 열지 않도록 개발 스크립트에서 명시한다.
@@ -35,9 +35,11 @@
 - **ADR-030 / Dashboard print and chart images:** 대시보드 PDF는 브라우저 인쇄("PDF로 저장")로 만든다. 인쇄 스타일은 A4 가로에 앱 메뉴·버튼·필터 막대를 숨기고 적용한 필터를 문구로 남기며, 차트 SVG에 `viewBox`를 넣어 타일에 맞춰 줄인다. 차트 이미지는 그려진 SVG를 캔버스에 2배로 그려 PNG로 내려받는다. 서버 작업과 네트워크 요청이 없다. 상세: `docs/decisions/ADR-030-dashboard-print-and-chart-images.md`.
 - **ADR-031 / Pivot and window nodes:** `pivot`은 사용자가 적은 값(최대 50개, 값마다 새 열 이름)만 열로 펼치므로 결과 열이 데이터와 무관하게 설정으로 정해진다(목록에 없는 값의 행은 제외). 칸 계산은 `group_by`와 같다. `window`는 닫힌 여섯 계산(누적합, 이전 행 값, 증감, 증감률, 순위, 비중)을 그룹(`partition_by`)과 순서(`order_by`)에 따라 새 열로 더하고, 행은 입력 순서로 되돌린다. 상세: `docs/decisions/ADR-031-pivot-and-window-nodes.md`.
 - **ADR-032 / Storage reset:** 설정 화면에서 저장 데이터를 처음 설치한 상태로 되돌린다. 카탈로그의 모든 기록(스키마는 유지), 분석 데이터베이스(파일을 새로 만듦), `uploads`·`exports` 파일을 지우고 `backups` 폴더와 `.env`는 남긴다. 기본으로 먼저 `backups/before-reset`에 `backup.ps1`과 같은 구성의 `.tar.gz`·`.sha256`을 쓰며(`restore.ps1 -Replace`로 복원), 백업이 안 되면 아무것도 지우지 않는다. 확인 문구는 서버도 검사하고, 파이프라인·SQL 실행 중이면 거부한다. 상세: `docs/decisions/ADR-032-storage-reset.md`.
-- **ADR-033 / Close stops Docker:** 바탕화면 아이콘으로 연 Edge 앱 창은 앱 전용 프로필을 쓰고, 실행기(`scripts/open-app.ps1`)가 그 창을 지켜보다 마지막 창이 닫히면 앱 컨테이너를 `stop`하고(볼륨 그대로) `docker desktop stop`, 실행 중인 WSL 배포판이 없으면 `wsl --shutdown`으로 VmmemWSL까지 내린다. 다른 컨테이너가 돌고 있으면 Docker Desktop을 끌지 묻는다(`DATACRAFT_CLOSE_MODE=ask|docker|app|none`). 상세: `docs/decisions/ADR-033-close-stops-docker.md`.
+- **ADR-033 / Close stops Docker — 일부 대체됨(ADR-037):** 창을 닫으면 앱 컨테이너를 `stop`하고(볼륨 그대로) `docker desktop stop`, 실행 중인 WSL 배포판이 없으면 `wsl --shutdown`으로 VmmemWSL까지 내린다. 다른 컨테이너가 돌고 있으면 Docker Desktop을 끌지 묻는다(`DATACRAFT_CLOSE_MODE=ask|docker|app|none`). 처음에는 PowerShell 실행기(`scripts/open-app.ps1`)가 Edge 앱 창을 지켜봤고, 지금은 데스크톱 앱의 Docker 방식(`apps/desktop/src/stack.ts`)에만 남았다. 상세: `docs/decisions/ADR-033-close-stops-docker.md`.
+- **ADR-034 / Title bar — 일부 대체됨(ADR-035, ADR-037):** 로고(`app/icon.svg`)와 앱 자체 제목 표시줄(사이드바 숨기기, 뒤로·앞으로, 현재 메뉴). 처음에는 Edge 설치형 앱의 Window Controls Overlay로 Windows 제목 표시줄을 숨겼고, 지금은 데스크톱 창의 제목 표시줄이자 브라우저 탭의 위쪽 도구 막대다. 상세: `docs/decisions/ADR-034-app-window-title-bar.md`.
 - **ADR-035 / Electron desktop window:** `apps/desktop`의 Electron 창이 Edge 앱 창과 PowerShell 실행기를 대신한다(백엔드는 Docker 그대로). 프레임 없는 창이고 제목 표시줄이 preload의 `window.datacraftDesktop`으로 최소화·최대화·닫기를 그린다. 켜기·끄기는 ADR-033 순서를 `src/stack.ts`로 옮겼고, 실행 중 작업·저장 안 한 편집이 있으면 닫기 전에 묻는다. 앱 주소 밖 이동과 새 창은 막는다. 설치 파일은 electron-builder `dir` + `makensis`(현재 사용자 설치, 자동 업데이트 없음). 상세: `docs/decisions/ADR-035-electron-desktop-window.md`.
 - **ADR-036 / Desktop without Docker:** 실행 환경을 담은 설치 파일에서는 Electron이 API(`python -m app.local_server api`, 127.0.0.1:8210), 웹(standalone `server.js`, 127.0.0.1:3210), 선택적으로 AI 중계(127.0.0.1:8211)를 직접 띄운다. Docker 격리는 루프백 전용, 실행마다 만드는 종료·중계 토큰, 부모 감시, Job Object 메모리 상한(4GB), storage 잠금 파일로 대신한다. 데이터는 `%LOCALAPPDATA%\DataCraftStudio\storage`이고, 처음 켤 때 Docker 볼륨에서 옮길지 묻는다(볼륨은 남김). 상세: `docs/decisions/ADR-036-desktop-without-docker.md`.
+- **ADR-037 / Desktop app is the install:** 기본 설치는 데스크톱 앱(Docker 없이)이다. PowerShell 실행기와 Edge 설치형 웹 앱(매니페스트, 설치 단추, Window Controls Overlay CSS)은 지웠다. preload가 알려 주는 `window.datacraftDesktop.backend`에 따라 설정 화면의 저장 위치·백업·복원 안내가 storage 폴더용(`desktop-*.ps1`)이나 Docker 볼륨용으로 바뀐다. 데스크톱 창은 페이지를 기본 90%로 그리고(T53, Windows 배율이 큰 화면 대응) 사용자가 고른 배율을 기억한다. 상세: `docs/decisions/ADR-037-desktop-app-is-the-install.md`.
 
 ## 2. 시스템 구조
 
@@ -54,6 +56,8 @@ flowchart LR
   A -.->|optional: profile ai, internal ai_link| R[ai-relay: no data, no volume]
   R -.->|ai_egress| O[api.openai.com]
 ```
+
+데스크톱 앱(기본 설치, ADR-036)에서는 그림의 `Windows Browser` 자리에 Electron 창이 있고, 웹(`127.0.0.1:3210`)·API(`127.0.0.1:8210`)·선택적 AI 중계(`127.0.0.1:8211`)가 Compose 서비스 대신 앱이 띄운 프로세스다. 구조와 같은 출처 `/backend/*` 경로는 같고, 아래는 Docker Compose로 띄울 때의 배치다.
 
 `compose.yaml`은 기본으로 `web`, `api` 2개 서비스를 둔다. `api`는 호스트에 공개하지 않고 Compose 내부 네트워크로만 접근시킨다. 선택 기능인 AI 도우미(ADR-020)를 켜면(`.env`의 `COMPOSE_PROFILES=ai`) 세 번째 서비스 `ai-relay`가 더해진다. `api`와 `ai-relay`만 internal 네트워크 `ai_link`로 이어지고, `ai-relay`만 외부로 나가는 네트워크 `ai_egress`에 속한다. 프로필을 켜지 않으면 서비스와 네트워크 경로는 v1.0.1과 같다.
 
@@ -72,7 +76,7 @@ Next.js는 `/backend/:path*` 요청을 `http://api:8000/api/v1/:path*`로 rewrit
   backups/
 ```
 
-실제 디스크에 생성하는 원본 파일명은 서버 UUID를 기준으로 하고, 사용자 파일명은 표시용 메타데이터로만 저장한다. `/app/storage`는 Docker named volume에 바인딩한다.
+실제 디스크에 생성하는 원본 파일명은 서버 UUID를 기준으로 하고, 사용자 파일명은 표시용 메타데이터로만 저장한다. 데스크톱 앱에서는 이 구성이 `%LOCALAPPDATA%\DataCraftStudio\storage`에 있고, Docker에서는 `/app/storage`를 named volume에 바인딩한다.
 
 ## 3. 저장소 구조
 
@@ -105,6 +109,7 @@ datacraft-studio/
       lib/types/
       package.json
       next.config.ts
+    desktop/            # Electron 창, 설치 파일, 실행 환경 빌드 (ADR-035~037)
     api/
       app/
         main.py
@@ -132,8 +137,10 @@ datacraft-studio/
     e2e/
     fixtures/
   scripts/
-    backup.ps1
+    backup.ps1           # Docker 볼륨
     restore.ps1
+    desktop-backup.ps1   # 데스크톱 앱의 storage 폴더
+    desktop-restore.ps1
     smoke-test.ps1
   docs/
     decisions/
