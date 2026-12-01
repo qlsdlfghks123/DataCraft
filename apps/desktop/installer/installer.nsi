@@ -2,8 +2,8 @@
 ;
 ; A per-user installer: no administrator rights, installs to
 ; %LOCALAPPDATA%\Programs\DataCraft Studio, and puts "DataCraft Studio"
-; shortcuts on the desktop and in the Start menu (replacing the ones
-; scripts/create-shortcut.ps1 made). It never touches the app's data: the
+; shortcuts on the desktop and in the Start menu (replacing same-named ones,
+; such as those of the retired PowerShell launcher). It never touches the app's data: the
 ; Docker volume, the project folder and %LOCALAPPDATA%\DataCraftStudio (with
 ; the storage folder of ADR-036) stay as they are, also when uninstalling.
 ;

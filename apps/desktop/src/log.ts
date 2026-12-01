@@ -12,8 +12,8 @@ function stamp(date: Date): string {
 }
 
 /**
- * Appends to %LOCALAPPDATA%\DataCraftStudio\launcher.log, the file the
- * PowerShell launcher wrote (ADR-033), and rotates it at 256 KB. Only steps
+ * Appends to %LOCALAPPDATA%\DataCraftStudio\launcher.log (the name the
+ * retired PowerShell launcher of ADR-033 used), and rotates it at 256 KB. Only steps
  * and container names are written, never data.
  */
 export function createLogger(file: string, project: string): (text: string) => void {

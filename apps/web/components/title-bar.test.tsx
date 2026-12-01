@@ -124,18 +124,4 @@ describe("TitleBar in the desktop window", () => {
     act(() => notify(false));
     expect(screen.getByRole("button", { name: "최대화" })).toBeTruthy();
   });
-
-  it("does not offer installing the app", async () => {
-    installBridge();
-    render(<TitleBar />);
-    await screen.findByRole("button", { name: "최소화" });
-    act(() => {
-      const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
-        prompt: () => Promise.resolve(),
-        userChoice: Promise.resolve(),
-      });
-      window.dispatchEvent(event);
-    });
-    expect(screen.queryByRole("button", { name: "앱으로 설치" })).toBeNull();
-  });
 });

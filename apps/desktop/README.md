@@ -11,9 +11,10 @@ Electron 창 하나로 DataCraft Studio를 엽니다(ADR-035). 설치 파일에 
 | `src/stack.ts` | Docker 켜기·끄기 순서(ADR-033을 옮김). 시스템 호출은 모두 주입받아 테스트한다 |
 | `src/local.ts` | Docker 없이 API·웹·AI 중계를 띄우고 끄는 순서(ADR-036) |
 | `src/migrate.ts` | Docker 볼륨의 데이터를 storage 폴더로 옮기기(backup.ps1 → 체크섬 → tar 풀기 → 옮기기) |
+| `src/zoom.ts` | 화면 크기(T53): 기본 90%, 고를 수 있는 단계, 기억한 값 검사 |
 | `scripts/build-runtime.mjs` | 실행 환경 만들기: Windows용 Python 3.14 + uv.lock 패키지, API 코드, 웹 standalone(`build/runtime`) |
 | `static/web-launch.js` | 웹 서버를 띄우고 앱이 사라지면 함께 끝내는 시작 파일(실행 환경의 `web/launch.js`) |
-| `src/preload.ts` | 페이지에 내놓는 다리(창 단추 다섯 함수, 시작 화면에서만 다시 시도·폴더 고르기) |
+| `src/preload.ts` | 페이지에 내놓는 다리(창 단추 다섯 함수, 실행 방식 `backend`, 화면 크기, 시작 화면에서만 다시 시도·폴더 고르기) |
 | `static/start.*` | 시작·정리 화면(앱에 담긴 파일, 네트워크 없음) |
 | `installer/installer.nsi` | 현재 사용자용 설치 파일(NSIS) |
 
@@ -38,7 +39,15 @@ Windows용으로 받습니다. 웹은 `NEXT_DIST_DIR=.next-desktop`, `API_INTERN
 
 ## 데이터와 기록
 
-창의 설정(프로젝트 폴더, 실행 방식 `backend`, 창 크기)과 브라우저 저장소는 `%LOCALAPPDATA%\DataCraftStudio\desktop`,
+창의 설정(프로젝트 폴더, 실행 방식 `backend`, 창 크기, 화면 크기 `zoom`)과 브라우저 저장소는 `%LOCALAPPDATA%\DataCraftStudio\desktop`,
 켜기·끄기 기록은 `%LOCALAPPDATA%\DataCraftStudio\launcher.log`(`[desktop]` 표시)에 있습니다. Docker 없이 실행할 때 앱
 데이터는 `%LOCALAPPDATA%\DataCraftStudio\storage`, 서버 기록은 `logs\api.log`·`web.log`·`relay.log`에 있고, Docker 방식의
 데이터는 Docker 볼륨에 있습니다. 설치·제거는 이 폴더들과 Docker 볼륨, 프로젝트 폴더를 건드리지 않습니다.
+
+## 화면 크기 (T53)
+
+Windows는 창을 디스플레이 배율(노트북은 흔히 150%)만큼 키우므로, 1920px 화면에서도 페이지가 쓰는 너비는 약 1280 CSS px다.
+화면은 1440px 너비로 설계했으므로 창은 페이지를 기본 90%(`webPreferences.zoomFactor`)로 그린다. Ctrl + 마우스 휠
+(`zoom-changed`), Ctrl + `+`/`-`, 설정 화면의 "화면 크기"(`window:set-zoom`)가 `ZOOM_STEPS`의 다음 단계로 바꾸고, 값은
+`settings.json`의 `zoom`에 남는다. Ctrl + `0`은 기본값으로 돌아간다. Chromium은 배율을 주소(출처)마다 따로 두므로 이동할
+때마다(`did-navigate`) 다시 맞춘다.

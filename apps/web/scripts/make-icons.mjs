@@ -4,8 +4,8 @@
 //
 // Needs Playwright with a Chromium build (tests/e2e installs one); NODE_PATH
 // may point at it. Writes app/favicon.ico (16-256 px, also the icon of the
-// desktop shortcut and the launcher window), app/apple-icon.png and the
-// manifest icons in public/icons/. Run it again after changing icon.svg.
+// desktop app, its installer and its shortcuts) and app/apple-icon.png. Run it
+// again after changing icon.svg.
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,11 +16,6 @@ const { chromium } = require("playwright");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const svg = readFileSync(path.join(root, "app/icon.svg"), "utf8");
-// Maskable: the background fills the square and the mark stays inside the
-// 80 % safe zone that launchers may crop to a circle.
-const maskable = svg
-  .replace('rx="14"', 'rx="0"')
-  .replace('<g fill=', '<g transform="translate(6.4 6.4) scale(0.8)" fill=');
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ deviceScaleFactor: 1 });
@@ -58,8 +53,5 @@ const images = [];
 for (const size of sizes) images.push({ size, png: await render(svg, size) });
 writeFileSync(path.join(root, "app/favicon.ico"), ico(images));
 writeFileSync(path.join(root, "app/apple-icon.png"), await render(svg, 180));
-writeFileSync(path.join(root, "public/icons/icon-192.png"), await render(svg, 192));
-writeFileSync(path.join(root, "public/icons/icon-512.png"), await render(svg, 512));
-writeFileSync(path.join(root, "public/icons/icon-maskable-512.png"), await render(maskable, 512));
 await browser.close();
 console.log("icons written");

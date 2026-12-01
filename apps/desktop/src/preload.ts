@@ -16,7 +16,28 @@ function subscribe<T>(channel: string, listener: Listener<T>): () => void {
   };
 }
 
+type Info = { backend: "local" | "docker"; zoom: number; zoomSteps: number[]; defaultZoom: number };
+
+let info: Info | null = null;
+try {
+  info = ipcRenderer.sendSync("window:info") as Info | null;
+} catch {
+  info = null;
+}
+
+// Ctrl + wheel or Ctrl +/- change the zoom outside the page; keep the value current.
+ipcRenderer.on("window:zoom", (_event: IpcRendererEvent, value: number) => {
+  if (info) info.zoom = value;
+});
+
 const desktop: Record<string, unknown> = {
+  /** "local" without Docker (ADR-036) or "docker"; null when not known. */
+  backend: info?.backend ?? null,
+  zoomSteps: info?.zoomSteps ?? [],
+  defaultZoom: info?.defaultZoom ?? 1,
+  getZoom: (): number => info?.zoom ?? 1,
+  setZoom: (factor: number) => ipcRenderer.send("window:set-zoom", factor),
+  onZoomChange: (listener: Listener<number>) => subscribe("window:zoom", listener),
   minimize: () => ipcRenderer.send("window:minimize"),
   toggleMaximize: () => ipcRenderer.send("window:toggle-maximize"),
   close: () => ipcRenderer.send("window:close"),

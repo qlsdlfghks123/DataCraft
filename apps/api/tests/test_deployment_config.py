@@ -28,7 +28,7 @@ FIXED = {
     "DATACRAFT_INTERNAL_HOSTS",
     "DATACRAFT_AI_RELAY_URL",
 }
-# Read by the desktop launcher on this computer (ADR-033/035), not by any service.
+# Read by the desktop app on this computer (its Docker mode, ADR-033/035), not by any service.
 LAUNCHER = {"DATACRAFT_CLOSE_MODE"}
 REFERENCE = re.compile(r'"?\$\{([A-Z][A-Z0-9_]*):-([^}]*)\}"?')
 

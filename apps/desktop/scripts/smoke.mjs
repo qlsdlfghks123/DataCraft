@@ -90,6 +90,40 @@ console.log("window calls:", calls.join(", "));
 if (!calls.includes("maximize") || !calls.includes("minimize")) await fail("window buttons did not reach the window");
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].restore());
 
+// The page is drawn at 90 % by default (T53); the settings screen changes it,
+// the window remembers it, and Ctrl+0 goes back to the default.
+const zoomOf = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
+const startZoom = await zoomOf();
+console.log("zoom:", startZoom);
+if (Math.abs(startZoom - 0.9) > 0.001) await fail(`default zoom is ${startZoom}, not 0.9`);
+const backendInfo = await page.evaluate(() => window.datacraftDesktop?.backend ?? null);
+console.log("backend:", backendInfo);
+if (local && backendInfo !== "local") await fail(`the page was told backend ${backendInfo}`);
+await page.getByRole("link", { name: "설정" }).click();
+await page.getByRole("heading", { name: "화면 크기" }).waitFor({ timeout: 30_000 });
+if (local) await page.getByText("%LOCALAPPDATA%\\DataCraftStudio\\storage").first().waitFor({ timeout: 10_000 });
+await page.getByRole("heading", { name: "화면 크기" }).scrollIntoViewIfNeeded();
+await page.screenshot({ path: path.join(here, "..", "dist", "smoke-settings.png") });
+await page.getByRole("button", { name: "80%" }).click();
+await page.waitForTimeout(300);
+if (Math.abs((await zoomOf()) - 0.8) > 0.001) await fail("choosing 80% did not zoom the window");
+if (local) {
+  const saved = JSON.parse(fs.readFileSync(path.join(dataRoot, "DataCraftStudio", "desktop", "settings.json"), "utf8"));
+  if (saved.zoom !== 0.8) await fail(`settings.json zoom is ${saved.zoom}`);
+}
+// A key press as the window receives it (Playwright's keyboard goes straight to the page).
+await app.evaluate(({ BrowserWindow }) => {
+  const contents = BrowserWindow.getAllWindows()[0].webContents;
+  contents.sendInputEvent({ type: "keyDown", keyCode: "0", modifiers: ["control"] });
+  contents.sendInputEvent({ type: "keyUp", keyCode: "0", modifiers: ["control"] });
+});
+await page.waitForTimeout(300);
+if (Math.abs((await zoomOf()) - 0.9) > 0.001) await fail("Ctrl+0 did not go back to 90%");
+if ((await page.getByRole("button", { name: "90% (기본)" }).getAttribute("aria-pressed")) !== "true") {
+  await fail("the settings screen did not follow Ctrl+0");
+}
+console.log("zoom: ok");
+
 // Other sites never open inside the window.
 await page.evaluate(() => {
   window.location.href = "https://example.com/";

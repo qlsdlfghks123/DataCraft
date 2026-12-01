@@ -8,7 +8,7 @@ import { isProjectDir, loadSettings, parseEnvFile, parseProjectEnv, sanitizeWind
 import { countActiveWork } from "./work";
 
 describe("parseProjectEnv", () => {
-  it("reads WEB_PORT and DATACRAFT_CLOSE_MODE like open-app.ps1", () => {
+  it("reads WEB_PORT and DATACRAFT_CLOSE_MODE", () => {
     const env = parseProjectEnv("WEB_PORT=3100\r\nDATACRAFT_CLOSE_MODE=Docker\r\nOPENAI_API_KEY=x\r\n");
     assert.equal(env.webPort, 3100);
     assert.equal(env.closeMode, "docker");

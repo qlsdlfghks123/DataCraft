@@ -1,12 +1,14 @@
 # DataCraft Studio
 
-**Windows PC 한 대에서 외부 서비스 없이 동작하는 로컬 데이터 분석 웹앱.**
+**Windows PC 한 대에서 외부 서비스 없이 동작하는 로컬 데이터 분석 앱.** 설치 파일 하나로 설치하는 데스크톱 앱이며
+Docker 없이 실행됩니다(2절).
 
 > **현재 상태: v1.1.0.** `TASKS.md`의 T00~T29와 T34~T39(AI 도우미)가 구현·검증되었습니다. 파일을 불러와
 > 검증하고, 시각적 파이프라인으로 정리하고, 읽기 전용 SQL과 차트·대시보드로 확인하고, CSV/Parquet로
 > 내보내고, 데이터를 백업·복원할 수 있습니다. 기본 설치(AI 도우미를 켜지 않은 경우)에서는 실행 중에 외부 LLM
-> API, 클라우드, 계정, 텔레메트리, 인터넷 연결을 쓰지 않습니다. 인터넷은 Docker 이미지를 처음 만들 때(패키지
-> 내려받기)만 필요합니다. 선택 기능인 AI 도우미(6절)를 켠 경우에만 중계 컨테이너가 OpenAI API를 부릅니다.
+> API, 클라우드, 계정, 텔레메트리, 인터넷 연결을 쓰지 않습니다. 데스크톱 설치 파일은 실행 환경을 모두 담고 있어
+> 인터넷이 필요 없고, Docker로 실행할 때만 이미지를 처음 만들 때(패키지 내려받기) 인터넷이 필요합니다. 선택 기능인
+> AI 도우미(6절)를 켠 경우에만 중계가 OpenAI API를 부릅니다.
 
 ## 1. 할 수 있는 일
 
@@ -34,41 +36,50 @@ SQL 실행 이력, 내보낸 SQL 결과 파일의 목록(한 시간 뒤 지워�
 
 ## 2. 설치 (Windows 10/11)
 
+기본 설치는 **데스크톱 앱**입니다(ADR-035~037). 설치 파일 하나에 실행 환경(Python과 분석 패키지, 웹 서버)이 들어
+있어 Docker Desktop 없이, 인터넷 없이 실행됩니다. Docker Compose로 띄우는 방법은 개발·자동 점검과 브라우저 탭에서
+쓰는 경우를 위해 남아 있습니다(아래 'Docker로 실행').
+
 ### 준비물
 
-- **Docker Desktop**(Compose 포함, WSL 2 백엔드). 설치 후 한 번 실행해 엔진이 켜져 있어야 합니다.
-- **Git**(저장소를 받을 때). 압축본을 받았다면 없어도 됩니다.
-- 메모리 8 GB 이상 권장(API 컨테이너 상한 기본 4 GB). 디스크 여유 공간: 이미지 약 1.2 GB와 빌드
-  캐시, 그리고 불러올 데이터의 몇 배.
-- 최신 Chromium 계열 브라우저(Edge, Chrome).
+- Windows 10(1803 이후) 또는 11, 64비트. 관리자 권한은 필요 없습니다.
+- 이 저장소(프로젝트 폴더). 앱이 `.env` 설정을 여기서 읽고, 백업·복원 스크립트도 여기에 있습니다. Git으로 받거나
+  압축본을 풉니다.
+- 메모리 8 GB 이상 권장(분석 서버 메모리 상한 기본 4 GB). 디스크 여유 공간: 설치 폴더 약 1 GB와, 불러올 데이터의 몇 배.
 
 ### 설치와 첫 실행
 
+1. `DataCraft-Studio-Setup-<버전>.exe`를 실행합니다. 현재 사용자에게 설치되고(`%LOCALAPPDATA%\Programs\DataCraft Studio`),
+   바탕화면과 시작 메뉴에 "DataCraft Studio" 아이콘이 생깁니다. Windows가 'Windows의 PC 보호' 창을 띄우면 '추가 정보 →
+   실행'을 누릅니다(서명하지 않은 설치 파일).
+2. 처음 켤 때 한 번 프로젝트 폴더(`compose.yaml`이 있는 이 폴더)를 고릅니다. 다음부터는 바로 엽니다.
+3. 예전에 Docker로 쓰던 데이터가 있으면 처음 켤 때 옮길지 묻습니다(3절 '데스크톱 앱').
+4. 몇 초 뒤 앱 창이 열립니다. 설정 화면의 "서비스 상태"에서 분석 서버가 `정상`, 저장 공간·데이터베이스가 `사용 가능`,
+   저장 데이터 일관성이 `정상`인지 봅니다.
+
+(선택) 저장소에 든 합성 예제 `tests/fixtures/sales.csv`, `tests/fixtures/products.csv`를 데이터셋 화면에서 올려 봅니다.
+기대값은 `tests/fixtures/README.md`에 있습니다. 설치 파일을 직접 만드는 방법은 `apps/desktop/README.md`(`npm run dist`)에
+있습니다.
+
+### Docker로 실행 (개발·점검·브라우저용)
+
+Docker Desktop(Compose 포함, WSL 2 백엔드)과 최신 Chromium 계열 브라우저(Edge, Chrome)가 필요합니다. 프로젝트 폴더의
 PowerShell에서:
 
 ```powershell
-git clone <저장소 주소> datacraft-studio
-cd datacraft-studio
 docker compose up --build -d
 docker compose ps
 ```
 
-처음 빌드는 패키지를 내려받느라 몇 분 걸립니다. `docker compose ps`에서 `api`와 `web`이 모두
-`(healthy)`가 되면 브라우저에서 **http://localhost:3000** 을 엽니다. AI 도우미를 켜지 않으면 그 뒤로는 인터넷 없이 실행됩니다.
+처음 빌드는 패키지를 내려받느라 몇 분 걸립니다(이미지 약 1.2 GB). `docker compose ps`에서 `api`와 `web`이 모두
+`(healthy)`가 되면 브라우저에서 **http://localhost:3000** 을 엽니다. 웹·프록시 응답, `127.0.0.1` 바인딩, API 비공개,
+Host/Origin/CSRF 정책은 아래 명령으로 한 번에 점검합니다(데이터를 바꾸지 않음).
 
-설치 확인:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
+```
 
-1. 설정 화면의 "서비스 상태"에서 분석 서버가 `정상 · v1.1.0`, 저장 공간·데이터베이스가 `사용 가능`, 저장
-   데이터 일관성이 `정상`인지 봅니다.
-2. (선택) 웹·프록시 응답, `127.0.0.1` 바인딩, API 비공개, Host/Origin/CSRF 정책을 한 번에 점검합니다.
-   데이터를 바꾸지 않습니다.
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts/smoke-test.ps1
-   ```
-
-3. (선택) 저장소에 든 합성 예제 `tests/fixtures/sales.csv`, `tests/fixtures/products.csv`를 데이터셋
-   화면에서 올려 봅니다. 기대값은 `tests/fixtures/README.md`에 있습니다.
+데스크톱 앱과 Docker는 데이터를 따로 둡니다(4절). 한 PC에서 두 방식을 번갈아 쓰면 데이터가 갈라집니다.
 
 ### 처음 쓰는 순서
 
@@ -105,6 +116,51 @@ docker compose ps
 
 ## 3. 시작·종료·업데이트
 
+### 데스크톱 앱
+
+아이콘을 누르면 앱이 분석 서버(API)와 웹 서버를 직접 띄우고(`127.0.0.1:8210`, `3210`) 창을 엽니다. Docker Desktop과
+WSL을 켜지 않으므로 VmmemWSL이 생기지 않고, 켜는 데 몇 초면 됩니다. 아이콘을 다시 누르면 열린 창이 앞으로 옵니다.
+
+**창을 닫으면 앱도 꺼집니다.** 분석 서버는 하던 일을 정리하고 저장소를 닫은 뒤 끝나며, 다른 프로그램과 Docker는
+건드리지 않습니다. 실행 중인 가져오기·파이프라인이 있거나 저장하지 않은 편집이 있으면 닫기 전에 묻습니다.
+
+**창.** Windows 제목 표시줄 대신 앱의 제목 표시줄이 사이드바 숨기기, 뒤로·앞으로, 최소화·최대화·닫기를 그립니다.
+빈 곳을 끌어 창을 옮기고 두 번 눌러 최대화합니다. 뒤로·앞으로는 Alt+←/→와 마우스 옆 단추로, 새로 고침은 F5로 합니다.
+
+**화면 크기(T53).** 앱은 기본으로 90% 크기로 그립니다. Windows의 배율(디스플레이 설정의 '배율', 노트북은 흔히 150%)이
+크면 앱이 쓰는 화면 너비가 좁아져 글자와 여백이 크게 보이기 때문입니다. 설정 화면의 "화면 크기"에서 67~150% 중에
+고르거나 Ctrl + 마우스 휠, Ctrl + `+`/`-`로 바꾸며, Ctrl + `0`은 기본(90%)으로 돌아갑니다. 고른 크기는 다음에 열 때도
+유지됩니다.
+
+**처음 켤 때 데이터 옮기기.** 저장 폴더(`%LOCALAPPDATA%\DataCraftStudio\storage`)가 비어 있고 Docker가 설치돼 있으면
+Docker에 있는 데이터를 옮길지 묻습니다. '옮기기'는 Docker Desktop을 한 번 켜서 `scripts/backup.ps1`로 볼륨을 복사하고
+(`%LOCALAPPDATA%\DataCraftStudio\backups`에 .tar.gz와 .sha256이 남음), 체크섬을 확인한 뒤 저장 폴더에 풀고 Docker를 다시
+끕니다. Docker 볼륨은 지우지 않습니다. '빈 상태로 시작'은 아무것도 옮기지 않습니다.
+
+**기록.** 켜기·끄기는 `%LOCALAPPDATA%\DataCraftStudio\launcher.log`(`[desktop]`), 각 서버의 기록은 같은 폴더의
+`logs\api.log`·`web.log`·`relay.log`에 남습니다(데이터 값·쿼리 문장은 기록하지 않음).
+
+**업데이트.** 앱을 닫고 백업한 뒤(4절), 새 설치 파일을 실행해 덮어 설치합니다. 저장 폴더와 설정은 그대로이고, 분석
+서버가 시작할 때 카탈로그를 최신 스키마로 자동 마이그레이션합니다(바꾸기 전 사본은 저장 폴더의 `backups\`). 프로젝트
+폴더의 스크립트도 새 버전으로 받으려면 `git pull`을 합니다. `docker compose up --build -d`는 필요 없습니다. 업데이트 뒤
+문제가 있으면 이전 설치 파일로 다시 설치하고 업데이트 전 백업을 `-Replace`로 복원합니다.
+
+**제거.** Windows 설정 → 앱에서 "DataCraft Studio"를 제거합니다. 저장 폴더, 기록, 프로젝트 폴더, Docker 볼륨은 지우지
+않습니다(완전히 지우기는 4절).
+
+**Docker 방식으로 돌아가기.** `%LOCALAPPDATA%\DataCraftStudio\desktop\settings.json`의 `backend`를 `"docker"`로 바꾸면
+데스크톱 앱이 Docker Desktop과 Compose 스택을 켜고 `http://localhost:<WEB_PORT>`를 엽니다(ADR-035). 이때 창을 닫으면
+`.env`의 `DATACRAFT_CLOSE_MODE`대로 정리합니다(ADR-033). 옮긴 뒤 두 방식을 번갈아 쓰면 데이터가 갈라집니다.
+
+| `DATACRAFT_CLOSE_MODE` | Docker 방식에서 창을 닫으면 |
+| --- | --- |
+| `ask` (기본) | 앱 컨테이너를 멈추고 Docker Desktop·WSL까지 끕니다. 다른 컨테이너가 돌고 있으면 Docker Desktop을 끌지 묻습니다. |
+| `docker` | 묻지 않고 앱, Docker Desktop, WSL을 끕니다(다른 컨테이너도 멈춤). |
+| `app` | 앱 컨테이너를 멈추고, 다른 컨테이너가 없을 때만 Docker Desktop·WSL을 끕니다. |
+| `none` | 아무것도 끄지 않습니다. |
+
+### Docker로 실행할 때
+
 프로젝트 폴더의 PowerShell에서:
 
 ```powershell
@@ -114,87 +170,8 @@ docker compose ps                     # 상태
 docker compose logs --tail=100 api    # API 로그(데이터 값·쿼리 문장은 기록하지 않음)
 ```
 
-컨테이너는 `restart: unless-stopped`라서 `docker compose down`으로 멈추지 않는 한 Docker Desktop이
-켜질 때 함께 시작됩니다.
-
-### 데스크톱 앱(Electron)으로 열기 (ADR-035)
-
-`DataCraft-Studio-Setup-<버전>.exe`를 실행하면 관리자 권한 없이 현재 사용자에게 설치되고, 바탕화면과 시작
-메뉴의 "DataCraft Studio" 아이콘이 데스크톱 앱으로 바뀝니다. 처음 실행할 때 Windows가 'Windows의 PC 보호'
-창을 띄우면 '추가 정보 → 실행'을 누릅니다(서명하지 않은 설치 파일). 처음 켤 때 한 번 프로젝트 폴더(`compose.yaml`이
-있는 이 폴더)를 고르면 다음부터는 바로 엽니다.
-
-앱은 아래 아이콘 실행기와 똑같이 Docker Desktop과 앱 컨테이너를 켜고, 창을 닫으면 같은 규칙(`DATACRAFT_CLOSE_MODE`)
-으로 끕니다. 다른 점은 창입니다. Windows 제목 표시줄이 없고, 최소화·최대화·닫기 단추까지 앱의 제목 표시줄이
-그립니다. Edge에서 앱을 설치하거나 ˄ 단추를 누를 필요가 없습니다. 실행 중인 가져오기·파이프라인이 있거나 저장하지
-않은 편집이 있으면 닫기 전에 묻습니다. 창 단추는 웹 이미지에 들어 있으므로, 업데이트 뒤
-`docker compose up --build -d`로 다시 만들어야 보입니다. 설치 파일은 `apps/desktop`에서 `npm run dist`로 만듭니다
-(`apps/desktop/README.md`). 제거는 Windows 설정의 '앱'에서 하며, 데이터와 이 폴더는 지우지 않습니다.
-
-### Docker 없이 실행 (ADR-036)
-
-설치 파일에 실행 환경(Python과 API 패키지, 웹 서버)이 들어 있으면 데스크톱 앱은 Docker 없이 실행됩니다. 아이콘을
-누르면 앱이 API와 웹 서버를 직접 띄우고(`127.0.0.1:3210`, `8210`), 창을 닫으면 둘 다 끕니다. Docker Desktop과 WSL을
-켜지 않으므로 VmmemWSL이 생기지 않고, 켜는 데 몇 초면 됩니다. 데이터는 `%LOCALAPPDATA%\DataCraftStudio\storage`,
-각 서버의 기록은 같은 폴더의 `logs`에 있습니다.
-
-처음 켤 때 storage 폴더가 비어 있으면 Docker에 있는 데이터를 옮길지 묻습니다. '옮기기'를 고르면 Docker Desktop을 한 번
-켜서 `scripts/backup.ps1`로 볼륨을 복사하고(`%LOCALAPPDATA%\DataCraftStudio\backups`에 .tar.gz와 .sha256이 남음),
-체크섬을 확인한 뒤 storage 폴더에 풀고, Docker를 닫기 방식대로 끕니다. Docker 볼륨은 지우지 않습니다. 'Docker 방식으로
-계속'을 고르거나 `%LOCALAPPDATA%\DataCraftStudio\desktop\settings.json`의 `backend`를 `"docker"`로 바꾸면 위의 Docker
-방식으로 돌아갑니다. 옮긴 뒤 두 방식을 번갈아 쓰면 데이터가 갈라집니다.
-
-백업과 복원은 storage 폴더용 스크립트를 씁니다(앱을 닫은 뒤).
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/desktop-backup.ps1
-powershell -ExecutionPolicy Bypass -File scripts/desktop-restore.ps1 -Archive <파일>.tar.gz
-```
-
-`.env`의 API 설정과 AI 도우미(`COMPOSE_PROFILES=ai`와 `OPENAI_API_KEY`)는 프로젝트 폴더의 것을 그대로 읽습니다.
-새 버전은 새 설치 파일을 덮어 설치하며, `docker compose up --build -d`는 필요 없습니다.
-
-### 바탕화면 아이콘으로 열기
-
-한 번만 실행하면 바탕화면과 시작 메뉴에 "DataCraft Studio" 아이콘이 생깁니다.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/create-shortcut.ps1
-```
-
-아이콘을 누르면 `scripts/open-app.ps1`이 Docker Desktop이 꺼져 있으면 켜고, 앱이 멈춰 있으면 시작한 뒤,
-앱이 응답하면 주소창 없는 Edge 앱 창으로 엽니다(Edge가 없으면 기본 브라우저). 기다리는 동안 작은 진행 창이
-뜨고, 그 창을 닫으면 기다리기만 그만둡니다. 이미 있는 컨테이너를 시작할 뿐 새로 만들지 않으므로 아이콘을
-눌러 업데이트되지는 않습니다(업데이트는 아래 절차). 실패하면 원인과 이 문서의 해당 절을 알려 주는 창이
-뜹니다. 프로젝트 폴더를 옮겼으면 같은 명령을 다시 실행하고, 아이콘을 지우려면 `-Remove`를 붙입니다.
-
-**앱 창을 닫으면 앱도 꺼집니다(ADR-033).** 아이콘으로 연 창은 앱 전용 Edge 프로필(`%LOCALAPPDATA%\DataCraftStudio`)을
-쓰고, 실행기는 그 창이 모두 닫힐 때까지 뒤에서 기다립니다. 마지막 창을 닫으면 앱 컨테이너를 멈추고(지우지
-않으므로 데이터는 그대로), Docker Desktop을 끈 뒤 다른 WSL 배포판(Ubuntu 등)이 돌고 있지 않으면 `wsl --shutdown`
-으로 WSL 가상 머신(작업 관리자의 VmmemWSL)까지 내려 메모리를 돌려줍니다. Docker에서 다른 컨테이너가 돌고
-있으면 Docker Desktop까지 끌지 먼저 묻습니다. 그래서 다음에 열 때는 Docker Desktop부터 켜느라 1~2분 걸립니다.
-실행 중이던 파이프라인·가져오기는 창을 닫을 때 중단되므로 끝난 뒤 닫습니다. 동작은 `.env`의
-`DATACRAFT_CLOSE_MODE`로 바꿉니다.
-
-| 값 | 창을 닫으면 |
-| --- | --- |
-| `ask` (기본) | 앱을 멈추고 Docker Desktop·WSL까지 끕니다. 다른 컨테이너가 돌고 있으면 Docker Desktop을 끌지 묻습니다. |
-| `docker` | 묻지 않고 앱, Docker Desktop, WSL을 끕니다(다른 컨테이너도 멈춤). |
-| `app` | 앱을 멈추고, 다른 컨테이너가 없을 때만 Docker Desktop·WSL을 끕니다. |
-| `none` | 아무것도 끄지 않습니다(예전 동작). |
-
-**Windows 제목 표시줄 숨기기(ADR-034).** 아이콘으로 연 창 오른쪽 위의 "앱으로 설치"를 한 번 누르면 DataCraft가
-설치형 앱이 되고, 이후 아이콘은 설치된 앱 창을 엽니다. 그 창 위쪽 Edge 제목 표시줄의 ˄(제목 표시줄 숨기기) 단추를
-한 번 누르면 Windows 제목 표시줄이 사라지고 앱의 제목 표시줄(사이드바 숨기기, 뒤로, 앞으로)만 남습니다. 최소화·최대화·닫기
-단추는 그대로 오른쪽 위에 있고, 제목 표시줄의 빈 곳을 끌어 창을 옮깁니다. 설치 창에서 Edge가 바탕화면 바로 가기를
-따로 만들겠냐고 물으면 만들지 않는 것을 권합니다(그 아이콘은 Docker와 앱을 켜지 않습니다).
-
-무엇을 했는지는 `%LOCALAPPDATA%\DataCraftStudio\launcher.log`에 남습니다. 주소창에 `localhost:3000`을
-직접 쳐서 연 브라우저 탭은 지켜보지 않으므로 닫아도 아무것도 꺼지지 않습니다.
-
-### 업데이트
-
-먼저 백업하고, 새 코드를 받아 다시 빌드합니다.
+컨테이너는 `restart: unless-stopped`라서 `docker compose down`으로 멈추지 않는 한 Docker Desktop이 켜질 때 함께
+시작됩니다. 업데이트는 먼저 백업하고 새 코드를 받아 다시 빌드합니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/backup.ps1
@@ -202,17 +179,31 @@ git pull
 docker compose up --build -d
 ```
 
-API가 시작할 때 카탈로그(SQLite)가 최신 스키마로 자동 마이그레이션되며, 스키마를 바꾸기 전에 기존
-카탈로그 사본을 데이터 볼륨 안의 `backups/` 폴더(`/app/storage/backups/`)에 남깁니다. 기존 데이터를
-지우는 마이그레이션은 없습니다. 업데이트 뒤 문제가 있으면 이전 코드로 돌아가(`git checkout <이전 태그>`,
-`docker compose up --build -d`) 업데이트 전에 만든 백업을 `-Replace`로 복원합니다(4절).
+API가 시작할 때 카탈로그(SQLite)가 최신 스키마로 자동 마이그레이션되며, 스키마를 바꾸기 전에 기존 카탈로그 사본을
+데이터 볼륨 안의 `backups/` 폴더(`/app/storage/backups/`)에 남깁니다. 기존 데이터를 지우는 마이그레이션은 없습니다.
+업데이트 뒤 문제가 있으면 이전 코드로 돌아가(`git checkout <이전 태그>`, `docker compose up --build -d`) 업데이트 전에
+만든 백업을 `-Replace`로 복원합니다(4절).
 
-**주의:** `docker compose down -v`는 데이터 볼륨을 지우므로 쓰지 않습니다. Docker Desktop의
-"Reset to factory defaults"도 이미지와 볼륨(앱 데이터)을 지웁니다.
+**주의:** `docker compose down -v`는 데이터 볼륨을 지우므로 쓰지 않습니다. Docker Desktop의 "Reset to factory
+defaults"도 이미지와 볼륨(앱 데이터)을 지웁니다.
+
+### 예전 실행기와 Edge 앱 창에서 옮겨 온 경우
+
+바탕화면 아이콘 실행기(`scripts/open-app.ps1`, `create-shortcut.ps1`)와 Edge 설치형 앱 창(ADR-033, ADR-034)은 데스크톱
+앱으로 바뀌어 없어졌습니다(ADR-037). 데스크톱 앱 설치 파일이 같은 이름의 바탕화면·시작 메뉴 아이콘을 덮어씁니다. 예전
+방식이 남긴 것은 앱이 쓰지 않으므로 원하면 지웁니다.
+
+- **앱 전용 Edge 프로필:** `%LOCALAPPDATA%\DataCraftStudio\edge-datacraft-studio` 폴더. Edge 창을 모두 닫은 뒤 폴더를
+  지웁니다. 그 프로필에 설치한 DataCraft 웹 앱도 함께 사라집니다. 시작 메뉴에 Edge가 만든 DataCraft 항목이 따로 남아
+  있으면 그 항목을 마우스 오른쪽 단추로 눌러 '제거'합니다.
+- **Docker 볼륨:** `datacraft-studio_datacraft_storage`(옮기기 전 데이터). 데스크톱 앱으로 옮긴 데이터를 확인한 뒤에만
+  4절 '완전히 지우기'의 Docker 명령으로 지웁니다. Docker를 더 쓰지 않으면 Docker Desktop을 제거해도 됩니다.
 
 ## 4. 데이터 저장 위치와 백업·복원
 
-모든 데이터는 Docker 볼륨 `datacraft-studio_datacraft_storage`(컨테이너 안 `/app/storage`)에 있습니다.
+데이터는 실행 방식마다 한곳에 있고 폴더 구성은 같습니다. 데스크톱 앱(Docker 없이)은
+`%LOCALAPPDATA%\DataCraftStudio\storage` 폴더에, Docker로 실행하면 볼륨 `datacraft-studio_datacraft_storage`(컨테이너 안
+`/app/storage`)에 둡니다. 설치·업데이트·제거는 어느 쪽도 지우지 않습니다.
 
 | 위치 | 내용 |
 |---|---|
@@ -223,11 +214,35 @@ API가 시작할 때 카탈로그(SQLite)가 최신 스키마로 자동 마이�
 | `exports/.sql-results/` | SQL 결과 파일(한 시간 뒤·앱 재시작 때 지워짐, 백업에서 뺌) |
 | `backups/` | 마이그레이션 전 카탈로그 사본 |
 | `backups/before-reset/` | 설정 화면에서 저장 데이터를 초기화하기 전에 만든 백업(`.tar.gz`와 `.sha256`) |
-| `last-backup.json` | `backup.ps1`이 남긴 마지막 백업 기록(시각·파일 이름·크기) |
+| `last-backup.json` | 백업 스크립트가 남긴 마지막 백업 기록(시각·파일 이름·크기) |
+| `.datacraft.lock` | 데스크톱 앱이 실행 중이라는 표시(분석 서버가 잠가 둠) |
 
-설정 화면의 "데이터 저장 위치"에서 항목별 사용 용량, 디스크 남은 공간, 마지막 백업 시각을 볼 수 있습니다.
+설정 화면의 "데이터 저장 위치"에서 항목별 사용 용량, 디스크 남은 공간, 마지막 백업 시각을 볼 수 있고, 아래 백업·복원
+명령도 실행 방식에 맞춰 보여 줍니다.
 
-### 백업
+### 백업과 복원 (데스크톱 앱)
+
+**앱을 닫은 뒤** 프로젝트 폴더의 PowerShell에서 실행합니다. 앱이 실행 중이면(잠금 파일) 아무것도 바꾸지 않고 멈춥니다.
+백업은 저장 폴더 전체를 `%LOCALAPPDATA%\DataCraftStudio\backups`에 `.tar.gz`와 체크섬 파일(`.sha256`)로 저장합니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/desktop-backup.ps1
+powershell -ExecutionPolicy Bypass -File scripts/desktop-backup.ps1 -OutDir D:\datacraft-backups   # 다른 위치
+```
+
+복원은 체크섬과 내용(상대 경로만, 링크 없음, 두 데이터베이스 파일 포함)을 확인한 뒤 **빈 저장 폴더에만** 합니다.
+데이터가 있는 폴더를 바꾸려면 `-Replace`를 줍니다. 그때도 바꾸기 전에 현재 데이터를 자동으로 백업합니다. 보관 파일
+형식이 `backup.ps1`과 같아서 Docker 볼륨의 백업도 이 명령으로 복원됩니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/desktop-restore.ps1 -Archive "$env:LOCALAPPDATA\DataCraftStudio\backups\<파일>.tar.gz"
+powershell -ExecutionPolicy Bypass -File scripts/desktop-restore.ps1 -Archive "$env:LOCALAPPDATA\DataCraftStudio\backups\<파일>.tar.gz" -Replace
+```
+
+다른 PC로 옮길 때: 새 PC에 2절대로 설치하고 앱을 한 번 열었다 닫은 뒤, 백업 파일과 `.sha256` 파일을 복사해
+`-Replace`로 복원합니다.
+
+### 백업과 복원 (Docker로 실행할 때)
 
 볼륨 전체를 저장소의 `backups\` 폴더(Git 제외)에 `.tar.gz`와 체크섬 파일(`.sha256`)로 저장합니다.
 두 데이터베이스를 일관된 상태로 담기 위해 복사하는 몇 초 동안 API를 멈췄다가 다시 시작합니다.
@@ -240,18 +255,16 @@ powershell -ExecutionPolicy Bypass -File scripts/backup.ps1
 powershell -ExecutionPolicy Bypass -File scripts/backup.ps1 -OutDir D:\datacraft-backups   # 다른 위치
 ```
 
-### 복원
-
-체크섬과 내용(상대 경로만, 링크 없음, 두 데이터베이스 파일 포함)을 확인한 뒤 **빈 볼륨에만** 복원합니다.
-데이터가 있는 볼륨을 바꾸려면 `-Replace`를 줍니다. 그때도 바꾸기 전에 현재 데이터를 자동으로 백업합니다.
+복원은 체크섬과 내용을 확인한 뒤 **빈 볼륨에만** 합니다. 데이터가 있는 볼륨을 바꾸려면 `-Replace`를 줍니다. 그때도
+바꾸기 전에 현재 데이터를 자동으로 백업합니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\datacraft-datacraft-studio-<시각>.tar.gz
 powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\datacraft-datacraft-studio-<시각>.tar.gz -Replace
 ```
 
-다른 PC로 옮길 때: 새 PC에 2절대로 설치하고 `docker compose up --build -d`를 한 번 실행한 뒤(이미지
-준비), 백업 파일과 `.sha256` 파일을 `backups\`에 복사해 `-Replace`로 복원합니다.
+다른 PC로 옮길 때: 새 PC에서 `docker compose up --build -d`를 한 번 실행한 뒤(이미지 준비), 백업 파일과 `.sha256`
+파일을 `backups\`에 복사해 `-Replace`로 복원합니다.
 
 ### 저장 데이터 초기화 (설정 화면)
 
@@ -260,22 +273,31 @@ powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\da
 `backups` 폴더와 `.env` 설정은 남습니다. 확인 대화상자에서 지울 항목의 개수를 보여 주고, `데이터 초기화`를
 그대로 입력해야 실행됩니다. 파이프라인이나 SQL 쿼리가 실행 중이면 초기화하지 않습니다.
 
-기본으로 먼저 지울 데이터 전체를 볼륨의 `backups/before-reset/`에 백업합니다(위 `backup.ps1`의 백업과 같은
-구성이라 `restore.ps1`로 복원됩니다). 디스크 공간이 모자라 백업할 수 없으면 아무것도 지우지 않습니다. 되돌리려면
-프로젝트 폴더의 PowerShell에서 백업을 PC의 `backups\`로 꺼낸 뒤 복원합니다.
+기본으로 먼저 지울 데이터 전체를 저장 공간의 `backups/before-reset/`에 백업합니다(위 백업과 같은 구성). 디스크 공간이
+모자라 백업할 수 없으면 아무것도 지우지 않습니다. 복원은 저장 공간 전체를 바꾸므로 그 안의 백업도 사라집니다. 그래서
+되돌릴 때는 백업 파일을 저장 공간 밖으로 먼저 꺼낸 뒤 복원하며, 초기화가 끝나면 화면에 이 두 명령이 그대로 나옵니다.
+데스크톱 앱에서는 앱을 닫은 뒤 실행합니다.
 
 ```powershell
+# 데스크톱 앱
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\DataCraftStudio\backups" | Out-Null; Copy-Item "$env:LOCALAPPDATA\DataCraftStudio\storage\backups\before-reset\datacraft-before-reset-<시각>.tar.gz*" "$env:LOCALAPPDATA\DataCraftStudio\backups"
+powershell -ExecutionPolicy Bypass -File scripts/desktop-restore.ps1 -Archive "$env:LOCALAPPDATA\DataCraftStudio\backups\datacraft-before-reset-<시각>.tar.gz" -Replace
+
+# Docker
 New-Item -ItemType Directory -Force backups | Out-Null; docker compose cp api:/app/storage/backups/before-reset/. backups
 powershell -ExecutionPolicy Bypass -File scripts/restore.ps1 -Archive backups\datacraft-before-reset-<시각>.tar.gz -Replace
 ```
 
-복원은 볼륨 전체를 백업 내용으로 바꾸므로 볼륨 안의 `backups/before-reset/` 백업도 사라집니다. 먼저 위 첫 줄로
-PC에 꺼내 두세요. 필요 없어진 초기화 전 백업은 `docker compose exec api rm /app/storage/backups/before-reset/<파일>`
-으로 지웁니다.
+필요 없어진 초기화 전 백업은 데스크톱 앱에서는 탐색기로 그 폴더의 파일을 지우고, Docker에서는
+`docker compose exec api rm /app/storage/backups/before-reset/<파일>`으로 지웁니다.
 
 ### 완전히 지우기
 
-먼저 백업한 뒤에만 합니다. 아래 두 번째 명령은 모든 데이터를 되돌릴 수 없게 지웁니다.
+먼저 백업한 뒤에만 합니다. 아래는 모든 데이터를 되돌릴 수 없게 지웁니다.
+
+- **데스크톱 앱:** 앱을 제거한 뒤 `%LOCALAPPDATA%\DataCraftStudio` 폴더를 지웁니다(저장 폴더, 기록, 창 설정, 옮기기 백업이
+  모두 들어 있음).
+- **Docker:** 프로젝트 폴더에서 아래 두 명령을 실행합니다. 두 번째 명령이 데이터를 지웁니다.
 
 ```powershell
 docker compose down
@@ -284,15 +306,15 @@ docker volume rm datacraft-studio_datacraft_storage
 
 ## 5. 설정 바꾸기 (`.env`)
 
-`.env.example`을 `.env`로 복사해 값을 바꾸고 `docker compose up -d`로 다시 시작합니다. `.env`는 Git에서
-제외됩니다. API 키나 계정은 필요 없습니다(선택 기능인 AI 도우미만 OpenAI 키가 필요하며 6절). 설정 화면의 "사용 제한"에 서버가 실제로 적용 중인 값이 나옵니다.
+프로젝트 폴더의 `.env.example`을 `.env`로 복사해 값을 바꾼 뒤, 데스크톱 앱은 창을 닫았다 다시 열고 Docker는
+`docker compose up -d`로 다시 시작합니다. `.env`는 Git에서 제외됩니다. API 키나 계정은 필요 없습니다(선택 기능인 AI 도우미만 OpenAI 키가 필요하며 6절). 설정 화면의 "사용 제한"에 서버가 실제로 적용 중인 값이 나옵니다.
 화면은 크기를 Windows 탐색기처럼 KB·MB·GB(1 KB = 1,024바이트)로 표시합니다. 아래 표의 MiB와 같은 크기이므로
 `.env` 값의 뜻은 그대로입니다(예: 52428800바이트는 화면에 50 MB).
 
 | 값 | 기본 | 뜻 |
 |---|---|---|
-| `WEB_PORT` | `3000` | `127.0.0.1`에 공개할 웹 포트(허용 Host/Origin도 함께 바뀜) |
-| `API_MEMORY_LIMIT` | `4g` | API 컨테이너 메모리 상한(넘으면 컨테이너가 재시작되고 하던 작업은 "중단됨") |
+| `WEB_PORT` | `3000` | Docker로 실행할 때 `127.0.0.1`에 공개할 웹 포트(허용 Host/Origin도 함께 바뀜). 데스크톱 앱은 3210·8210·8211로 고정 |
+| `API_MEMORY_LIMIT` | `4g` | 분석 서버 메모리 상한. Docker는 컨테이너가 재시작되고, 데스크톱 앱은 서버가 끝난 뒤 앱이 다시 띄웁니다(하던 작업은 "중단됨") |
 | `DATACRAFT_MAX_UPLOAD_BYTES` / `DATACRAFT_MAX_PARQUET_UPLOAD_BYTES` | 50 MiB / 100 MiB | 업로드 파일 크기. 128 MB를 넘기려면 `apps/web/next.config.ts`의 `proxyClientMaxBodySize`도 올리고 다시 빌드 |
 | `DATACRAFT_IMPORT_TIMEOUT_SECONDS` | `240` | 파일 하나를 읽고 검사해 저장하는 시간 한도(업로드가 끝난 뒤부터). 웹 프록시의 300초보다 짧게 둡니다 |
 | `DATACRAFT_IMPORT_MAX_CONCURRENT` | `1` | 동시에 불러올 수 있는 파일 수(넘으면 거부) |
@@ -332,7 +354,8 @@ COMPOSE_PROFILES=ai
 OPENAI_API_KEY=<여기에 본인의 OpenAI API 키>
 ```
 
-그다음:
+데스크톱 앱은 창을 닫았다 다시 열면 됩니다. 앱이 두 줄을 읽어 중계 프로세스(`127.0.0.1:8211`)를 함께 띄우고, 키는
+그 프로세스의 환경에만 넘깁니다(ADR-036). Docker로 실행할 때는:
 
 ```powershell
 docker compose up --build -d
@@ -341,17 +364,17 @@ docker compose ps        # api, web, ai-relay 가 모두 (healthy)
 
 `--build`를 빼지 마세요. 이미지가 없을 때 `up -d`만 하면 먼저 Docker Hub에서 받으려는 시도가 나오고(`pull access denied` 같은 메시지) 그 뒤에야 빌드합니다.
 설정 화면의 "AI 도우미" 상태가 `연결됨 (gpt-5.4-mini)`이면 켜진 것입니다. 상태는 세 가지입니다: `꺼짐`(중계
-컨테이너 없음), `API 키 없음`(중계는 있으나 키가 비어 있음), `연결됨 (모델 이름)`. 바탕화면 아이콘
-(`scripts/open-app.ps1`)과 `scripts/backup.ps1`도 `.env`를 따르므로 중계가 있어도 그대로 동작합니다.
+없음), `API 키 없음`(중계는 있으나 키가 비어 있음), `연결됨 (모델 이름)`. 백업 스크립트도 `.env`를 따르므로 중계가
+있어도 그대로 동작합니다.
 
 ### 끄기
 
 1. `.env`에서 위 두 줄(`COMPOSE_PROFILES=ai`, `OPENAI_API_KEY=...`)을 지웁니다.
-2. 중계 컨테이너를 멈추고 지웁니다: `docker compose rm --stop --force ai-relay`
-3. `docker compose up -d`
+2. 데스크톱 앱은 창을 닫았다 다시 열면 끝입니다. Docker는 중계 컨테이너를 멈추고 지운 뒤(`docker compose rm --stop --force ai-relay`)
+   `docker compose up -d`를 실행합니다.
 
 **`docker compose up -d --remove-orphans`로는 꺼지지 않습니다.** 프로필이 꺼진 서비스는 "고아(orphan) 컨테이너"로
-취급되지 않아 중계가 키를 가진 채 계속 실행됩니다. 위 2번을 꼭 하세요. 끈 뒤 설정 화면이 `꺼짐`이면 됩니다.
+취급되지 않아 중계가 키를 가진 채 계속 실행됩니다. Docker에서는 위 2번의 `rm`을 꼭 하세요. 끈 뒤 설정 화면이 `꺼짐`이면 됩니다.
 
 ### 무엇이 OpenAI로 나가는가
 
@@ -404,7 +427,8 @@ docker compose ps        # api, web, ai-relay 가 모두 (healthy)
 | 질문·맥락이 너무 큼 (422/413) | 질문(최대 2,000자)을 줄이거나 "새 대화"로 대화를 지우고, 맥락(현재 SQL·열 정보)을 끕니다 |
 | "형식이 맞지 않는 제안이라 적용할 수 없습니다" | AI가 만든 그래프를 캔버스에 놓을 수 없습니다: 그래프로 읽을 수 없거나, 노드 ID를 두 번 썼거나, 캔버스에 그릴 수 없는 연결(없는 노드나 그 노드에 없는 입력을 가리키는 연결, 결과 저장 노드에서 나가는 연결)이 있습니다. 제안 카드가 없고 적용되지 않으니 질문을 바꿔 다시 합니다. 검증에만 걸린 그래프는 이 문장 대신 제안 카드에 검증 문제가 보이고, 적용한 뒤 캔버스에서 고칠 수 있습니다 |
 
-`docker compose logs --tail=100 ai-relay`에는 요청 ID·걸린 시간·토큰 수·결과 코드만 남습니다.
+중계 기록(데스크톱 앱은 `%LOCALAPPDATA%\DataCraftStudio\logs\relay.log`, Docker는 `docker compose logs --tail=100 ai-relay`)에는
+요청 ID·걸린 시간·토큰 수·결과 코드만 남습니다.
 
 ## 7. 보안 원칙
 
@@ -424,17 +448,23 @@ docker compose ps        # api, web, ai-relay 가 모두 (healthy)
 
 ## 8. 흔한 문제
 
-- **브라우저가 열리지 않음 / `docker compose ps`에 `unhealthy`:** `docker compose logs --tail=100 api`로
+- **글자와 여백이 너무 크게(또는 작게) 보임:** 데스크톱 앱은 설정 → "화면 크기"에서 고르거나 Ctrl + 마우스 휠로
+  바꿉니다(3절). Windows 배율이 150%인 노트북에서는 기본 90%가 1440px 너비로 설계한 화면에 가깝습니다.
+- **데스크톱 앱이 시작 화면에서 멈추거나 오류를 보임:** 화면의 문장이 원인(포트 사용 중, 분석 서버가 응답하지 않음,
+  프로젝트 폴더가 아님 등)을 말합니다. 자세한 기록은 `%LOCALAPPDATA%\DataCraftStudio\launcher.log`와 `logs\api.log`에
+  있습니다. 3210·8210·8211 포트를 다른 프로그램이 쓰고 있으면 `netstat -ano | findstr :8210`처럼 찾아 그 프로그램을
+  닫습니다. 프로젝트 폴더를 옮겼으면 시작 화면의 '프로젝트 폴더 고르기'로 다시 고릅니다.
+- **(Docker) 브라우저가 열리지 않음 / `docker compose ps`에 `unhealthy`:** `docker compose logs --tail=100 api`로
   원인을 봅니다. 저장 공간과 데이터베이스 상태는 설정 화면의 "서비스 상태"와
   `http://localhost:3000/backend/health`에 나옵니다.
-- **Docker Desktop이 꺼져 있음** (`failed to connect to the docker API at npipe:...dockerDesktopLinuxEngine`):
+- **(Docker) Docker Desktop이 꺼져 있음** (`failed to connect to the docker API at npipe:...dockerDesktopLinuxEngine`):
   Docker Desktop을 실행하고 `docker info`가 응답할 때까지(보통 1~2분) 기다립니다.
 - **Docker Desktop이 `...dockerInference` 또는 `...engine.sock: The file cannot be accessed by the system`
   오류로 시작되지 않음:** 이전 실행이 남긴 소켓 파일 때문입니다. Docker Desktop을 완전히 종료하고
   `%LOCALAPPDATA%\Docker\run`, `%LOCALAPPDATA%\docker-secrets-engine` 폴더 이름을 바꾼 뒤(예: `run.old`)
   다시 실행합니다. Docker Desktop 업데이트도 권장합니다. **"Reset to factory defaults"는 앱 데이터를
   지우므로 누르지 않습니다.**
-- **3000번 포트를 이미 다른 프로그램이 씀:** `netstat -ano | findstr :3000`으로 점유 프로세스를 찾아
+- **(Docker) 3000번 포트를 이미 다른 프로그램이 씀:** `netstat -ano | findstr :3000`으로 점유 프로세스를 찾아
   종료하거나, `.env`에 `WEB_PORT=3001`처럼 다른 포트를 지정하고 `docker compose up -d` 후
   `http://localhost:3001`을 엽니다.
 - **업로드가 거부됨:** 오류 메시지가 이유(크기·형식·내용·행/열 수·디스크 공간)를 말합니다. 한도는 설정
