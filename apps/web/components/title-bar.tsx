@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeft, Square, X } from "lucide-react";
 
 import { AppLogo } from "@/components/app-logo";
+import { UpdateBadge } from "@/components/app-update";
 import { Button } from "@/components/ui/button";
 import { desktopBridge, isDesktopWindow, subscribeDesktop, type DesktopBridge } from "@/lib/desktop";
 import { NAV_ITEMS, isActivePath } from "@/lib/navigation";
@@ -39,6 +40,7 @@ export function TitleBar() {
           </Suspense>
         </div>
         <div className="flex-1" />
+        <UpdateBadge />
         <WindowControls />
       </div>
     </header>

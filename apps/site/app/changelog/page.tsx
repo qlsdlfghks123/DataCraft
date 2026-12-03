@@ -14,8 +14,8 @@ export default async function ChangelogPage() {
     <>
       <main id="main">
         <PageIntro title="변경 기록">
-          버전마다 바뀐 점입니다. 앱은 업데이트 확인 요청을 보내지 않으므로, 새 버전 소식은 이 페이지나 GitHub 저장소의
-          Watch → Releases 알림으로 확인합니다.
+          버전마다 바뀐 점입니다. 앱의 설정 화면에서 새 버전을 확인할 수도 있고(자동 확인은 기본 꺼짐), 이 페이지나 GitHub
+          저장소의 Watch → Releases 알림으로도 소식을 받을 수 있습니다.
         </PageIntro>
         <div className="wrap [&>*]:max-w-[56rem]">
           {releases.length === 0 ? (

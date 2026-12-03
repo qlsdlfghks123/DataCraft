@@ -12,6 +12,8 @@ Electron 창 하나로 DataCraft Studio를 엽니다(ADR-035). 설치 파일에 
 | `src/local.ts` | Docker 없이 API·웹·AI 중계를 띄우고 끄는 순서(ADR-036) |
 | `src/migrate.ts` | Docker 볼륨의 데이터를 storage 폴더로 옮기기(backup.ps1 → 체크섬 → tar 풀기 → 옮기기) |
 | `src/zoom.ts` | 화면 크기(T53): 기본 90%, 고를 수 있는 단계, 기억한 값 검사 |
+| `src/update.ts` | 새 버전 알림(T55, ADR-039): 확인·내려받기 상태, 자동 확인(기본 꺼짐), 오류 분류. electron-updater는 주입받아 테스트한다 |
+| `static/app-update.yml` | electron-updater 설정(GitHub Releases, 캐시 `%LOCALAPPDATA%\DataCraftStudio\updates`) |
 | `scripts/build-runtime.mjs` | 실행 환경 만들기: Windows용 Python 3.14 + uv.lock 패키지, API 코드, 웹 standalone(`build/runtime`) |
 | `static/web-launch.js` | 웹 서버를 띄우고 앱이 사라지면 함께 끝내는 시작 파일(실행 환경의 `web/launch.js`) |
 | `src/preload.ts` | 페이지에 내놓는 다리(창 단추 다섯 함수, 실행 방식 `backend`, 화면 크기, 시작 화면에서만 다시 시도·폴더 고르기) |
@@ -26,6 +28,7 @@ npm test                 # 빌드 후 단위 테스트(node --test)
 npm start                # 이 저장소를 프로젝트 폴더로 써서 창을 연다(build/runtime이 있으면 Docker 없이)
 node scripts/smoke.mjs   # 앱이 3000번에서 응답할 때 실제 창으로 점검 (Linux는 xvfb-run -a)
 node scripts/build-runtime.mjs --linux && xvfb-run -a node scripts/smoke.mjs --local   # Docker 없이 실제 창 점검
+xvfb-run -a node scripts/smoke.mjs --update   # 시험 피드로 새 버전 확인 → 배지 → 내려받기 → 닫고 설치 파일 실행
 npm run dist             # 실행 환경까지 만든 뒤 release/DataCraft-Studio-Setup-<버전>.exe
 ```
 
@@ -36,6 +39,14 @@ npm run dist             # 실행 환경까지 만든 뒤 release/DataCraft-Stud
 필요합니다). Python은 uv가 설치하는 python-build-standalone 빌드를, 패키지는 `apps/api/uv.lock`을 해시 확인과 함께
 Windows용으로 받습니다. 웹은 `NEXT_DIST_DIR=.next-desktop`, `API_INTERNAL_URL=http://127.0.0.1:8210`으로 따로 빌드하므로
 `next dev`나 Docker 이미지의 빌드를 건드리지 않습니다.
+
+## 릴리스와 새 버전 알림 (T55, ADR-039)
+
+`npm run dist`는 `release/`에 설치 파일과 함께 `latest.yml`(버전, SHA-512, 크기)과 `SHA256SUMS.txt`를 만든다. GitHub
+릴리스는 태그 `v<버전>`(예: `v1.4.0`)으로 내고 이 세 파일을 올린다. 앱은 사용자가 설정에서 '지금 확인'을 누르거나 자동
+확인을 켰을 때만 이 `latest.yml`을 읽는다(기본 꺼짐). '다시 시작해서 업데이트'는 앱을 평소처럼 닫은 뒤 받은 설치 파일을
+`--updated --force-run`으로 실행하고, 설치 파일은 앱 파일이 풀릴 때까지 기다린 뒤 진행 창만 보이고 새 버전을 연다.
+`DATACRAFT_UPDATE_FEED=http://.../`(latest.yml과 설치 파일이 있는 주소)를 주면 GitHub 대신 그 주소를 읽는다(시험용).
 
 ## 데이터와 기록
 

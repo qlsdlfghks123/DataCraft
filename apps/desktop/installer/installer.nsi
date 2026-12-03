@@ -9,6 +9,10 @@
 ;
 ; Built by scripts/make-installer.mjs from electron-builder's unpacked app:
 ;   makensis -DVERSION=1.1.0 -DSOURCE_DIR=... -DOUT_FILE=... -DICON=... installer.nsi
+;
+; The app runs it for an update (T55, ADR-039) with "--updated --force-run"
+; right as it closes: it then waits for the app's files to be free, shows only
+; its progress, skips the finish page and opens the new version.
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -16,6 +20,7 @@ RequestExecutionLevel user
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
 
 !define APP_NAME "DataCraft Studio"
 !define APP_EXE "DataCraft Studio.exe"
@@ -39,7 +44,11 @@ VIAddVersionKey /LANG=1042 "LegalCopyright" "${APP_NAME}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "${APP_NAME} 열기"
 
+Var Updated
+Var ForceRun
+
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipFinishWhenUpdating
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -54,6 +63,7 @@ VIAddVersionKey /LANG=1042 "LegalCopyright" "${APP_NAME}"
 !macroend
 
 !macro WaitUntilFree FILE
+  StrCpy $1 0
   ${Do}
     ClearErrors
     ${If} ${FileExists} "${FILE}"
@@ -61,6 +71,14 @@ VIAddVersionKey /LANG=1042 "LegalCopyright" "${APP_NAME}"
       ${IfNot} ${Errors}
         FileClose $0
         ${Break}
+      ${EndIf}
+      ; An update starts while the app is still finishing its shutdown: wait
+      ; up to 60 seconds before asking.
+      ${If} $Updated == 1
+      ${AndIf} $1 < 120
+        IntOp $1 $1 + 1
+        Sleep 500
+        ${Continue}
       ${EndIf}
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP_NAME}가 열려 있습니다. 창을 닫고 정리가 끝난 뒤 '다시 시도'를 누르세요." /SD IDCANCEL IDRETRY +2
       Abort
@@ -70,7 +88,36 @@ VIAddVersionKey /LANG=1042 "LegalCopyright" "${APP_NAME}"
   ${Loop}
 !macroend
 
+Function .onInit
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "--updated" $R1
+  ${IfNot} ${Errors}
+    StrCpy $Updated 1
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "--force-run" $R1
+  ${IfNot} ${Errors}
+    StrCpy $ForceRun 1
+  ${EndIf}
+FunctionEnd
+
+Function SkipFinishWhenUpdating
+  ${If} $Updated == 1
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} $ForceRun == 1
+    Exec '"$INSTDIR\${APP_EXE}"'
+  ${EndIf}
+FunctionEnd
+
 Section "Install"
+  ${If} $Updated == 1
+    SetAutoClose true
+  ${EndIf}
   !insertmacro WaitUntilClosed
   ; A clean copy: files of an older version must not linger next to the new ones.
   RMDir /r "$INSTDIR"

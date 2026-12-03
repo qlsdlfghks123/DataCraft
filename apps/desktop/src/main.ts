@@ -22,9 +22,11 @@ import {
   ipcMain,
   Menu,
   session,
+  shell,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
+import { NsisUpdater } from "electron-updater";
 
 import {
   LOCAL_PORTS,
@@ -74,6 +76,16 @@ import {
   type ProjectEnv,
 } from "./settings";
 import { startStack, stopStack, type Container, type RunResult, type StackDeps, type StackOptions } from "./stack";
+import {
+  AUTO_CHECK_DEFAULT,
+  AUTO_CHECK_DELAY_MS,
+  AUTO_CHECK_INTERVAL_MS,
+  installerArgs,
+  isStaleInstaller,
+  releaseNotesUrl,
+  UpdateController,
+  type Updater,
+} from "./update";
 import { countActiveWork } from "./work";
 import { DEFAULT_ZOOM, sanitizeZoom, stepZoom, ZOOM_STEPS } from "./zoom";
 
@@ -117,8 +129,15 @@ let localRun: LocalRun | null = null;
 let restarts: number[] = [];
 /** How large the page is drawn (T53, zoom.ts); remembered in the settings. */
 let zoom = DEFAULT_ZOOM;
+/** New versions (T55, update.ts); made once the settings are read. */
+let update: UpdateController | null = null;
+let autoCheckStarted = false;
+/** The downloaded installer to run once the app has stopped ("다시 시작해서 업데이트"). */
+let pendingInstaller: string | null = null;
 
 const storageDir = path.join(dataDir, "storage");
+/** Where electron-updater keeps a downloaded installer (static/app-update.yml: updaterCacheDirName). */
+const updatesDir = path.join(dataDir, "updates");
 const logsDir = path.join(dataDir, "logs");
 const backupsDir = path.join(dataDir, "backups");
 
@@ -376,6 +395,7 @@ async function start(): Promise<void> {
 async function showApp(): Promise<void> {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   phase = "running";
+  startAutoCheck();
   try {
     await mainWindow.loadURL(`${appOrigin()}/`);
   } catch (error) {
@@ -681,6 +701,7 @@ function createMainWindow(): BrowserWindow {
       event.preventDefault();
     } else {
       allowClose = false;
+      pendingInstaller = null;
     }
   });
   window.on("closed", () => {
@@ -698,6 +719,13 @@ function createMainWindow(): BrowserWindow {
 }
 
 async function confirmClose(window: BrowserWindow): Promise<void> {
+  if (!(await confirmActiveWork(window))) return;
+  allowClose = true;
+  window.close();
+}
+
+/** Asks before ending running jobs; true when there are none or the person goes on. */
+async function confirmActiveWork(window: BrowserWindow): Promise<boolean> {
   let active = 0;
   try {
     active = await countActiveWork(async (route) => (await fetchLocal(route)).json());
@@ -715,10 +743,9 @@ async function confirmClose(window: BrowserWindow): Promise<void> {
       cancelId: 1,
       noLink: true,
     });
-    if (response !== 0) return;
+    return response === 0;
   }
-  allowClose = true;
-  window.close();
+  return true;
 }
 
 function createStatusWindow(): BrowserWindow {
@@ -773,11 +800,7 @@ async function stopApp(): Promise<void> {
     log("app window closed; stopping the app");
     if (current) await stopLocal(localDeps, current, 15_000);
     log("app stopped");
-    if (relaunchAfterStop) {
-      log("opening again after stopping");
-      app.relaunch();
-    }
-    app.exit(0);
+    exitAfterStopping();
     return;
   }
   const mode = projectEnv.closeMode;
@@ -793,11 +816,103 @@ async function stopApp(): Promise<void> {
       log(`stopping failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  if (relaunchAfterStop) {
+  exitAfterStopping();
+}
+
+/** The last step of closing: the new version's installer, or opening again, or nothing. */
+function exitAfterStopping(): void {
+  if (pendingInstaller) {
+    // The installer waits for the app's files to be free, installs with its
+    // progress window only and opens the new version (installer.nsi).
+    log("starting the installer of the new version");
+    try {
+      const installer = spawn(pendingInstaller, installerArgs(), { detached: true, stdio: "ignore", windowsHide: false });
+      installer.once("error", (error) => log(`starting the installer failed: ${error.message}`));
+      installer.unref();
+    } catch (error) {
+      log(`starting the installer failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  } else if (relaunchAfterStop) {
     log("opening again after stopping");
     app.relaunch();
   }
   app.exit(0);
+}
+
+// --- new versions (T55, ADR-039) -------------------------------------------------------
+
+/**
+ * electron-updater, for the installed Windows app only. DATACRAFT_UPDATE_FEED
+ * points it at a test feed (a folder with latest.yml and the installer, served
+ * over HTTP) instead of GitHub Releases.
+ */
+function createUpdater(): Updater | null {
+  const feed = process.env.DATACRAFT_UPDATE_FEED;
+  if (!feed && !(app.isPackaged && process.platform === "win32")) return null;
+  const updater = new NsisUpdater();
+  updater.updateConfigPath = path.join(__dirname, "..", "static", "app-update.yml");
+  if (feed) updater.setFeedURL({ provider: "generic", url: feed });
+  updater.forceDevUpdateConfig = !app.isPackaged;
+  updater.autoDownload = false;
+  updater.autoInstallOnAppQuit = false;
+  updater.allowPrerelease = false;
+  updater.allowDowngrade = false;
+  updater.disableDifferentialDownload = true;
+  updater.disableWebInstaller = true;
+  // Its own log lines carry addresses and paths; update.ts writes short ones.
+  updater.logger = null;
+  return updater;
+}
+
+function createUpdateController(): UpdateController {
+  return new UpdateController({
+    updater: createUpdater(),
+    current: app.getVersion(),
+    auto: settings.updateCheck ?? AUTO_CHECK_DEFAULT,
+    saveAuto: (on) => {
+      settings.updateCheck = on;
+      saveSettings(settingsFile, settings);
+    },
+    emit: (state) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("update:state", state);
+    },
+    now: () => new Date(),
+    log,
+  });
+}
+
+/** An installer left from an update that is now installed is removed (about 200 MB). */
+function removeStaleInstaller(): void {
+  const pending = path.join(updatesDir, "pending");
+  try {
+    for (const name of fs.readdirSync(pending)) {
+      if (isStaleInstaller(name, app.getVersion())) {
+        fs.rmSync(path.join(pending, name), { force: true });
+        log(`removed the installed update's installer (${name})`);
+      }
+    }
+  } catch {
+    // Nothing downloaded.
+  }
+}
+
+/** The automatic check (when turned on): shortly after the app opens, then every few hours. */
+function startAutoCheck(): void {
+  if (autoCheckStarted || !update) return;
+  autoCheckStarted = true;
+  setTimeout(() => void update?.autoCheck(), AUTO_CHECK_DELAY_MS).unref?.();
+  setInterval(() => void update?.autoCheck(), AUTO_CHECK_INTERVAL_MS).unref?.();
+}
+
+/** "다시 시작해서 업데이트": closes as usual (asking about running jobs), then runs the installer. */
+async function restartToUpdate(window: BrowserWindow): Promise<void> {
+  const installer = update?.installer;
+  if (!installer || phase !== "running") return;
+  if (!(await confirmActiveWork(window))) return;
+  log(`closing to install ${update?.snapshot.latest ?? "the new version"}`);
+  pendingInstaller = installer;
+  allowClose = true;
+  window.close();
 }
 
 // --- messages from the pages --------------------------------------------------------
@@ -838,6 +953,27 @@ ipcMain.on("start:retry", (event) => {
 ipcMain.on("start:choose-project", (event) => {
   if (trusted(event)) void chooseProject();
 });
+ipcMain.handle("update:get-state", (event) => (trusted(event) ? (update?.snapshot ?? null) : null));
+ipcMain.on("update:check", (event) => {
+  if (trusted(event)) void update?.check();
+});
+ipcMain.on("update:download", (event) => {
+  if (trusted(event)) void update?.download();
+});
+ipcMain.on("update:set-auto", (event, on: unknown) => {
+  if (!trusted(event) || typeof on !== "boolean" || !update) return;
+  update.setAuto(on);
+  // Turning it on checks right away rather than at the next start.
+  if (on) void update.check();
+});
+ipcMain.on("update:install", (event) => {
+  const window = senderWindow(event);
+  if (trusted(event) && window) void restartToUpdate(window);
+});
+ipcMain.on("update:open-notes", (event) => {
+  // A fixed GitHub address only; the version comes from the feed and is checked.
+  if (trusted(event)) void shell.openExternal(releaseNotesUrl(update?.snapshot.latest));
+});
 
 // --- app lifecycle -------------------------------------------------------------------
 
@@ -871,6 +1007,8 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionCheckHandler((_contents, permission) => permission === "clipboard-sanitized-write");
     settings = loadSettings(settingsFile);
     zoom = sanitizeZoom(settings.zoom ?? DEFAULT_ZOOM);
+    update = createUpdateController();
+    removeStaleInstaller();
     mainWindow = createMainWindow();
     void start();
   });

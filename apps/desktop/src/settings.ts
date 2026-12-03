@@ -81,6 +81,8 @@ export interface DesktopSettings {
   window?: WindowState;
   /** The page zoom factor the person chose (T53); unset means the default. */
   zoom?: number;
+  /** Whether the app checks GitHub Releases for a new version by itself (T55); unset means off. */
+  updateCheck?: boolean;
 }
 
 export interface WindowState {

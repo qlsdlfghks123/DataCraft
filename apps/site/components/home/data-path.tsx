@@ -218,7 +218,7 @@ export function DataPath() {
         <p aria-live="polite" className="text-[15px] leading-relaxed text-muted-foreground lg:col-span-8">
           {aiOn
             ? "켜 두면 질문할 때 질문, 데이터셋·열 이름과 자료형, 지금 보는 SQL이나 그래프만 보냅니다. 데이터 행과 쿼리 결과는 보내지 않고, 보내기 전에 '보낼 내용 보기'로 확인합니다."
-            : "기본값은 꺼짐입니다. 꺼져 있으면 실행 중에 바깥으로 나가는 요청이 하나도 없고, 업데이트 확인도 하지 않습니다."}
+            : "기본값은 꺼짐입니다. 꺼져 있으면 실행 중에 바깥으로 나가는 요청이 하나도 없습니다. 새 버전 확인도 설정에서 직접 켜기 전에는 하지 않습니다."}
         </p>
       </div>
     </div>
