@@ -19,6 +19,7 @@
    lint·typecheck·test·build 후 `actions/deploy-pages`로 올린다. 주소는 `https://qlsdlfghks123.github.io/DataCraft/`.
 5. **사이트도 앱의 약속을 지킨다.** 분석 스크립트·쿠키·웹폰트·다른 출처 자원이 없고, CSP 메타 태그로 막는다.
    앱에는 업데이트 확인을 넣지 않는다(AGENTS.md 2절). 새 버전 소식은 사이트의 변경 기록과 GitHub Watch로만 알린다.
+   (ADR-039가 대체: 데스크톱 앱이 사용자가 누르거나 켰을 때만 릴리스의 `latest.yml`을 읽는다. 릴리스에는 `latest.yml`도 올린다.)
 6. **라이선스는 MIT다.** 저장소 루트에 `LICENSE`와 짧은 `README.md`를 둔다.
 
 ## 남은 전제

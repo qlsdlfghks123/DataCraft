@@ -18,7 +18,37 @@ export type DesktopBridge = {
   getZoom?: () => number;
   setZoom?: (factor: number) => void;
   onZoomChange?: (listener: (factor: number) => void) => () => void;
+  /** New versions (T55, ADR-039). Older windows omit it. */
+  update?: UpdateBridge;
 };
+
+/** What the desktop window knows about new versions (apps/desktop/src/update.ts). */
+export type AppUpdateState = {
+  /** False when this build cannot update itself (run from a checkout). */
+  supported: boolean;
+  current: string;
+  auto: boolean;
+  phase: "idle" | "checking" | "latest" | "available" | "downloading" | "ready" | "error";
+  latest?: string;
+  percent?: number;
+  checkedAt?: string;
+  error?: "offline" | "noRelease" | "failed";
+};
+
+export type UpdateBridge = {
+  getState: () => Promise<AppUpdateState | null>;
+  onState: (listener: (state: AppUpdateState) => void) => () => void;
+  check: () => void;
+  download: () => void;
+  install: () => void;
+  setAuto: (on: boolean) => void;
+  openNotes: () => void;
+};
+
+export function updateBridge(): UpdateBridge | null {
+  const update = desktopBridge()?.update;
+  return update && typeof update.getState === "function" && typeof update.onState === "function" ? update : null;
+}
 
 export function desktopBridge(): DesktopBridge | null {
   if (typeof window === "undefined") {

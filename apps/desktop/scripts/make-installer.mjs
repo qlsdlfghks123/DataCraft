@@ -7,6 +7,7 @@
 // NSIS's own compiler builds it on Windows and on Linux alike (`makensis`,
 // for example `apt-get install nsis`), so no Wine is needed.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,3 +49,25 @@ execFileSync(
   { stdio: "inherit" },
 );
 console.log(`installer: ${outFile} (${Math.round(fs.statSync(outFile).size / 1024 / 1024)} MB)`);
+
+// The files a GitHub release carries beside the installer (ADR-038, ADR-039):
+// latest.yml is what the app's update check reads (electron-updater: version,
+// SHA-512 in base64, size), SHA256SUMS.txt what the download page shows.
+const bytes = fs.readFileSync(outFile);
+const name = path.basename(outFile);
+const sha512 = createHash("sha512").update(bytes).digest("base64");
+const sha256 = createHash("sha256").update(bytes).digest("hex");
+const latest = [
+  `version: ${version}`,
+  "files:",
+  `  - url: ${name}`,
+  `    sha512: ${sha512}`,
+  `    size: ${bytes.length}`,
+  `path: ${name}`,
+  `sha512: ${sha512}`,
+  `releaseDate: '${new Date().toISOString()}'`,
+  "",
+].join("\n");
+fs.writeFileSync(path.join(root, "release", "latest.yml"), latest, "utf8");
+fs.writeFileSync(path.join(root, "release", "SHA256SUMS.txt"), `${sha256}  ${name}\n`, "utf8");
+console.log(`release files: latest.yml, SHA256SUMS.txt (sha256 ${sha256})`);

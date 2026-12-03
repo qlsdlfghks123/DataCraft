@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { AppUpdateCard } from "@/components/app-update";
 import { ArchiveList } from "@/components/archive-list";
 import { AssistantStatus } from "@/components/assistant/assistant-status";
 import { DisplayZoomCard } from "@/components/display-zoom";
@@ -41,6 +42,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
       <DisplayZoomCard />
+      <AppUpdateCard />
       <Card>
         <CardHeader>
           <CardTitle>

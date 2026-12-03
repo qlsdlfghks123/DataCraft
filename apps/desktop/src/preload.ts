@@ -43,6 +43,16 @@ const desktop: Record<string, unknown> = {
   close: () => ipcRenderer.send("window:close"),
   isMaximized: (): Promise<boolean> => ipcRenderer.invoke("window:is-maximized"),
   onMaximizedChange: (listener: Listener<boolean>) => subscribe("window:maximized", listener),
+  /** New versions (T55): asked for only when the person checks or turns the automatic check on. */
+  update: {
+    getState: (): Promise<unknown> => ipcRenderer.invoke("update:get-state"),
+    onState: (listener: Listener<unknown>) => subscribe("update:state", listener),
+    check: () => ipcRenderer.send("update:check"),
+    download: () => ipcRenderer.send("update:download"),
+    install: () => ipcRenderer.send("update:install"),
+    setAuto: (on: boolean) => ipcRenderer.send("update:set-auto", on),
+    openNotes: () => ipcRenderer.send("update:open-notes"),
+  },
 };
 
 // The start screen (a file shipped with the app) also shows progress and

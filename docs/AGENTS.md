@@ -11,7 +11,7 @@ Build a production-quality **single-user, local-first data analytics web applica
 ## 2. Non-negotiable scope
 
 - Single-user, local-only deployment on Windows. The standard install is the desktop app (`apps/desktop`, ADR-035/036/037): one per-user installer that carries the runtime and runs the API and web server as its own processes, without Docker. Docker Compose stays for development, automated checks, use in a browser tab, and the desktop app's Docker mode. Either way, everything listens on `127.0.0.1` only.
-- No mandatory account, subscription, cloud storage, outbound requests, telemetry, or update checks. The only permitted outbound request is the opt-in AI assistant call from `ai-relay` to the OpenAI API; with the AI assistant off, the stack makes no outbound requests.
+- No mandatory account, subscription, cloud storage, outbound requests, telemetry, or automatic update checks. The permitted outbound requests are the opt-in AI assistant call from `ai-relay` to the OpenAI API, and the desktop app's update check against GitHub Releases (ADR-039), which runs only when the person presses "지금 확인" or turns the automatic check on (off by default) and sends nothing but the request itself. With the AI assistant off and no update check asked for, the app makes no outbound requests.
 - The AI assistant is optional and suggestion-only: it never runs SQL, saves, or executes pipelines on its own, and it never sends dataset rows or query results (see ADR-020).
 - Frontend: Next.js + TypeScript + Tailwind CSS + shadcn/ui + React Flow + Apache ECharts.
 - Backend: Python + FastAPI + Polars + DuckDB; SQLite for application metadata; SQLAlchemy and Alembic for migrations.
