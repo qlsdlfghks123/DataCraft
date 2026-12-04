@@ -427,7 +427,7 @@ export function SqlStudio() {
           >
             <div className="flex flex-col gap-1.5">
               {/* One editor panel: the label above, the text, the actions below. */}
-              <div className="overflow-hidden rounded-xl border border-border bg-card has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-ring/50 has-[textarea[aria-invalid=true]]:border-destructive">
+              <div className="overflow-hidden rounded-2xl border border-border/60 bg-card has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-3 has-[textarea:focus-visible]:ring-ring/50 has-[textarea[aria-invalid=true]]:border-destructive">
                 <div className="border-b border-border bg-muted/40 px-3 py-2">
                   <Label htmlFor={editorId}>SQL 쿼리</Label>
                 </div>

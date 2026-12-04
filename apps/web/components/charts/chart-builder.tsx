@@ -495,7 +495,7 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
       <div className="grid grid-cols-[20rem_minmax(0,1fr)] items-start gap-6">
         <form
           aria-label="차트 설정"
-          className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4"
+          className="flex flex-col gap-4 rounded-2xl border border-border/60 bg-card p-4"
           onSubmit={(event) => {
             event.preventDefault();
             void save();
@@ -620,7 +620,7 @@ export function ChartBuilder({ chart }: { chart: Chart | null }) {
 
         <section
           aria-labelledby="chart-preview-heading"
-          className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4"
+          className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/60 bg-card p-4"
         >
           <h2 id="chart-preview-heading" className="text-base font-semibold">
             미리보기

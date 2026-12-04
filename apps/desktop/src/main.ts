@@ -91,7 +91,7 @@ import { DEFAULT_ZOOM, sanitizeZoom, stepZoom, ZOOM_STEPS } from "./zoom";
 
 const PROJECT = "datacraft-studio";
 /** `--sidebar` (tokens.ts): the title bar's tone, shown before the first paint. */
-const TITLE_BAR_COLOR = "#f3f8f8";
+const TITLE_BAR_COLOR = "#ebeeed";
 
 const dataDir = path.join(process.env.LOCALAPPDATA ?? app.getPath("appData"), "DataCraftStudio");
 // Everything the window keeps (settings, browser storage) sits next to the

@@ -31,9 +31,9 @@ export function RecentRuns() {
     return <p className="text-sm text-muted-foreground">아직 실행한 파이프라인이 없습니다.</p>;
   }
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-sm">
+    <ul className="flex flex-col gap-2 text-sm">
       {runs.data.items.map(({ pipeline_name: name, run }) => (
-        <li key={run.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+        <li key={run.id} className="flex items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3">
           <span className="flex min-w-0 flex-col">
             <Link
               href={`/pipelines/${run.pipeline_id}`}

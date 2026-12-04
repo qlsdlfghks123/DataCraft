@@ -36,9 +36,9 @@ export function RecentDatasets() {
     );
   }
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-sm">
+    <ul className="flex flex-col gap-2 text-sm">
       {datasets.data.items.map((item) => (
-        <li key={item.id} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
+        <li key={item.id} className="flex items-center justify-between gap-3 rounded-2xl bg-muted px-4 py-3">
           <Link
             href={`/datasets/${item.id}`}
             className="truncate rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -46,7 +46,7 @@ export function RecentDatasets() {
             {item.name}
           </Link>
           {item.latest_version ? (
-            <span className="shrink-0 text-muted-foreground tabular-nums">
+            <span className="shrink-0 rounded-full bg-card px-2.5 py-0.5 text-xs text-muted-foreground tabular-nums">
               {formatNumber(item.latest_version.row_count)}행
             </span>
           ) : null}

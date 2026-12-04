@@ -73,4 +73,9 @@ describe("color tokens", () => {
     expect(soft).toBeDefined();
     expect(contrast(COLOR_TOKENS[name].hex, oklchToHex(soft!))).toBeGreaterThanOrEqual(4.5);
   });
+
+  it("highlight and ink badges keep 4.5:1 for their text (ADR-040)", () => {
+    expect(contrast(COLOR_TOKENS["highlight-foreground"].hex, COLOR_TOKENS.highlight.hex)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("#ffffff", COLOR_TOKENS.ink.hex)).toBeGreaterThanOrEqual(4.5);
+  });
 });

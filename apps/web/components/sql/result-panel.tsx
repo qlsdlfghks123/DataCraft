@@ -115,7 +115,7 @@ export function ResultPanel({
             쿼리를 실행하면 결과가 여기에 표시됩니다.
           </p>
         ) : run.status === "running" ? (
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3">
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-border/60 bg-card px-4 py-3">
             <p role="status" className="flex items-start gap-2 text-sm">
               <LoaderCircle
                 aria-hidden="true"

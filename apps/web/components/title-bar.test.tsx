@@ -17,18 +17,18 @@ afterEach(() => {
 });
 
 describe("TitleBar", () => {
-  it("hides and shows the side menu and remembers the choice", async () => {
+  it("folds and unfolds the side menu and remembers the choice", async () => {
     const user = userEvent.setup();
     render(<TitleBar />);
 
-    const hide = screen.getByRole("button", { name: "사이드바 숨기기" });
+    const hide = screen.getByRole("button", { name: "사이드바 접기" });
     expect(hide.getAttribute("aria-expanded")).toBe("true");
     expect(hide.getAttribute("aria-controls")).toBe("app-sidebar");
 
     await user.click(hide);
     expect(document.documentElement.dataset.sidebar).toBe("collapsed");
     expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe("collapsed");
-    const show = screen.getByRole("button", { name: "사이드바 보이기" });
+    const show = screen.getByRole("button", { name: "사이드바 펼치기" });
     expect(show.getAttribute("aria-expanded")).toBe("false");
 
     await user.click(show);
@@ -41,7 +41,7 @@ describe("TitleBar", () => {
     new Function(SIDEBAR_BOOT_SCRIPT)();
     expect(document.documentElement.dataset.sidebar).toBe("collapsed");
     render(<TitleBar />);
-    expect(screen.getByRole("button", { name: "사이드바 보이기" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "사이드바 펼치기" })).toBeTruthy();
   });
 
   it("goes back and forward through the window's history", async () => {

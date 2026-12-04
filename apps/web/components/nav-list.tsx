@@ -18,21 +18,21 @@ export function NavList({ pathname }: { pathname: string | null }) {
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors",
-                "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                "nav-link relative flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm outline-none transition-colors",
                 "focus-visible:ring-3 focus-visible:ring-ring/50",
                 active
-                  ? // The accent bar marks the current page next to the
-                    // background, so it is not told by a tint alone.
-                    "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-sidebar-primary"
-                  : "text-muted-foreground",
+                  ? // A white pill, bolder words and the brand icon: the current
+                    // page is not told by a tint alone.
+                    "bg-card font-semibold text-foreground shadow-xs"
+                  : "font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
               )}
             >
               <Icon
                 aria-hidden="true"
-                className={cn("size-4 shrink-0", active && "text-sidebar-primary")}
+                className={cn("size-[1.125rem] shrink-0", active && "text-primary")}
               />
-              {item.label}
+              {/* In the folded rail this name becomes the item's tooltip. */}
+              <span className="nav-label">{item.label}</span>
             </Link>
           </li>
         );

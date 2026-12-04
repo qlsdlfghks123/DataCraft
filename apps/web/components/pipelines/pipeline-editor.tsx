@@ -868,7 +868,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
 
         <div
           className={cn(
-            "grid grid-cols-[minmax(0,1fr)_22rem] overflow-hidden rounded-xl border border-border bg-card",
+            "grid grid-cols-[minmax(0,1fr)_22rem] overflow-hidden rounded-2xl border border-border/60 bg-card",
             // Beside the docked assistant the canvas keeps a usable width: the
             // node settings go under it until there is room for three columns.
             assistantOpen && "xl:grid-cols-[minmax(0,1fr)] 2xl:grid-cols-[minmax(0,1fr)_22rem]",

@@ -137,7 +137,7 @@ export function DashboardsScreen() {
             description="위에서 이름을 입력해 첫 대시보드를 만들어 보세요."
           />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+          <div className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
             <Table>
               <caption className="sr-only">대시보드 목록</caption>
               <TableHeader>
@@ -244,16 +244,16 @@ export function RecentDashboards() {
     );
   }
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card text-sm">
+    <ul className="flex flex-col gap-2 text-sm">
       {dashboards.data.items.map((item) => (
-        <li key={item.id} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
+        <li key={item.id} className="flex items-center justify-between gap-3 rounded-2xl bg-card/60 px-4 py-3">
           <Link
             href={`/dashboards/${item.id}`}
             className="truncate rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             {item.name}
           </Link>
-          <span className="shrink-0 text-muted-foreground tabular-nums">
+          <span className="shrink-0 text-foreground/70 tabular-nums">
             차트 {formatNumber(item.widget_count)}개
           </span>
         </li>

@@ -53,7 +53,7 @@ export function DatasetList({ query, onPageChange }: DatasetListProps) {
   const { items, offset, limit, total } = query.data;
   return (
     <div className="flex flex-col gap-3" aria-busy={query.isLoading}>
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <div className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
         <Table>
           <caption className="sr-only">데이터셋 목록</caption>
           <TableHeader>

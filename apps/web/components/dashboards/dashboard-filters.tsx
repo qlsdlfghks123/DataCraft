@@ -155,7 +155,7 @@ export function FilterBar({
   return (
     <section
       aria-label="공통 필터"
-      className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-xl border border-border bg-card px-4 py-3"
+      className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-2xl border border-border/60 bg-card px-4 py-3"
     >
       <Filter
         aria-hidden="true"

@@ -137,7 +137,7 @@ export function ChartsScreen() {
       {deleteError ? (
         <ErrorNotice title="차트를 삭제하지 못했습니다" error={deleteError} />
       ) : null}
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <div className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
         <Table>
           <caption className="sr-only">저장한 차트 목록</caption>
           <TableHeader>
