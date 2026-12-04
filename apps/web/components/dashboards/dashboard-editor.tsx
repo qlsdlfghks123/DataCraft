@@ -555,7 +555,7 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
       {editing ? (
         <section
           aria-label="대시보드 설정"
-          className="flex flex-wrap items-end gap-4 rounded-xl border border-border bg-card px-4 py-3"
+          className="flex flex-wrap items-end gap-4 rounded-2xl border border-border/60 bg-card px-4 py-3"
         >
           <div className="flex w-64 flex-col gap-1.5">
             <Label htmlFor={nameId}>대시보드 이름</Label>
@@ -641,7 +641,7 @@ export function DashboardEditor({ dashboard }: { dashboard: Dashboard }) {
               role="listitem"
               aria-label={tile.chart.name}
               data-layout={`${tile.x},${tile.y},${tile.w},${tile.h}`}
-              className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card print:break-inside-avoid"
+              className="relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-card print:break-inside-avoid"
               style={{
                 gridColumn: `${tile.x + 1} / span ${tile.w}`,
                 gridRow: `${tile.y + 1} / span ${tile.h}`,
@@ -785,7 +785,7 @@ function NewerVersions({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3"
+      className="flex flex-col gap-2 rounded-2xl border border-border/60 bg-card px-4 py-3"
     >
       {outdated.length > 0 ? (
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2">

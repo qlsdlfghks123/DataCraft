@@ -31,7 +31,7 @@ export function StatusBadge({
   const { variant, icon: DefaultIcon } = TONES[tone];
   const Icon = icon ?? DefaultIcon;
   return (
-    <Badge variant={variant} className="rounded-md">
+    <Badge variant={variant}>
       <Icon aria-hidden="true" data-icon="inline-start" className={tone === "running" ? "animate-spin motion-reduce:animate-none" : undefined} />
       {children}
     </Badge>

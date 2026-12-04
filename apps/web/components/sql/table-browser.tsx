@@ -71,7 +71,7 @@ export function TableBrowser({
       ) : (
         <ul
           className={cn(
-            "flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card",
+            "flex flex-col divide-y divide-border overflow-hidden rounded-2xl border border-border/60 bg-card",
             listClassName,
           )}
         >

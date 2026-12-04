@@ -388,7 +388,7 @@ function ReportView({ report }: { report: QualityReport }) {
         {formatNumber(report.duration_ms)}ms
       </p>
 
-      <dl className="grid grid-cols-5 divide-x divide-border rounded-xl border border-border bg-card">
+      <dl className="grid grid-cols-5 divide-x divide-border rounded-2xl border border-border/60 bg-card">
         <Stat label="행" value={`${formatNumber(report.row_count)}`} />
         <Stat label="열" value={`${formatNumber(report.column_count)}`} />
         <Stat

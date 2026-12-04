@@ -440,7 +440,7 @@ describe("SqlStudio AI assistant", () => {
     const closedClasses = {
       grid: "grid grid-cols-[17rem_minmax(0,1fr)] items-start gap-6",
       header: "col-span-2",
-      list: "flex flex-col divide-y divide-border overflow-hidden rounded-xl border border-border bg-card",
+      list: "flex flex-col divide-y divide-border overflow-hidden rounded-2xl border border-border/60 bg-card",
     };
     const classes = () => ({
       grid: grid?.className,

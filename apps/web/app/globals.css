@@ -1,15 +1,18 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* Pretendard (SIL OFL 1.1, fonts/PRETENDARD-LICENSE.txt), bundled with the app:
+   split by unicode-range, so a screen loads only the Hangul slices it shows. */
+@import "./fonts/pretendard.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  /* System font stacks only: no web fonts are downloaded at build or runtime. */
+  /* Pretendard ships inside the app (ADR-040); nothing is fetched from the web. */
   --font-sans:
-    "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR",
+    "Pretendard Variable", "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR",
     system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono:
     "Cascadia Mono", "D2Coding", Consolas, ui-monospace, "Courier New",
@@ -18,6 +21,18 @@
   /* Figma text style Table/Cell and Code/Mono: 13px between text-xs and text-sm. */
   --text-13: 0.8125rem;
   --text-13--line-height: 1.25rem;
+  /* V2 (ADR-040): the large, light numbers of summary cards. */
+  --text-display: 4rem;
+  --text-display--line-height: 1;
+  --text-display--letter-spacing: -0.04em;
+  --text-display-sm: 3.25rem;
+  --text-display-sm--line-height: 1;
+  --text-display-sm--letter-spacing: -0.04em;
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-brand-soft: var(--brand-soft);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -52,7 +67,7 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  /* Figma Foundations: sm 4px, md 6px, lg 8px (controls), xl 12px (cards). */
+  /* V2 (ADR-040): lg 12px (controls), xl 18px, 2xl 24px (cards), 3xl 30px. */
   --radius-sm: calc(var(--radius) * 0.5);
   --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
@@ -63,36 +78,42 @@
 }
 
 /*
- * Design tokens (docs/DESIGN_BRIEF.md section 5, ADR-025). One accent (deep
- * teal, hue 200) and neutrals tinted with the same hue. Status colors come in
- * a strong tone for text and icons and a "-soft" tone for badge and alert
- * backgrounds. ECharts cannot read CSS variables or oklch(), so the hex copies
- * of these values live in lib/design/tokens.ts; tokens.test.ts keeps the two
- * in step.
+ * Design tokens, V2 (ADR-040, replaces the palette of ADR-025). A light gray
+ * canvas holds white cards. Ink (near black) carries the main buttons, teal
+ * stays the brand and data color (links, focus, active menu, charts) and lime
+ * marks highlights such as a successful run. Status colors come in a strong
+ * tone for text and icons and a "-soft" tone for badge and alert backgrounds.
+ * ECharts cannot read CSS variables or oklch(), so the hex copies of these
+ * values live in lib/design/tokens.ts; tokens.test.ts keeps the two in step.
  */
 :root {
-  --background: oklch(0.99 0.003 195);
-  --foreground: oklch(0.2 0.02 220);
+  --background: oklch(0.947 0.003 175);
+  --foreground: oklch(0.205 0.006 220);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.02 220);
+  --card-foreground: oklch(0.205 0.006 220);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.02 220);
+  --popover-foreground: oklch(0.205 0.006 220);
   --primary: oklch(0.46 0.085 200);
   --primary-foreground: oklch(0.99 0.003 195);
-  --secondary: oklch(0.96 0.006 195);
-  --secondary-foreground: oklch(0.2 0.02 220);
-  --muted: oklch(0.96 0.006 195);
-  --muted-foreground: oklch(0.48 0.02 215);
-  --accent: oklch(0.95 0.015 195);
-  --accent-foreground: oklch(0.2 0.02 220);
+  --secondary: oklch(0.97 0.002 195);
+  --secondary-foreground: oklch(0.205 0.006 220);
+  --muted: oklch(0.97 0.002 195);
+  --muted-foreground: oklch(0.47 0.012 215);
+  --accent: oklch(0.92 0.004 195);
+  --accent-foreground: oklch(0.205 0.006 220);
+  --ink: oklch(0.205 0.006 220);
+  --ink-foreground: oklch(1 0 0);
+  --highlight: oklch(0.92 0.18 118);
+  --highlight-foreground: oklch(0.33 0.07 120);
+  --brand-soft: oklch(0.94 0.025 195);
   --destructive: oklch(0.52 0.19 27);
   --destructive-soft: oklch(0.96 0.03 27);
   --success: oklch(0.5 0.11 150);
   --success-soft: oklch(0.96 0.04 150);
   --warning: oklch(0.5 0.1 70);
   --warning-soft: oklch(0.96 0.05 75);
-  --border: oklch(0.91 0.008 200);
-  --input: oklch(0.91 0.008 200);
+  --border: oklch(0.91 0.005 195);
+  --input: oklch(0.91 0.005 195);
   --ring: oklch(0.46 0.085 200);
   /* Single-series charts use only chart-1; 2-5 are reserved steps of the accent. */
   --chart-1: oklch(0.46 0.085 200);
@@ -100,15 +121,33 @@
   --chart-3: oklch(0.75 0.06 200);
   --chart-4: oklch(0.36 0.06 205);
   --chart-5: oklch(0.85 0.04 195);
-  --radius: 0.5rem;
-  --sidebar: oklch(0.975 0.005 195);
-  --sidebar-foreground: oklch(0.2 0.02 220);
+  --radius: 0.75rem;
+  /* The menu sits on the canvas itself; its current item is a white pill. */
+  --sidebar: oklch(0.947 0.003 175);
+  --sidebar-foreground: oklch(0.205 0.006 220);
   --sidebar-primary: oklch(0.46 0.085 200);
   --sidebar-primary-foreground: oklch(0.99 0.003 195);
-  --sidebar-accent: oklch(0.95 0.015 195);
-  --sidebar-accent-foreground: oklch(0.2 0.02 220);
-  --sidebar-border: oklch(0.91 0.008 200);
+  --sidebar-accent: oklch(0.92 0.004 195);
+  --sidebar-accent-foreground: oklch(0.205 0.006 220);
+  --sidebar-border: oklch(0.91 0.005 195);
   --sidebar-ring: oklch(0.46 0.085 200);
+  /*
+   * The only gradients, each for one kind of feature card (white text on
+   * brand, ink text on fresh). Nothing else in the app is a gradient.
+   */
+  --gradient-brand: linear-gradient(
+    165deg,
+    oklch(0.87 0.13 128) 0%,
+    oklch(0.66 0.12 165) 55%,
+    oklch(0.46 0.085 200) 100%
+  );
+  --gradient-glow: radial-gradient(
+    circle at 75% 80%,
+    oklch(0.94 0.09 140) 0%,
+    oklch(0.72 0.11 170) 35%,
+    oklch(0.42 0.075 200) 100%
+  );
+  --gradient-fresh: linear-gradient(165deg, oklch(0.96 0.1 115) 0%, oklch(0.86 0.06 170) 100%);
 }
 
 .dark {
@@ -183,29 +222,69 @@
 }
 
 .app-sidebar {
-  transition:
-    width 180ms ease,
-    border-color 180ms ease;
+  transition: width 180ms ease;
 }
 
-/* Hidden menu: no width, and `visibility` takes its links out of the tab order. */
+/*
+ * Folded menu (ADR-040): an icon rail. Each item's name leaves the row and
+ * becomes a tooltip beside it, shown on hover or keyboard focus. It stays in
+ * the accessibility tree (opacity, not visibility), so the links keep their
+ * names.
+ */
 html[data-sidebar="collapsed"] .app-sidebar {
-  width: 0;
-  border-right-color: transparent;
-  visibility: hidden;
-  transition:
-    width 180ms ease,
-    border-color 180ms ease,
-    visibility 0s 180ms;
+  width: 4.5rem;
 }
 
-html[data-sidebar="collapsed"] .title-bar-brand {
-  display: flex;
+html[data-sidebar="collapsed"] .app-sidebar .sidebar-brand {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+html[data-sidebar="collapsed"] .app-sidebar .sidebar-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+html[data-sidebar="collapsed"] .app-sidebar .nav-link {
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-inline: auto;
+  padding: 0;
+}
+
+html[data-sidebar="collapsed"] .app-sidebar .nav-label {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 0.625rem);
+  translate: 0 -50%;
+  padding: 0.3125rem 0.625rem;
+  border-radius: 0.5625rem;
+  background: var(--ink);
+  color: var(--ink-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+html[data-sidebar="collapsed"] .app-sidebar .nav-link:is(:hover, :focus-visible) .nav-label {
+  opacity: 1;
+}
+
+html[data-sidebar="collapsed"] .app-sidebar .sidebar-storage {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .app-sidebar,
-  html[data-sidebar="collapsed"] .app-sidebar {
+  .app-sidebar .nav-label {
     transition: none;
   }
 }

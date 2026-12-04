@@ -161,7 +161,7 @@ export function PipelinesScreen() {
             description="위에서 이름을 입력해 첫 파이프라인을 만들어 보세요."
           />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+          <div className="overflow-x-auto rounded-2xl border border-border/60 bg-card">
             <Table>
               <caption className="sr-only">파이프라인 목록</caption>
               <TableHeader>

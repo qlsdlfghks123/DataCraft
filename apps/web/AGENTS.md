@@ -8,9 +8,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## 디자인 규칙 (docs/DESIGN_BRIEF.md 요약, ADR-025)
+## 디자인 규칙 (ADR-040 디자인 V2, ADR-025를 일부 대체)
 
-- 색은 globals.css의 토큰만 쓴다. 임의의 hex 값, 그라디언트, 발광 효과를 쓰지 않는다. JS에서 색이 필요하면(ECharts) `lib/design/tokens.ts`를 쓰고 globals.css와 함께 바꾼다.
+- 색은 globals.css의 토큰만 쓴다. 임의의 hex 값과 발광 효과를 쓰지 않는다. JS에서 색이 필요하면(ECharts) `lib/design/tokens.ts`를 쓰고 globals.css와 함께 바꾼다.
+- 바탕은 연회색, 내용은 흰 둥근 카드(`rounded-2xl`~`rounded-3xl`). 주 버튼은 `ink`(검정, 기본 Button), 청록 `primary`는 링크·초점·현재 메뉴·차트, 라임 `highlight`는 성공·강조 배지에만 쓴다.
+- 그라데이션은 `--gradient-brand`, `--gradient-glow`, `--gradient-fresh` 세 토큰을 `components/feature-card.tsx`로만, 한 화면에 두세 개까지 쓴다.
+- 글꼴은 앱에 넣은 Pretendard Variable(`app/fonts`)이다. 외부 글꼴 URL을 쓰지 않는다. 큰 요약 숫자는 `text-display`/`text-display-sm`과 `font-light tabular-nums`.
 - 상태는 색만으로 전달하지 않고 아이콘과 글자를 함께 쓴다(success, warning, destructive와 각 -soft).
 - 숫자는 tabular-nums와 오른쪽 정렬을 쓴다.
 - 21st 컴포넌트는 화면당 최대 2개, 외부 URL과 새 의존성은 사용자 확인 후에만 쓴다.

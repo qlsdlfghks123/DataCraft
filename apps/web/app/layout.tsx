@@ -51,7 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             // scrollbar next to this one (the settings page's table caption did).
             className="@container relative flex-1 overflow-y-auto outline-none print:overflow-visible"
           >
-            <div className="mx-auto flex max-w-6xl flex-col gap-6 px-8 py-8 print:max-w-none print:gap-4 print:p-0">
+            <div className="mx-auto flex max-w-6xl flex-col gap-5 px-8 pt-3 pb-10 print:max-w-none print:gap-4 print:p-0">
               {children}
             </div>
           </main>
