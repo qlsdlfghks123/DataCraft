@@ -26,37 +26,42 @@ export default function SettingsPage() {
         title="설정"
         description="사용 제한과 저장 위치, 백업 방법을 확인합니다."
       />
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>서비스 상태</h2>
-          </CardTitle>
-          <CardDescription>
-            이 PC에서 실행 중인 분석 서버와 저장 공간, 선택 기능인 AI 도우미의 상태입니다.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ServerStatus>
-            <AssistantStatus />
-          </ServerStatus>
-        </CardContent>
-      </Card>
-      <DisplayZoomCard />
-      <AppUpdateCard />
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>사용 제한</h2>
-          </CardTitle>
-          <CardDescription>
-            PC 자원을 보호하기 위해 서버가 실제로 적용하고 있는 값입니다. 환경
-            설정 파일(.env)에서 바꿀 수 있습니다.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <LimitsList />
-        </CardContent>
-      </Card>
+      {/* Status and display on the left, the limits beside them (ADR-040). */}
+      <div className="grid grid-cols-1 items-start gap-5 @4xl:grid-cols-2">
+        <div className="flex flex-col gap-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                <h2>서비스 상태</h2>
+              </CardTitle>
+              <CardDescription>
+                이 PC에서 실행 중인 분석 서버와 저장 공간, 선택 기능인 AI 도우미의 상태입니다.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ServerStatus>
+                <AssistantStatus />
+              </ServerStatus>
+            </CardContent>
+          </Card>
+          <DisplayZoomCard />
+          <AppUpdateCard />
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>사용 제한</h2>
+            </CardTitle>
+            <CardDescription>
+              PC 자원을 보호하기 위해 서버가 실제로 적용하고 있는 값입니다. 환경
+              설정 파일(.env)에서 바꿀 수 있습니다.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <LimitsList />
+          </CardContent>
+        </Card>
+      </div>
       <Card>
         <CardHeader>
           <CardTitle>

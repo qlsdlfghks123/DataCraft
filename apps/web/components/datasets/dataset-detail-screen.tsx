@@ -53,14 +53,14 @@ function SectionNav() {
   return (
     <nav
       aria-label="이 화면의 구역"
-      className="sticky top-0 z-20 -mx-8 -mt-2 border-b border-border bg-background px-8"
+      className="sticky top-0 z-20 -mx-8 -mt-2 bg-background px-8 py-2"
     >
-      <ul className="flex gap-6 text-sm">
+      <ul className="inline-flex gap-1 rounded-full bg-card p-1 text-sm shadow-xs">
         {SECTIONS.map((section) => (
           <li key={section.id}>
             <a
               href={`#${section.id}`}
-              className="inline-flex h-10 items-center border-b-2 border-transparent text-muted-foreground outline-none hover:border-primary hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="inline-flex h-8 items-center rounded-full px-4 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               {section.label}
             </a>

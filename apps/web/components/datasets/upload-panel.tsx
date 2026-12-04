@@ -201,11 +201,13 @@ export function UploadPanel({ limits, datasetId, onImported }: UploadPanelProps)
           }
         }}
         className={cn(
-          "flex flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-muted/30 px-6 py-8 text-center transition-colors",
-          dragging && "border-primary bg-accent",
+          "flex flex-col items-center gap-3 rounded-2xl border border-dashed border-input bg-muted px-6 py-8 text-center transition-colors",
+          dragging && "border-primary bg-brand-soft",
         )}
       >
-        <FileUp aria-hidden="true" className="size-8 text-muted-foreground" />
+        <span className="flex size-12 items-center justify-center rounded-full bg-card">
+          <FileUp aria-hidden="true" className="size-5 text-primary" />
+        </span>
         <div>
           <Label htmlFor={fileInputId} className="justify-center text-base">
             {datasetId ? "새 버전으로 불러올 파일" : "불러올 파일"}
