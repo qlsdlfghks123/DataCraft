@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { ServerStatus } from "@/components/server-status";
 import { StorageLocationNote, BackupCard } from "@/components/storage-guide";
 import { StoragePanel } from "@/components/storage-panel";
+import { ThemeCard } from "@/components/theme-card";
 import {
   Card,
   CardContent,
@@ -24,7 +25,7 @@ export default function SettingsPage() {
     <>
       <PageHeader
         title="설정"
-        description="사용 제한과 저장 위치, 백업 방법을 확인합니다."
+        description="화면 테마와 사용 제한, 저장 위치, 백업 방법을 확인합니다."
       />
       {/* Status and display on the left, the limits beside them (ADR-040). */}
       <div className="grid grid-cols-1 items-start gap-5 @4xl:grid-cols-2">
@@ -44,6 +45,7 @@ export default function SettingsPage() {
               </ServerStatus>
             </CardContent>
           </Card>
+          <ThemeCard />
           <DisplayZoomCard />
           <AppUpdateCard />
         </div>

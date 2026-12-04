@@ -31,3 +31,29 @@ export const COLOR_TOKENS = {
  * not required for an axis, which also has labels).
  */
 export const CHART_AXIS = { oklch: "oklch(0.8 0.012 200)", hex: "#b5c0c1" } as const;
+
+/**
+ * Hex copies of the dark theme (ADR-041, the `.dark` block of globals.css),
+ * the same names as COLOR_TOKENS.
+ */
+export const DARK_COLOR_TOKENS = {
+  background: { oklch: "oklch(0.18 0.005 200)", hex: "#0f1212" },
+  card: { oklch: "oklch(0.225 0.006 200)", hex: "#191d1d" },
+  foreground: { oklch: "oklch(0.96 0.003 195)", hex: "#f0f2f2" },
+  muted: { oklch: "oklch(0.255 0.006 200)", hex: "#202424" },
+  "muted-foreground": { oklch: "oklch(0.74 0.008 200)", hex: "#a5acad" },
+  border: { oklch: "oklch(0.31 0.006 200)", hex: "#2d3131" },
+  primary: { oklch: "oklch(0.78 0.1 192)", hex: "#5fccc8" },
+  accent: { oklch: "oklch(0.3 0.007 200)", hex: "#2a2f2f" },
+  sidebar: { oklch: "oklch(0.18 0.005 200)", hex: "#0f1212" },
+  destructive: { oklch: "oklch(0.72 0.16 25)", hex: "#f97770" },
+  success: { oklch: "oklch(0.78 0.13 150)", hex: "#76cf8a" },
+  warning: { oklch: "oklch(0.82 0.12 80)", hex: "#edbb64" },
+  "chart-1": { oklch: "oklch(0.78 0.1 192)", hex: "#5fccc8" },
+  ink: { oklch: "oklch(0.96 0.003 195)", hex: "#f0f2f2" },
+  highlight: { oklch: "oklch(0.9 0.18 118)", hex: "#d4ed4f" },
+  "highlight-foreground": { oklch: "oklch(0.3 0.07 120)", hex: "#2a3201" },
+} as const satisfies Record<keyof typeof COLOR_TOKENS, { oklch: string; hex: string }>;
+
+/** The chart axis line of the dark theme: the border made lighter. */
+export const DARK_CHART_AXIS = { oklch: "oklch(0.45 0.01 200)", hex: "#4f5757" } as const;

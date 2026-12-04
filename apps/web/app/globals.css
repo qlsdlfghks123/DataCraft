@@ -150,38 +150,71 @@
   --gradient-fresh: linear-gradient(165deg, oklch(0.96 0.1 115) 0%, oklch(0.86 0.06 170) 100%);
 }
 
+/*
+ * Dark theme (ADR-041), for night use: <html class="dark"> (lib/theme.ts,
+ * chosen in Settings). The same V2 roles on a dark canvas: cards one step
+ * lighter than the canvas, ink turns near white (the main buttons become
+ * light with dark text), teal and status colors are lightened so they keep
+ * 4.5:1 as text, and lime stays as it is. The gradients are deepened so the
+ * cards do not glare. DARK_COLOR_TOKENS in lib/design/tokens.ts holds the hex
+ * copies that charts need.
+ */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: oklch(0.18 0.005 200);
+  --foreground: oklch(0.96 0.003 195);
+  --card: oklch(0.225 0.006 200);
+  --card-foreground: oklch(0.96 0.003 195);
+  --popover: oklch(0.245 0.006 200);
+  --popover-foreground: oklch(0.96 0.003 195);
+  --primary: oklch(0.78 0.1 192);
+  --primary-foreground: oklch(0.2 0.02 200);
+  --secondary: oklch(0.27 0.006 200);
+  --secondary-foreground: oklch(0.96 0.003 195);
+  --muted: oklch(0.255 0.006 200);
+  --muted-foreground: oklch(0.74 0.008 200);
+  --accent: oklch(0.3 0.007 200);
+  --accent-foreground: oklch(0.96 0.003 195);
+  --ink: oklch(0.96 0.003 195);
+  --ink-foreground: oklch(0.18 0.005 200);
+  --highlight: oklch(0.9 0.18 118);
+  --highlight-foreground: oklch(0.3 0.07 120);
+  --brand-soft: oklch(0.32 0.04 195);
+  --destructive: oklch(0.72 0.16 25);
+  --destructive-soft: oklch(0.3 0.07 25);
+  --success: oklch(0.78 0.13 150);
+  --success-soft: oklch(0.3 0.05 150);
+  --warning: oklch(0.82 0.12 80);
+  --warning-soft: oklch(0.31 0.05 75);
+  --border: oklch(0.31 0.006 200);
+  --input: oklch(0.34 0.006 200);
+  --ring: oklch(0.78 0.1 192);
+  --chart-1: oklch(0.78 0.1 192);
+  --chart-2: oklch(0.65 0.09 195);
+  --chart-3: oklch(0.52 0.07 200);
+  --chart-4: oklch(0.88 0.06 190);
+  --chart-5: oklch(0.42 0.05 200);
+  --sidebar: oklch(0.18 0.005 200);
+  --sidebar-foreground: oklch(0.96 0.003 195);
+  --sidebar-primary: oklch(0.78 0.1 192);
+  --sidebar-primary-foreground: oklch(0.2 0.02 200);
+  --sidebar-accent: oklch(0.27 0.006 200);
+  --sidebar-accent-foreground: oklch(0.96 0.003 195);
+  --sidebar-border: oklch(0.31 0.006 200);
+  --sidebar-ring: oklch(0.78 0.1 192);
+  --gradient-brand: linear-gradient(
+    165deg,
+    oklch(0.64 0.12 135) 0%,
+    oklch(0.52 0.1 170) 50%,
+    oklch(0.38 0.07 205) 100%
+  );
+  --gradient-glow: radial-gradient(
+    circle at 75% 80%,
+    oklch(0.88 0.12 140) 0%,
+    oklch(0.62 0.11 170) 35%,
+    oklch(0.32 0.06 205) 100%
+  );
+  --gradient-fresh: linear-gradient(165deg, oklch(0.36 0.07 125) 0%, oklch(0.29 0.04 185) 100%);
+  color-scheme: dark;
 }
 
 @layer base {

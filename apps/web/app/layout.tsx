@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { TitleBar } from "@/components/title-bar";
 import { COLOR_TOKENS } from "@/lib/design/tokens";
 import { SIDEBAR_BOOT_SCRIPT } from "@/lib/sidebar";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
 import "./globals.css";
 
@@ -23,11 +24,13 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // The boot script may set data-sidebar before React hydrates.
+    // The boot scripts may set data-sidebar and the dark class before React hydrates.
     <html lang="ko" className="h-full antialiased" suppressHydrationWarning>
       <head>
         {/* Applies the saved "side menu hidden" choice before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: SIDEBAR_BOOT_SCRIPT }} />
+        {/* Applies the saved light or dark theme (ADR-041) before the first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body className="flex h-full min-w-[1024px] flex-col print:block print:h-auto print:min-w-0">
         <a

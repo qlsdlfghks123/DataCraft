@@ -166,6 +166,7 @@ import type {
   SourceVersion,
 } from "@/lib/types/api";
 import { NATIVE_SELECT_CLASS } from "@/lib/ui/native-select";
+import { useResolvedTheme } from "@/lib/use-theme";
 
 const NODE_COMPONENTS = { [FLOW_NODE_TYPE]: NodeCard };
 const FIT_VIEW_OPTIONS = { padding: 0.2, maxZoom: 1 };
@@ -181,6 +182,15 @@ const CANVAS_STYLE = {
   "--xy-handle-border-color-default": "var(--card)",
   "--xy-controls-button-background-color-default": "var(--card)",
   "--xy-controls-button-border-color-default": "var(--border)",
+  // Without a "-default" suffix these win over React Flow's dark defaults, so
+  // the canvas and its controls use the app tokens in both themes (ADR-041).
+  "--xy-background-color": "transparent",
+  "--xy-controls-button-background-color": "var(--card)",
+  "--xy-controls-button-background-color-hover": "var(--muted)",
+  "--xy-controls-button-color": "var(--foreground)",
+  "--xy-controls-button-color-hover": "var(--foreground)",
+  "--xy-controls-button-border-color": "var(--border)",
+  "--xy-attribution-background-color": "transparent",
 } as React.CSSProperties;
 
 /** What an unsaved pipeline draft keeps (`lib/drafts.ts`). */
@@ -256,6 +266,7 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
   const undoNoteId = useId();
   const initialGraph = initial.current_revision.graph;
   const { fitView } = useReactFlow();
+  const theme = useResolvedTheme();
 
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(
     toFlowNodes(initialGraph),
@@ -948,6 +959,9 @@ function PipelineEditor({ initial }: { initial: Pipeline }) {
               style={CANVAS_STYLE}
             >
               <ReactFlow
+                // The library's own dark defaults (controls, attribution) in
+                // the dark theme (ADR-041); the colors above still come from tokens.
+                colorMode={theme}
                 nodes={nodes}
                 edges={edges}
                 nodeTypes={NODE_COMPONENTS}

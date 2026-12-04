@@ -12,7 +12,9 @@ import {
 import { SVGRenderer } from "echarts/renderers";
 
 import { svgToPng } from "@/lib/charts/image";
-import { CHART_THEME } from "@/lib/charts/option";
+import { chartTheme, themedOption } from "@/lib/charts/option";
+import { currentTheme } from "@/lib/theme";
+import { useResolvedTheme } from "@/lib/use-theme";
 
 // Only the pieces the four chart types need are bundled. ECharts ships with
 // the app; nothing is loaded from the network.
@@ -46,6 +48,7 @@ type ChartCanvasProps = {
 export function ChartCanvas({ option, label, className, ref }: ChartCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<EChartsType | null>(null);
+  const theme = useResolvedTheme();
 
   useEffect(() => {
     const container = containerRef.current;
@@ -82,7 +85,8 @@ export function ChartCanvas({ option, label, className, ref }: ChartCanvasProps)
           throw new Error("차트가 아직 그려지지 않았습니다.");
         }
         return svgToPng(chart.renderToSVGString(), chart.getWidth(), chart.getHeight(), {
-          background: CHART_THEME.surface,
+          // The PNG keeps the background the chart is drawn on.
+          background: chartTheme(currentTheme()).surface,
         });
       },
     }),
@@ -91,8 +95,8 @@ export function ChartCanvas({ option, label, className, ref }: ChartCanvasProps)
 
   useEffect(() => {
     // Replace, not merge: a new chart type must not inherit the old axes.
-    chartRef.current?.setOption(option, { notMerge: true });
-  }, [option]);
+    chartRef.current?.setOption(themedOption(option, theme), { notMerge: true });
+  }, [option, theme]);
 
   return (
     <div

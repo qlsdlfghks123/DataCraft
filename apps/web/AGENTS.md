@@ -15,6 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 그라데이션은 `--gradient-brand`, `--gradient-glow`, `--gradient-fresh` 세 토큰을 `components/feature-card.tsx`로만, 한 화면에 두세 개까지 쓴다.
 - 글꼴은 앱에 넣은 Pretendard Variable(`app/fonts`)이다. 외부 글꼴 URL을 쓰지 않는다. 큰 요약 숫자는 `text-display`/`text-display-sm`과 `font-light tabular-nums`.
 - 상태는 색만으로 전달하지 않고 아이콘과 글자를 함께 쓴다(success, warning, destructive와 각 -soft).
+- 다크 모드(ADR-041, `<html class="dark">`)는 globals.css의 `.dark` 블록이 같은 토큰을 어둡게 다시 정한다. 새 색 토큰은 `:root`와 `.dark` 둘 다에 넣는다. 흰색·검정을 직접 쓰지 말고 토큰을 쓴다(그라데이션 카드의 흰 글자는 예외). 차트 색은 `themedOption`이 바꾼다.
 - 숫자는 tabular-nums와 오른쪽 정렬을 쓴다.
 - 21st 컴포넌트는 화면당 최대 2개, 외부 URL과 새 의존성은 사용자 확인 후에만 쓴다.
 - 새 shadcn 컴포넌트는 components.json(base-nova) 설정으로 추가한다.

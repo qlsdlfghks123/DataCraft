@@ -9,7 +9,13 @@
  */
 import type { EChartsCoreOption } from "echarts/core";
 
-import { CHART_AXIS, COLOR_TOKENS } from "@/lib/design/tokens";
+import {
+  CHART_AXIS,
+  COLOR_TOKENS,
+  DARK_CHART_AXIS,
+  DARK_COLOR_TOKENS,
+} from "@/lib/design/tokens";
+import type { ResolvedTheme } from "@/lib/theme";
 import { describeDimension, describeMeasure } from "@/lib/charts/model";
 import { formatNumber } from "@/lib/format";
 import type {
@@ -30,6 +36,55 @@ export const CHART_THEME = {
   axis: CHART_AXIS.hex,
   grid: COLOR_TOKENS.border.hex,
 } as const;
+
+/** The same roles in the dark theme (ADR-041). */
+export const DARK_CHART_THEME: Record<keyof typeof CHART_THEME, string> = {
+  series: DARK_COLOR_TOKENS["chart-1"].hex,
+  surface: DARK_COLOR_TOKENS.card.hex,
+  textPrimary: DARK_COLOR_TOKENS.foreground.hex,
+  textSecondary: DARK_COLOR_TOKENS["muted-foreground"].hex,
+  textMuted: DARK_COLOR_TOKENS["muted-foreground"].hex,
+  axis: DARK_CHART_AXIS.hex,
+  grid: DARK_COLOR_TOKENS.border.hex,
+};
+
+/** The chart colors of a theme. */
+export function chartTheme(theme: ResolvedTheme): Record<keyof typeof CHART_THEME, string> {
+  return theme === "dark" ? DARK_CHART_THEME : CHART_THEME;
+}
+
+const DARK_SWAP = new Map<string, string>(
+  (Object.keys(CHART_THEME) as (keyof typeof CHART_THEME)[]).map((role) => [
+    CHART_THEME[role],
+    DARK_CHART_THEME[role],
+  ]),
+);
+
+function swapColors(value: unknown): unknown {
+  if (typeof value === "string") {
+    return DARK_SWAP.get(value) ?? value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(swapColors);
+  }
+  if (value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+    return Object.fromEntries(
+      // `data` holds the dataset's own values, which may look like a color.
+      Object.entries(value).map(([key, item]) => [key, key === "data" ? item : swapColors(item)]),
+    );
+  }
+  return value;
+}
+
+/**
+ * The option drawn in a theme. `buildOption` always uses the light colors; in
+ * the dark theme each of them is swapped for its dark counterpart. Only plain
+ * objects and arrays are copied, so functions (formatters) stay as they are,
+ * and `data` arrays (values from the dataset) are left alone.
+ */
+export function themedOption(option: EChartsCoreOption, theme: ResolvedTheme): EChartsCoreOption {
+  return theme === "dark" ? (swapColors(option) as EChartsCoreOption) : option;
+}
 
 /** The label shown for an empty (null) group. */
 export const EMPTY_LABEL = "(빈 값)";
