@@ -4,68 +4,51 @@ import { Logo } from "@/components/logo";
 import { DOCS_URL, LICENSE_URL, RELEASES_URL, REPO_URL } from "@/lib/release";
 import type { ReleaseInfo } from "@/lib/release-format";
 
-const COLUMNS = [
-  {
-    title: "앱",
-    links: [
-      { href: "/download/", label: "다운로드와 SHA-256", internal: true },
-      { href: "/changelog/", label: "변경 기록", internal: true },
-      { href: RELEASES_URL, label: "모든 버전" },
-    ],
-  },
-  {
-    title: "소스",
-    links: [
-      { href: REPO_URL, label: "GitHub 저장소" },
-      { href: DOCS_URL, label: "문서" },
-      { href: LICENSE_URL, label: "MIT 라이선스" },
-    ],
-  },
-  {
-    title: "정책",
-    links: [{ href: "/privacy/", label: "개인정보", internal: true }],
-  },
+const LINKS = [
+  { href: "/download/", label: "내려받기", internal: true },
+  { href: "/changelog/", label: "변경 기록", internal: true },
+  { href: "/privacy/", label: "개인정보", internal: true },
+  { href: RELEASES_URL, label: "모든 버전" },
+  { href: DOCS_URL, label: "사용 설명서" },
+  { href: REPO_URL, label: "GitHub" },
 ];
 
-/** Link columns and the legal row; on the home page it sits under the close. */
+/** One row of links beside the mark, then the legal line. */
 export function SiteFooter({ latest }: { latest: ReleaseInfo | null }) {
   return (
-    <div className="flex flex-col gap-10 text-[15px]">
-      <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-6">
-          <Link href="/" className="flex items-center gap-2.5 self-start text-[17px] font-medium tracking-tight">
-            <Logo className="size-6" />
+    <footer className="border-t border-border py-14">
+      <div className="wrap flex flex-col gap-10 text-[15px]">
+        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <Link href="/" className="flex items-center gap-2.5 self-start font-semibold tracking-tight md:self-auto">
+            <Logo className="size-7" />
             DataCraft Studio
           </Link>
-          <p className="max-w-md text-muted-foreground">
-            Windows PC 한 대에서 외부 서비스 없이 동작하는 데이터 분석 앱
-          </p>
+          <ul className="flex flex-wrap gap-x-7 gap-y-1">
+            {LINKS.map((link) => (
+              <li key={link.label}>
+                {link.internal ? (
+                  <Link href={link.href} className="navlink inline-flex min-h-11 items-center font-medium">
+                    {link.label}
+                  </Link>
+                ) : (
+                  <a href={link.href} className="navlink inline-flex min-h-11 items-center font-medium">
+                    {link.label}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
         </div>
-        {COLUMNS.map((column) => (
-          <div key={column.title} className="flex flex-col gap-3 lg:col-span-2">
-            <h3 className="text-[13px] font-medium text-muted-foreground">{column.title}</h3>
-            <ul className="flex flex-col gap-1">
-              {column.links.map((link) => (
-                <li key={link.label}>
-                  {link.internal ? (
-                    <Link href={link.href} className="navlink inline-flex min-h-11 items-center text-foreground">
-                      {link.label}
-                    </Link>
-                  ) : (
-                    <a href={link.href} className="navlink inline-flex min-h-11 items-center text-foreground">
-                      {link.label}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+        <div className="flex flex-col gap-2 border-t border-border pt-5 text-[13px] text-muted-foreground sm:flex-row sm:justify-between">
+          <p>
+            © 2026 DataCraft Studio · {latest ? `최신 버전 ${latest.version}` : "첫 공개 버전 준비 중"} ·{" "}
+            <a href={LICENSE_URL} className="link text-muted-foreground">
+              MIT 라이선스
+            </a>
+          </p>
+          <p>이 사이트는 분석 스크립트도, 쿠키도, 다른 곳으로 가는 요청도 쓰지 않습니다.</p>
+        </div>
       </div>
-      <p className="border-t border-border pt-5 text-[13px] text-muted-foreground">
-        © 2026 DataCraft Studio · {latest ? `최신 버전 ${latest.version}` : "첫 공개 버전 준비 중"} · 분석 스크립트,
-        쿠키, 외부 요청이 없는 정적 사이트
-      </p>
-    </div>
+    </footer>
   );
 }

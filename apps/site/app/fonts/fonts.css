@@ -1,10 +1,12 @@
 /*
  * Self-hosted faces (SIL Open Font License 1.1): Geist and Geist Mono by
  * Vercel (GEIST-LICENSE.txt), Pretendard by Kil Hyung-jin (the notice at the
- * top of pretendard.css). Pretendard is split by unicode-range, so a page
+ * top of pretendard.css), Noto Serif KR by Google (NOTO-SERIF-KR-LICENSE.txt).
+ * Pretendard and Noto Serif KR are split by unicode-range, so a page
  * downloads only the slices of Hangul it shows.
  */
 @import "./pretendard.css";
+@import "./noto-serif-kr.css";
 
 @font-face {
   font-family: "Geist";

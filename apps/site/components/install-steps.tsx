@@ -26,7 +26,7 @@ export function InstallSteps({ showHash = false }: { showHash?: boolean }) {
       <ol className="flex min-w-0 flex-col lg:col-span-6">
         {STEPS.map((step, i) => (
           <li key={step.title} className="grid grid-cols-[3rem_1fr] gap-x-4 border-t border-border py-5 last:border-b">
-            <span aria-hidden="true" className="font-mono text-3xl leading-none text-primary">
+            <span aria-hidden="true" className="font-serif text-4xl leading-none font-light">
               {i + 1}
             </span>
             <div className="flex flex-col gap-1.5">

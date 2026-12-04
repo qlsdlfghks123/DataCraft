@@ -20,6 +20,10 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        /* Site pills (design V2): ink for the main action, lime for a highlight, quiet for the rest. */
+        ink: "bg-ink text-ink-foreground hover:bg-[color-mix(in_oklch,var(--ink),white_16%)]",
+        lime: "bg-highlight text-highlight-foreground hover:bg-[color-mix(in_oklch,var(--highlight),black_6%)]",
+        quiet: "border-border bg-card text-foreground hover:bg-muted",
       },
       size: {
         default:
@@ -33,9 +37,9 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
-        /* Site sizes: 44px everywhere (tap targets), 64px for the one big download. */
-        site: "h-11 gap-2 rounded-lg px-6 text-base [&_svg:not([class*='size-'])]:size-4.5",
-        hero: "h-16 gap-3 rounded-lg px-8 text-lg [&_svg:not([class*='size-'])]:size-5",
+        /* Site sizes: 44px pills everywhere (tap targets), 64px for the one big download. */
+        site: "h-11 gap-2 rounded-full px-6 text-[15px] [&_svg:not([class*='size-'])]:size-4.5",
+        hero: "h-16 gap-3 rounded-full px-8 text-lg [&_svg:not([class*='size-'])]:size-5",
       },
     },
     defaultVariants: {
