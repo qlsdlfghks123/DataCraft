@@ -12,9 +12,10 @@ import { cn } from "@/lib/utils";
 
 /** Nav words: one noun each, in the middle of a fixed, opaque bar. */
 const NAV = [
-  { href: "/#tour", label: "둘러보기" },
-  { href: "/#path", label: "개인정보" },
+  { href: "/#features", label: "기능" },
+  { href: "/#privacy", label: "개인정보" },
   { href: "/#install", label: "설치" },
+  { href: "/#faq", label: "자주 묻는 질문" },
   { href: "/changelog/", label: "변경 기록" },
 ];
 
@@ -23,7 +24,7 @@ export function SiteHeader({ downloadHref }: { downloadHref: string }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="nav fixed inset-x-0 top-0 z-40 h-(--nav) border-b border-border bg-background">
+    <header className="nav fixed inset-x-0 top-0 z-40 h-(--nav) border-b border-border/70 bg-background/90 backdrop-blur-md">
       <div className="wrap relative flex h-full items-center gap-6">
         <a
           href="#main"
@@ -31,8 +32,8 @@ export function SiteHeader({ downloadHref }: { downloadHref: string }) {
         >
           본문으로 건너뛰기
         </a>
-        <Link href="/" className="flex items-center gap-2.5 rounded-md text-[17px] font-medium tracking-tight">
-          <Logo className="size-7" />
+        <Link href="/" className="flex items-center gap-2.5 rounded-md text-[17px] font-semibold tracking-tight">
+          <Logo className="size-8" />
           <span>DataCraft Studio</span>
         </Link>
         <nav aria-label="사이트 메뉴" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 lg:flex">
@@ -48,7 +49,7 @@ export function SiteHeader({ downloadHref }: { downloadHref: string }) {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <a href={downloadHref} className={cn(buttonVariants({ size: "site" }), "max-sm:hidden")}>
+          <a href={downloadHref} className={cn(buttonVariants({ variant: "ink", size: "site" }), "max-sm:hidden")}>
             {MAIN_ACTION}
           </a>
           <button
@@ -57,7 +58,7 @@ export function SiteHeader({ downloadHref }: { downloadHref: string }) {
             aria-controls="site-menu"
             aria-label={open ? "메뉴 닫기" : "메뉴 열기"}
             onClick={() => setOpen((v) => !v)}
-            className={cn(buttonVariants({ variant: "tonal", size: "icon" }), "size-11 lg:hidden")}
+            className={cn(buttonVariants({ variant: "quiet", size: "icon" }), "size-11 rounded-full lg:hidden")}
           >
             {open ? <X aria-hidden="true" className="size-5" /> : <Menu aria-hidden="true" className="size-5" />}
           </button>
@@ -79,7 +80,7 @@ export function SiteHeader({ downloadHref }: { downloadHref: string }) {
                 {item.label}
               </Link>
             ))}
-            <a href={downloadHref} className={cn(buttonVariants({ size: "site" }), "mt-6 w-full sm:hidden")}>
+            <a href={downloadHref} className={cn(buttonVariants({ variant: "ink", size: "site" }), "mt-6 w-full sm:hidden")}>
               {MAIN_ACTION}
             </a>
           </nav>

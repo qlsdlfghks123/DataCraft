@@ -1,3 +1,5 @@
+import { Minus } from "lucide-react";
+
 const ITEMS = [
   {
     q: "정말 인터넷이 필요 없나요?",
@@ -29,16 +31,31 @@ const ITEMS = [
   },
 ];
 
-/** Questions open in full, in two columns: nothing to click to read an answer. */
+/**
+ * Questions in two columns of native <details> rows (no script needed); the
+ * first one starts open so the pattern reads at a glance.
+ */
 export function Faq() {
+  const half = Math.ceil(ITEMS.length / 2);
+  const columns = [ITEMS.slice(0, half), ITEMS.slice(half)];
   return (
-    <dl className="grid gap-x-6 gap-y-7 md:grid-cols-2 lg:gap-x-12">
-      {ITEMS.map((item) => (
-        <div key={item.q} className="flex flex-col gap-2 border-t border-border pt-4">
-          <dt className="text-[17px] font-medium">{item.q}</dt>
-          <dd className="text-[15px] leading-relaxed text-muted-foreground">{item.a}</dd>
+    <div className="grid gap-x-12 md:grid-cols-2">
+      {columns.map((column, c) => (
+        <div key={c} className="flex flex-col">
+          {column.map((item, i) => (
+            <details key={item.q} className="faq group border-t border-border" open={c === 0 && i === 0}>
+              <summary className="flex min-h-16 items-center justify-between gap-6 py-4 text-[17px] font-medium">
+                {item.q}
+                <span aria-hidden="true" className="relative grid size-5 shrink-0 place-items-center">
+                  <Minus className="absolute size-5" />
+                  <Minus className="faq-v absolute size-5 rotate-90" />
+                </span>
+              </summary>
+              <p className="pb-6 text-[15px] leading-relaxed text-muted-foreground">{item.a}</p>
+            </details>
+          ))}
         </div>
       ))}
-    </dl>
+    </div>
   );
 }

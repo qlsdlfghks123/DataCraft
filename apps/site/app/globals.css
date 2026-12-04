@@ -2,22 +2,23 @@
 @import "./fonts/fonts.css";
 
 /*
- * DataCraft Studio site, second design (2026-12-01).
+ * DataCraft Studio site, third design (2026-12-04).
  *
- * Plan (taste-skill deal, kept here so the next change starts from it):
- *   kind      software (a Windows desktop app for data analysis)
- *   hero      triptych: headline left, a collage of live app pieces that
- *             changes set every 2.8 s, the download button on the right line
- *   palette   the app's own deep teal (hue 200) on near-white neutrals, one
- *             accent only, because the installed app uses exactly this
- *   type      Geist for Latin and figures, Pretendard for Hangul, Geist Mono
- *             for data; all self-hosted (the site loads nothing from another
- *             origin)
- *   buttons   tonal · nav centre · footer columns · close type · rhythm dark band
- *   moments   word-highlight on the storage statement
- *
- * Every section is one or two screens tall from 1024px up, its h2 first and
- * top-aligned, all content on one 1280px wrap.
+ * Plan, kept here so the next change starts from it:
+ *   source    Figma mockup "사이트 V3 시안" in the app V2 file
+ *             (i7rP045PMGDRRsUooRiS4D, node 12:83). Its layout follows a
+ *             product-launch site: centred serif headline over a device on a
+ *             soft band, a strip of file formats, four feature columns, one
+ *             wide screen, a numbered list beside a picture, a comparison
+ *             table, a statement beside a dark picture, three big numbered
+ *             steps, the FAQ and one closing download.
+ *   palette   the installed app's design V2 (ADR-040): paper and grey ground,
+ *             white cards, ink (near-black) pill buttons, teal for the brand,
+ *             links and numbers, lime for highlight badges. Light only.
+ *   type      Noto Serif KR for headlines, Pretendard for text, Geist Mono for
+ *             file names and figures; all self-hosted (the site loads nothing
+ *             from another origin).
+ *   motion    the hero enters once; cards lift 2px on hover. Nothing else.
  */
 @theme inline {
   --color-background: var(--background);
@@ -37,14 +38,18 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
   --color-destructive: var(--destructive);
   --color-surface: var(--surface);
-  --color-ink-dark: var(--ink-dark);
+  --color-ink: var(--ink);
+  --color-ink-foreground: var(--ink-foreground);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-highlight-soft: var(--highlight-soft);
+  --color-brand-soft: var(--brand-soft);
   --font-sans:
-    "Geist", "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo",
+    "Pretendard Variable", "Geist", "Malgun Gothic", "Apple SD Gothic Neo",
     sans-serif;
+  --font-serif: "Noto Serif KR", "Batang", "AppleMyungjo", Georgia, serif;
   --font-mono: "Geist Mono", "Pretendard Variable", ui-monospace, monospace;
   --radius-sm: calc(var(--radius) * 0.5);
   --radius-md: calc(var(--radius) * 0.75);
@@ -55,74 +60,51 @@
   --radius-4xl: calc(var(--radius) * 3);
 }
 
+/* Values copied from apps/web/app/globals.css (design V2), plus paper. */
 :root {
-  --background: oklch(0.99 0.002 200);
-  --surface: oklch(0.965 0.005 200);
-  --foreground: oklch(0.21 0.016 220);
+  --background: oklch(0.983 0.002 175);
+  --surface: oklch(0.947 0.003 175);
+  --foreground: oklch(0.205 0.006 220);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.016 220);
+  --card-foreground: oklch(0.205 0.006 220);
   --primary: oklch(0.46 0.085 200);
-  --primary-foreground: oklch(0.99 0.003 195);
-  --secondary: oklch(0.94 0.02 198);
-  --secondary-foreground: oklch(0.3 0.06 205);
-  --muted: oklch(0.955 0.005 200);
-  --muted-foreground: oklch(0.42 0.018 215);
-  --accent: oklch(0.95 0.015 195);
-  --accent-foreground: oklch(0.21 0.016 220);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.97 0.002 195);
+  --secondary-foreground: oklch(0.205 0.006 220);
+  --muted: oklch(0.97 0.002 195);
+  --muted-foreground: oklch(0.47 0.012 215);
+  --accent: oklch(0.92 0.004 195);
+  --accent-foreground: oklch(0.205 0.006 220);
+  --ink: oklch(0.205 0.006 220);
+  --ink-foreground: oklch(1 0 0);
+  --highlight: oklch(0.92 0.18 118);
+  --highlight-foreground: oklch(0.33 0.07 120);
+  --highlight-soft: oklch(0.96 0.06 118);
+  --brand-soft: oklch(0.94 0.03 195);
   --destructive: oklch(0.52 0.19 27);
-  --success: oklch(0.5 0.11 150);
-  --warning: oklch(0.55 0.12 70);
-  --border: oklch(0.21 0.016 220 / 0.12);
-  --input: oklch(0.21 0.016 220 / 0.16);
+  --border: oklch(0.91 0.005 195);
+  --input: oklch(0.88 0.005 195);
   --ring: oklch(0.46 0.085 200);
-  --ink-dark: oklch(0.205 0.022 215);
   --radius: 0.75rem;
 
-  /* Rhythm (desktop / tablet / phone below). */
   --nav: 72px;
-  --padt: 120px;
-  --padb: 72px;
-  --gut: 80px;
+  --gut: 120px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 1279px) {
   :root {
-    --gut: 48px;
+    --gut: 64px;
   }
 }
 
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   :root {
-    --nav: 56px;
-    --padt: 96px;
-    --padb: 48px;
-    --gut: 24px;
+    --nav: 60px;
+    --gut: 16px;
   }
-}
-
-/* The dark band: the same tokens turned over, so shadcn parts read on it. */
-.ground-dark {
-  --background: var(--ink-dark);
-  --foreground: oklch(0.97 0.004 200);
-  --card: oklch(0.25 0.022 215);
-  --card-foreground: oklch(0.97 0.004 200);
-  --muted: oklch(0.28 0.02 215);
-  --muted-foreground: oklch(0.78 0.015 205);
-  --border: oklch(0.97 0.004 200 / 0.14);
-  --primary: oklch(0.78 0.09 195);
-  --primary-foreground: oklch(0.2 0.03 215);
-  --secondary: oklch(0.3 0.03 210);
-  --secondary-foreground: oklch(0.95 0.01 200);
-  --ring: oklch(0.78 0.09 195);
-  background: var(--background);
-  color: var(--foreground);
-}
-
-.ground-surface {
-  background: var(--surface);
 }
 
 @layer base {
@@ -130,14 +112,13 @@
     @apply border-border outline-ring/50;
   }
   html {
-    scroll-padding-top: 0;
+    scroll-padding-top: var(--nav);
     -webkit-text-size-adjust: 100%;
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
     word-break: keep-all;
     overflow-wrap: anywhere;
-    font-feature-settings: "ss01" on;
   }
   h1,
   h2,
@@ -154,55 +135,44 @@
 
 @layer components {
   .wrap {
-    width: min(100% - 2 * var(--gut), 1280px);
+    width: min(100% - 2 * var(--gut), 1200px);
     margin-inline: auto;
   }
 
-  /* A section: one or two screens from 1024px up, its content top-aligned. */
-  .screen {
-    position: relative;
-    padding-top: var(--padt);
-    padding-bottom: var(--padb);
-    min-height: calc(var(--h, 1) * 100svh);
-  }
-  @media (min-width: 1024px) {
-    .screen {
-      height: calc(var(--h, 1) * 100svh);
-      min-height: 0;
-    }
-  }
-  @media (max-width: 639px) {
-    .screen {
-      min-height: calc(var(--hm, 1) * 100lvh);
-    }
+  /* Section rhythm: 120px top and bottom on desktop, 72px on a phone. */
+  .band {
+    padding-block: clamp(4.5rem, 2.5rem + 5vw, 7.5rem);
   }
 
-  .t-h1 {
-    font-size: clamp(2.5rem, 1.6rem + 2.2vw, 3.25rem);
-    line-height: 1.08;
+  .t-display {
+    font-family: var(--font-serif);
+    font-size: clamp(2.5rem, 1.25rem + 5.2vw, 5.25rem);
+    line-height: 1.12;
     font-weight: 500;
     letter-spacing: -0.035em;
   }
   .t-h2 {
-    font-size: clamp(1.875rem, 1.3rem + 1.6vw, 3rem);
-    line-height: 1.12;
+    font-family: var(--font-serif);
+    font-size: clamp(2rem, 1.35rem + 2.4vw, 3.25rem);
+    line-height: 1.22;
     font-weight: 500;
     letter-spacing: -0.03em;
   }
   .t-h3 {
-    font-size: 1.25rem;
-    line-height: 1.35;
-    font-weight: 500;
-    letter-spacing: -0.015em;
+    font-size: 1.125rem;
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
   .t-lead {
-    font-size: clamp(1.0625rem, 0.95rem + 0.3vw, 1.25rem);
-    line-height: 1.6;
+    font-size: clamp(1.0625rem, 0.98rem + 0.3vw, 1.1875rem);
+    line-height: 1.65;
   }
   .t-label {
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     line-height: 1.25rem;
     font-weight: 500;
+    color: var(--primary);
   }
 
   /* Links in running text: a faint hairline, an ink line drawn on hover. */
@@ -234,7 +204,7 @@
   /* Nav and footer words: bare, a 1px line drawn 4px under on hover. */
   .navlink {
     position: relative;
-    color: var(--muted-foreground);
+    color: var(--foreground);
     transition: color 150ms var(--ease);
   }
   .navlink::after {
@@ -248,11 +218,6 @@
     transform: scaleX(0);
     transform-origin: right;
     transition: transform 150ms var(--ease);
-  }
-  .navlink:hover,
-  .navlink:focus-visible,
-  .navlink[aria-current="page"] {
-    color: var(--foreground);
   }
   .navlink:hover::after,
   .navlink:focus-visible::after {
@@ -268,18 +233,32 @@
   .lift {
     transition:
       transform 180ms var(--ease),
-      border-color 180ms var(--ease),
       box-shadow 180ms var(--ease);
   }
   @media (hover: hover) and (pointer: fine) {
     .lift:hover {
       transform: translateY(-2px);
-      box-shadow: 0 12px 24px -12px oklch(0.21 0.016 220 / 0.1);
+      box-shadow: 0 16px 32px -16px oklch(0.205 0.006 220 / 0.18);
     }
+  }
+
+  /* FAQ rows: native <details>, the plus turns into a minus when open. */
+  .faq summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .faq summary::-webkit-details-marker {
+    display: none;
+  }
+  .faq .faq-v {
+    transition: transform 200ms var(--ease);
+  }
+  .faq[open] .faq-v {
+    transform: scaleX(0);
   }
 }
 
-/* The hero enters once on load: the h1 line by line, then the rest. */
+/* The hero enters once on load: headline, then the rest, then the device. */
 @keyframes enter-up {
   from {
     opacity: 0;
@@ -290,50 +269,18 @@
     transform: none;
   }
 }
-@keyframes enter-settle {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 .enter > * {
   animation: enter-up 700ms var(--ease-enter) both;
-  animation-delay: calc(var(--i, 0) * 110ms);
+  animation-delay: calc(var(--i, 0) * 90ms);
 }
-.enter-settle {
-  animation: enter-settle 1100ms var(--ease-enter) both;
-  animation-delay: 200ms;
-}
-
-/* Tokens the moment's own CSS reads (public/assets/moments/word-highlight/moment.css). */
-[data-moment] {
-  --ink: var(--foreground);
-  --bg: var(--background);
-  --accent: var(--primary);
-  --font-display: "Geist", "Pretendard Variable", sans-serif;
-  --display-weight: 500;
-  --display-tracking: -0.03em;
-  --t-h2: clamp(1.875rem, 1.2rem + 2.1vw, 3.25rem);
-}
-.mo-wh__text {
-  font-family: var(--font-display);
-  font-weight: 500;
-  font-size: var(--t-h2);
-  line-height: 1.22;
-  letter-spacing: -0.03em;
-}
-.mo-wh__text strong {
-  font-weight: inherit;
-  color: var(--primary);
+.enter-late {
+  animation: enter-up 1000ms var(--ease-enter) both;
+  animation-delay: 380ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .enter > *,
-  .enter-settle {
+  .enter-late {
     animation: none;
   }
   *,

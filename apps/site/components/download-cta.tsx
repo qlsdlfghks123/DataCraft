@@ -30,7 +30,7 @@ export function DownloadButton({
   className?: string;
 }) {
   return (
-    <a href={downloadHref(latest)} className={cn(buttonVariants({ size }), className)}>
+    <a href={downloadHref(latest)} className={cn(buttonVariants({ variant: "ink", size }), className)}>
       <Download aria-hidden="true" />
       {MAIN_ACTION}
     </a>

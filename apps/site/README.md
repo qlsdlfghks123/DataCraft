@@ -1,8 +1,9 @@
 # DataCraft Studio 웹사이트
 
 앱을 소개하고 설치 파일을 내려받게 하는 정적 사이트입니다(ADR-038). Next.js 정적 내보내기 + Tailwind 4 + shadcn
-(Base UI) 컴포넌트이고, 히어로와 FAQ 펼침 목록은 21st.dev 컴포넌트를 앱 토큰에 맞춰 고쳐 썼습니다. 색·반경 토큰과
-로고는 `apps/web`에서 복사했습니다.
+(Base UI) 단추입니다. 화면은 Figma 시안 '사이트 V3 시안'(앱 V2 시안 파일 `i7rP045PMGDRRsUooRiS4D`, 노드 12:83)을
+따르고, 색·반경 토큰과 로고는 앱 디자인 V2(`apps/web`, ADR-040)에서 복사했습니다. 제목은 Noto Serif KR, 본문은
+Pretendard, 파일 이름과 숫자는 Geist Mono이며 모두 `app/fonts`에 들어 있습니다.
 
 ```bash
 npm ci
@@ -19,5 +20,5 @@ npm run lint && npm run typecheck && npm test
   빌드해 GitHub Pages에 올립니다. Pages 주소의 경로(`/DataCraft`)는 `SITE_BASE_PATH`로 들어옵니다.
 - 앱과 같은 원칙으로 분석 스크립트·쿠키·웹폰트·외부 요청이 없습니다. `Content-Security-Policy` 메타 태그가 다른
   출처의 자원을 막습니다.
-- 스크린샷(`public/screenshots`)은 예제 데이터(`tests/fixtures/sales.csv`, `products.csv`)로 E2E `demo.spec.ts`를
-  돌린 앱 화면입니다.
+- 스크린샷(`public/screenshots/v2`)은 예제 데이터로 채운 앱 디자인 V2 화면(1.5.0)입니다. 앱 화면이 바뀌면
+  같은 이름의 webp로 바꿔 넣습니다.
