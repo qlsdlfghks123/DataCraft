@@ -2,9 +2,8 @@
 
 import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeft, Square, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeftClose, PanelLeftOpen, Square, X } from "lucide-react";
 
-import { AppLogo } from "@/components/app-logo";
 import { UpdateBadge } from "@/components/app-update";
 import { Button } from "@/components/ui/button";
 import { desktopBridge, isDesktopWindow, subscribeDesktop, type DesktopBridge } from "@/lib/desktop";
@@ -21,20 +20,12 @@ export function TitleBar() {
   return (
     <header
       data-title-bar
-      className="title-bar shrink-0 border-b border-sidebar-border bg-sidebar text-sidebar-foreground print:hidden"
+      className="title-bar shrink-0 bg-sidebar text-sidebar-foreground print:hidden"
     >
       <div className="title-bar-area flex items-center gap-0.5 px-1.5">
         <SidebarToggle />
         <HistoryButtons />
         <div className="ml-2 flex min-w-0 items-center gap-2 text-xs">
-          {/* The name stands here only while the side menu, which shows it, is hidden. */}
-          <span className="title-bar-brand hidden items-center gap-2 font-semibold">
-            <AppLogo className="size-4" />
-            DataCraft Studio
-            <span aria-hidden="true" className="text-muted-foreground">
-              /
-            </span>
-          </span>
           <Suspense fallback={null}>
             <CurrentSection />
           </Suspense>
@@ -53,7 +44,7 @@ const iconButton =
 
 export function SidebarToggle() {
   const collapsed = useSyncExternalStore(subscribeSidebar, isSidebarCollapsed, () => false);
-  const label = collapsed ? "사이드바 보이기" : "사이드바 숨기기";
+  const label = collapsed ? "사이드바 펼치기" : "사이드바 접기";
   return (
     <Button
       variant="ghost"
@@ -65,7 +56,7 @@ export function SidebarToggle() {
       aria-expanded={!collapsed}
       onClick={() => setSidebarCollapsed(!collapsed)}
     >
-      <PanelLeft />
+      {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
     </Button>
   );
 }
