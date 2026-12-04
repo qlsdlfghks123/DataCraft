@@ -28,7 +28,7 @@ function Panel({
   return (
     <section
       aria-label={kicker}
-      className={cn("flex flex-col gap-3 rounded-xl border border-border bg-card p-5", className)}
+      className={cn("flex min-h-56 flex-col gap-3 rounded-3xl bg-card p-6", className)}
     >
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
         <Icon aria-hidden="true" className="size-4" />
@@ -59,14 +59,14 @@ function LatestRun() {
 
   if (runs.error || runs.data === null) {
     return (
-      <Panel icon={Workflow} kicker="파이프라인 · 가장 최근 실행" className="col-span-2">
+      <Panel icon={Workflow} kicker="이어서 작업하기 · 가장 최근 실행">
         <Pending error={runs.error} />
       </Panel>
     );
   }
   if (latest === null) {
     return (
-      <Panel icon={Workflow} kicker="파이프라인 · 가장 최근 실행" className="col-span-2">
+      <Panel icon={Workflow} kicker="이어서 작업하기 · 가장 최근 실행">
         <p className="text-sm text-muted-foreground">아직 실행한 파이프라인이 없습니다.</p>
         <Link href="/pipelines" className={buttonVariants({ variant: "outline", className: "w-fit" })}>
           파이프라인 만들기
@@ -78,12 +78,12 @@ function LatestRun() {
   return (
     <Panel
       icon={Workflow}
-      kicker="파이프라인 · 가장 최근 실행"
+      kicker="이어서 작업하기 · 가장 최근 실행"
       status={<RunStatusBadge run={run} />}
-      className="col-span-2"
+     
     >
       <div>
-        <h3 className="truncate text-xl font-semibold">{name}</h3>
+        <h3 className="truncate text-3xl font-medium tracking-tight">{name}</h3>
         <p className="mt-1 text-sm text-muted-foreground tabular-nums">
           {formatDateTime(run.started_at)}
           {run.row_count !== null ? ` · ${formatNumber(run.row_count)}행` : ""}
@@ -101,7 +101,7 @@ function LatestRun() {
         {run.output_dataset_id ? (
           <Link
             href={`/datasets/${run.output_dataset_id}`}
-            className={buttonVariants({ variant: "outline", className: "w-fit" })}
+            className={buttonVariants({ variant: "secondary", className: "w-fit" })}
           >
             결과 데이터셋 보기
           </Link>
@@ -137,7 +137,7 @@ function LatestDataset() {
   return (
     <Panel icon={Database} kicker="데이터셋 · 가장 최근 불러옴">
       <div>
-        <h3 className="truncate text-base font-semibold">{latest.name}</h3>
+        <h3 className="truncate text-xl font-medium tracking-tight">{latest.name}</h3>
         {version ? (
           <p className="mt-1 text-sm text-muted-foreground tabular-nums">
             버전 {version.version_number} · {formatNumber(version.row_count)}행
@@ -147,7 +147,7 @@ function LatestDataset() {
       <Link
         href={`/datasets/${latest.id}`}
         aria-label={`${latest.name} 데이터셋 열기`}
-        className={buttonVariants({ variant: "outline", className: "mt-auto w-fit" })}
+        className={buttonVariants({ variant: "secondary", className: "mt-auto w-fit" })}
       >
         데이터셋 열기
         <ArrowRight aria-hidden="true" data-icon="inline-end" />
@@ -162,14 +162,13 @@ function LatestDataset() {
  */
 export function ContinueWork() {
   return (
-    <section aria-labelledby="continue-heading" className="flex flex-col gap-3">
-      <h2 id="continue-heading" className="text-base font-semibold">
+    // Two cells of the home screen's middle row (a subgrid of it).
+    <section aria-labelledby="continue-heading" className="col-span-2 grid grid-cols-subgrid gap-4">
+      <h2 id="continue-heading" className="sr-only">
         이어서 작업하기
       </h2>
-      <div className="grid grid-cols-3 gap-4">
-        <LatestRun />
-        <LatestDataset />
-      </div>
+      <LatestRun />
+      <LatestDataset />
     </section>
   );
 }

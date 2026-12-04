@@ -1,40 +1,50 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import Link from "next/link";
+import { ArrowUpRight, Plus, Upload } from "lucide-react";
 
 import { RecentDashboards } from "@/components/dashboards/dashboards-screen";
-import { ContinueWork } from "@/components/home/continue-work";
+import { FeatureCard } from "@/components/feature-card";
+import { HomeOverview } from "@/components/home/home-overview";
+import { TodayPill } from "@/components/home/today-pill";
 import { PageHeader } from "@/components/page-header";
 import { RecentDatasets } from "@/components/recent-datasets";
 import { RecentRuns } from "@/components/recent-runs";
+import { buttonVariants } from "@/components/ui/button";
 
 /** A titled recent list with a link to its full screen on the right. */
 function RecentList({
   id,
   title,
   href,
-  action,
   content: Content,
+  frame = (children) => <div className="flex-1 rounded-3xl bg-card p-5">{children}</div>,
 }: {
   id: string;
   title: string;
   href: string;
-  action: string;
   content: ComponentType;
+  frame?: (children: ReactNode) => ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id={id} className="text-base font-semibold">
-          {title}
-        </h2>
-        <Link
-          href={href}
-          className="rounded-sm text-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          {action}
-        </Link>
-      </div>
-      <Content />
+    <section aria-labelledby={id} className="flex flex-col">
+      {frame(
+        <>
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 id={id} className="text-base font-semibold">
+              {title}
+            </h2>
+            <Link
+              href={href}
+              aria-label={`${title} 전체 보기`}
+              className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1 text-xs font-medium outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              전체 보기
+              <ArrowUpRight aria-hidden="true" className="size-3.5" />
+            </Link>
+          </div>
+          <Content />
+        </>,
+      )}
     </section>
   );
 }
@@ -44,33 +54,40 @@ export default function HomePage() {
     <>
       <PageHeader
         title="홈"
-        description="데이터를 불러오고, 정리하고, 분석한 결과를 이 PC 안에서 관리합니다."
+        badge={<TodayPill />}
+        actions={
+          <>
+            <Link href="/pipelines" className={buttonVariants({ variant: "outline" })}>
+              새 파이프라인
+              <Plus aria-hidden="true" data-icon="inline-end" />
+            </Link>
+            <Link href="/datasets" className={buttonVariants()}>
+              파일 불러오기
+              <Upload aria-hidden="true" data-icon="inline-end" />
+            </Link>
+          </>
+        }
       />
-      <ContinueWork />
-      <div className="grid grid-cols-2 items-start gap-6">
+      <HomeOverview />
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_17rem] items-stretch gap-4">
+        <RecentList id="recent-runs-heading" title="최근 실행" href="/pipelines" content={RecentRuns} />
         <RecentList
-          id="recent-runs-heading"
-          title="최근 실행"
-          href="/pipelines"
-          action="파이프라인으로 이동"
-          content={RecentRuns}
+          id="recent-datasets-heading"
+          title="최근 데이터셋"
+          href="/datasets"
+          content={RecentDatasets}
         />
-        <div className="flex flex-col gap-6">
-          <RecentList
-            id="recent-datasets-heading"
-            title="최근 데이터셋"
-            href="/datasets"
-            action="데이터셋으로 이동"
-            content={RecentDatasets}
-          />
-          <RecentList
-            id="recent-dashboards-heading"
-            title="저장된 대시보드"
-            href="/dashboards"
-            action="대시보드로 이동"
-            content={RecentDashboards}
-          />
-        </div>
+        <RecentList
+          id="recent-dashboards-heading"
+          title="저장된 대시보드"
+          href="/dashboards"
+          content={RecentDashboards}
+          frame={(children) => (
+            <FeatureCard gradient="fresh" className="flex-1 p-5">
+              {children}
+            </FeatureCard>
+          )}
+        />
       </div>
     </>
   );
