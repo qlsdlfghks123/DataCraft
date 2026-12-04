@@ -3,13 +3,16 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { CHART_AXIS, COLOR_TOKENS } from "@/lib/design/tokens";
+import { CHART_AXIS, COLOR_TOKENS, DARK_CHART_AXIS, DARK_COLOR_TOKENS } from "@/lib/design/tokens";
 
 const css = readFileSync(path.resolve(__dirname, "../../app/globals.css"), "utf-8");
 const rootBlock = css.slice(css.indexOf(":root {"), css.indexOf(".dark {"));
 
-function rootValue(name: string): string | undefined {
-  const match = new RegExp(`--${name}:\\s*([^;]+);`).exec(rootBlock);
+const darkStart = css.indexOf(".dark {");
+const darkBlock = css.slice(darkStart, css.indexOf("\n}", darkStart));
+
+function rootValue(name: string, block = rootBlock): string | undefined {
+  const match = new RegExp(`--${name}:\\s*([^;]+);`).exec(block);
   return match?.[1]?.trim();
 }
 
@@ -77,5 +80,42 @@ describe("color tokens", () => {
   it("highlight and ink badges keep 4.5:1 for their text (ADR-040)", () => {
     expect(contrast(COLOR_TOKENS["highlight-foreground"].hex, COLOR_TOKENS.highlight.hex)).toBeGreaterThanOrEqual(4.5);
     expect(contrast("#ffffff", COLOR_TOKENS.ink.hex)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("dark theme tokens (ADR-041)", () => {
+  it("redefines every color token of :root", () => {
+    const names = [...rootBlock.matchAll(/--([a-z0-9-]+):/g)].map((match) => match[1]!);
+    const missing = names.filter((name) => name !== "radius" && rootValue(name, darkBlock) === undefined);
+    expect(missing).toEqual([]);
+  });
+
+  it.each(Object.entries(DARK_COLOR_TOKENS))("--%s matches tokens.ts", (name, token) => {
+    expect(rootValue(name, darkBlock)).toBe(token.oklch);
+    expect(oklchToHex(token.oklch)).toBe(token.hex);
+  });
+
+  it("the chart axis hex matches its oklch source", () => {
+    expect(oklchToHex(DARK_CHART_AXIS.oklch)).toBe(DARK_CHART_AXIS.hex);
+  });
+
+  it("text keeps 4.5:1 on the canvas, on cards and on the muted fill", () => {
+    for (const surface of [DARK_COLOR_TOKENS.background.hex, DARK_COLOR_TOKENS.card.hex]) {
+      for (const name of ["foreground", "muted-foreground", "primary", "destructive", "success", "warning"] as const) {
+        expect(contrast(DARK_COLOR_TOKENS[name].hex, surface), `${name} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(contrast(DARK_COLOR_TOKENS["muted-foreground"].hex, DARK_COLOR_TOKENS.muted.hex)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("badges keep 4.5:1 for their text", () => {
+    for (const name of ["destructive", "success", "warning"] as const) {
+      const soft = rootValue(`${name}-soft`, darkBlock)!;
+      expect(contrast(DARK_COLOR_TOKENS[name].hex, oklchToHex(soft)), name).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(
+      contrast(DARK_COLOR_TOKENS["highlight-foreground"].hex, DARK_COLOR_TOKENS.highlight.hex),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(oklchToHex(rootValue("ink-foreground", darkBlock)!), DARK_COLOR_TOKENS.ink.hex)).toBeGreaterThanOrEqual(4.5);
   });
 });

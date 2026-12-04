@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   CHART_THEME,
   EMPTY_LABEL,
+  DARK_CHART_THEME,
   binLabel,
   buildOption,
   buildTable,
@@ -14,6 +15,7 @@ import {
   formatExact,
   isEmptyData,
   lineAxisKind,
+  themedOption,
 } from "@/lib/charts/option";
 import type {
   BinsData,
@@ -357,5 +359,31 @@ describe("dataNotes", () => {
     expect(dataNotes(BINS)).toEqual([
       "값이 비어 있거나 숫자가 아닌 1행은 제외했습니다.",
     ]);
+  });
+});
+
+describe("themedOption (ADR-041)", () => {
+  it("keeps the option as it is in the light theme", () => {
+    const built = buildOption(BAR, series());
+    expect(themedOption(built, "light")).toBe(built);
+  });
+
+  it("swaps every chart color for its dark counterpart", () => {
+    const built = buildOption(LINE, series());
+    const dark = JSON.stringify(themedOption(built, "dark"));
+    for (const color of Object.values(CHART_THEME)) {
+      expect(dark).not.toContain(color);
+    }
+    expect(dark).toContain(DARK_CHART_THEME.series);
+    expect(dark).toContain(DARK_CHART_THEME.axis);
+  });
+
+  it("leaves formatters and the dataset's values alone", () => {
+    const data = series({ categories: [CHART_THEME.series, "부산", null] });
+    const built = option(BAR, data);
+    const dark = themedOption(built as never, "dark") as unknown as Option;
+    expect(dark.tooltip.formatter).toBe(built.tooltip.formatter);
+    expect(dark.xAxis.data).toEqual(built.xAxis.data);
+    expect(dark.series[0]!.itemStyle).toEqual({ color: DARK_CHART_THEME.series, borderRadius: [4, 4, 0, 0] });
   });
 });
