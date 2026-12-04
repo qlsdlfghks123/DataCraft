@@ -111,7 +111,7 @@ export function ResultPanel({
       </h2>
       <div aria-live="polite" className="flex flex-col gap-3">
         {run.status === "idle" ? (
-          <p className="rounded-xl border border-border bg-muted/50 px-4 py-10 text-center text-sm text-muted-foreground">
+          <p className="rounded-3xl bg-card px-4 py-12 text-center text-sm text-muted-foreground">
             쿼리를 실행하면 결과가 여기에 표시됩니다.
           </p>
         ) : run.status === "running" ? (
